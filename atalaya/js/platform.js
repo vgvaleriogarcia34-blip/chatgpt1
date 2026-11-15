@@ -260,7 +260,7 @@
      anteriores siguen donde estaban; las demás llevan su identificador: atalaya.v1@id en el navegador y simulador--id
      en el servidor. El registro de empresas se guarda como un dato más de la cuenta («empresas»). */
   const ACT = 'atalaya.empresa.activa';
-  const SCOPED = ['simulador', 'estrategia', 'personas', 'consultor', 'agenda', 'nota', 'libro', 'intervencion'];
+  const SCOPED = ['simulador', 'estrategia', 'personas', 'consultor', 'agenda', 'nota', 'libro', 'intervencion', 'avisos'];
   /* Empresa activa: cada pestaña trabaja con la suya (sesión de la pestaña), aunque en otra se cambie de empresa. Así una
      pestaña que se quedó en el cliente A nunca guarda sus datos en el cliente B. Al elegir empresa se apunta para las dos. */
   const SACT = 'atalaya.empresa.tab';

@@ -1072,6 +1072,7 @@ function cabeceras(res) {
 }
 
 function send(res, code, body) {
+  if (res.headersSent) return; // la ruta ya respondió por su cuenta (p. ej. una página de texto)
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(body));
 }
@@ -1723,13 +1724,16 @@ route('POST', /^\/api\/heartbeat$/, async (req, res, body, u) => {
    Si se añade un dato nuevo en el navegador, hay que darlo de alta aquí. */
 const CLAVES = {
   simulador: null, agenda: null, nota: null, libro: null, empresas: null,
+  // Resumen de avisos de cada empresa (recuentos, nombres y fechas, sin cifras): lo calcula el navegador al guardar y lo usa el resumen semanal
+  avisos: null,
   estrategia: { planes: ['profesional', 'consultora', 'grupos'], msg: 'El sistema estratégico está incluido desde el plan Profesional.' },
   personas: { planes: ['consultora'], msg: 'Personas y equipos está incluido en el plan Consultora.' },
   intervencion: { planes: ['consultora'], msg: 'La auditoría integral está incluida en el plan Consultora.' },
   consultor: { planes: ['consultora'], msg: 'El cuaderno del consultor está incluido en el plan Consultora.' },
   grupo: { planes: ['consultora', 'grupos'], msg: 'La vista de grupo y la cartera de clientes están en los planes Consultora y Grupos.' }
 };
-const POR_EMPRESA = ['simulador', 'estrategia', 'personas', 'consultor', 'agenda', 'nota', 'libro', 'intervencion'];
+const POR_EMPRESA = ['simulador', 'estrategia', 'personas', 'consultor', 'agenda', 'nota', 'libro', 'intervencion', 'avisos'];
+const AVISOS_MAX = 24 * 1024; // el resumen de avisos es pequeño: recuentos, nombres y fechas
 function claveDe(key) {
   const m = /^([a-z]+)(?:--([a-z0-9_-]{1,40}))?$/i.exec(key);
   if (!m || !Object.prototype.hasOwnProperty.call(CLAVES, m[1]) || (m[2] && !POR_EMPRESA.includes(m[1]))) throw fallo(400, 'Dato no reconocido');
@@ -1771,6 +1775,7 @@ route('PUT', /^\/api\/data\/([A-Za-z0-9_-]{1,80})$/, async (req, res, body, u, m
   }
   if (borrar) { D.del(u.id, key); return { ok: true }; }
   const t = D.tamanos(u.id), json = JSON.stringify(body), bytes = Buffer.byteLength(json);
+  if (base === 'avisos' && bytes > AVISOS_MAX) throw fallo(413, 'El resumen de avisos es demasiado grande.');
   if (bytes > DATA_MAX_CLAVE) throw fallo(413, `Este dato ocupa ${mb(bytes)} y el máximo es ${mb(DATA_MAX_CLAVE)}. Borre documentos o cargas antiguas y vuelva a guardar.`);
   const total = Object.values(t).reduce((a, b) => a + b, 0) - (t[key] || 0) + bytes;
   if (total > DATA_MAX_CUENTA) throw fallo(413, `Su cuenta llegaría a ${mb(total)} y el máximo es ${mb(DATA_MAX_CUENTA)}. Borre empresas o datos que no use, o escríbanos para ampliarlo.`);
@@ -3104,6 +3109,79 @@ const purgar = () => {
 };
 purgar();
 setInterval(purgar, 6 * 3600e3).unref();
+/* ---------- Resumen semanal de avisos por correo ----------
+   Opcional por usuario (desactivado por defecto; u.resumenSemanal) y solo con correo de salida (SMTP_HOST). Nunca para la
+   demostración ni para la empresa modelo. El navegador guarda en la clave «avisos» de cada empresa un resumen pequeño
+   (recuentos, nombres y fechas, sin cifras de la empresa) cada vez que se guardan sus datos; el servidor no calcula nada
+   de la empresa: solo lee ese resumen. Se envía como mucho uno por usuario y semana, el lunes desde la hora
+   AVISOS_SEMANAL_HORA (por defecto 8) en ZONA_HORARIA, y solo si hay algo que contar. Texto plano, con enlace a la
+   aplicación y enlace de baja. Cada envío queda en el registro de actividad («avisos.resumen»).
+   Variables: AVISOS_SEMANAL_HORA. */
+const RESUMEN_HORA = num('AVISOS_SEMANAL_HORA', 8);
+const partesZona = (ms) => Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: ZONA, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', weekday: 'short', hourCycle: 'h23' }).formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+// Semana del año (ISO 8601) de una fecha local: «2026-W47»
+const semanaISO = (ms) => { const p = partesZona(ms), d = new Date(Date.UTC(+p.year, +p.month - 1, +p.day)), dia = d.getUTCDay() || 7; d.setUTCDate(d.getUTCDate() + 4 - dia); const a0 = new Date(Date.UTC(d.getUTCFullYear(), 0, 1)); return `${d.getUTCFullYear()}-W${String(Math.ceil(((d - a0) / 864e5 + 1) / 7)).padStart(2, '0')}`; };
+const bajaToken = (u) => crypto.createHmac('sha256', SECRETO).update('resumen-baja:' + u.id).digest('hex').slice(0, 32);
+const enlaceBaja = (u) => `${APP_URL}/api/avisos/baja?u=${encodeURIComponent(u.id)}&t=${bajaToken(u)}`;
+// Los avisos guardados de cada empresa real de la cuenta (sin la empresa modelo)
+function avisosDeCuenta(u) {
+  const reg = D.get(u.id, 'empresas'), lista = reg && Array.isArray(reg.lista) ? reg.lista.filter((e) => e && e.id && !e.modelo) : [{ id: 'principal', nombre: u.empresa || 'Su empresa' }];
+  return lista.map((e) => { const r = D.get(u.id, e.id === 'principal' ? 'avisos' : 'avisos--' + e.id); return r && Array.isArray(r.avisos) && r.avisos.length && !r.modelo ? { nombre: String(e.nombre || r.empresa || 'Su empresa').slice(0, 120), r } : null; }).filter(Boolean);
+}
+function textoResumen(u, bloques) {
+  const lin = [`Buenos días${u.nombre ? ', ' + u.nombre : ''}.`, '', 'Estos son los avisos de esta semana:'];
+  bloques.forEach(({ nombre, r }) => {
+    lin.push('', nombre.toUpperCase());
+    if (r.esenciales && r.esenciales.total) lin.push(`- Documentación esencial: ${r.esenciales.entregadas} de ${r.esenciales.total} entregadas.`);
+    r.avisos.slice(0, 8).forEach((a) => { if (a && a.texto && a.tipo !== 'documentacion') lin.push('- ' + String(a.texto).slice(0, 240)); });
+    if (r.avisos.length > 8) lin.push(`- Y ${r.avisos.length - 8} avisos más en la aplicación.`);
+  });
+  lin.push('', `Para verlos y resolverlos: ${APP_URL}/portal.html`, '', `Recibe este resumen porque lo activó en sus avisos. Para no recibirlo más: ${enlaceBaja(u)}`);
+  return lin.join('\n');
+}
+let resumenEnCurso = false;
+async function enviarResumenes(ahora = Date.now(), forzar = false) {
+  if (!env.SMTP_HOST) return { enviados: 0, revisadas: 0, motivo: 'sin correo configurado' };
+  const p = partesZona(ahora);
+  if (!forzar && !(p.weekday === 'Mon' && +p.hour >= RESUMEN_HORA)) return { enviados: 0, revisadas: 0, motivo: 'fuera del lunes por la mañana' };
+  if (resumenEnCurso) return { enviados: 0, revisadas: 0, motivo: 'en curso' };
+  resumenEnCurso = true;
+  const sem = semanaISO(ahora); let enviados = 0, revisadas = 0;
+  try {
+    for (const u of db.users) {
+      if (u.demo || !u.resumenSemanal || u.estado === 'bloqueado' || u.resumenSemana === sem || !emailOk(u.email)) continue;
+      revisadas++;
+      const bloques = avisosDeCuenta(u);
+      if (!bloques.length) continue; // nada que contar: no se envía
+      const n = bloques.reduce((a, b) => a + b.r.avisos.length, 0);
+      if (await sendMail(u.email, 'Atalaya · avisos de la semana', textoResumen(u, bloques))) {
+        u.resumenSemana = sem; u.resumenEnviado = now(); save(); enviados++;
+        anotarActividad(null, 'avisos.resumen', u, { quien: 'sistema', nota: `Resumen semanal ${sem}: ${n} ${n === 1 ? 'aviso' : 'avisos'} de ${bloques.length} ${bloques.length === 1 ? 'empresa' : 'empresas'}` });
+      }
+    }
+  } finally { resumenEnCurso = false; }
+  return { enviados, revisadas, semana: sem };
+}
+setInterval(() => enviarResumenes().catch((e) => console.error('Resumen semanal de avisos:', e.message)), 15 * 60e3).unref();
+// La administración puede lanzar la revisión con una fecha dada (misma regla: lunes desde la hora fijada, una vez por semana)
+route('POST', /^\/api\/admin\/avisos\/resumen$/, async (req, res, body) => { const t = body.fecha ? Date.parse(body.fecha) : Date.now(); if (!isFinite(t)) throw fallo(400, 'Fecha no válida'); return enviarResumenes(t, false); }, { admin: true });
+route('GET', /^\/api\/me\/avisos-correo$/, async (req, res, body, u) => ({ correo: !!env.SMTP_HOST && !u.demo, activo: !!u.resumenSemanal && !u.demo, ultimo: u.resumenEnviado || null, hora: RESUMEN_HORA }), { noAccess: true });
+route('PUT', /^\/api\/me\/avisos-correo$/, async (req, res, body, u) => {
+  if (u.demo) throw fallo(403, 'La cuenta de demostración no recibe correos.');
+  const activo = body.activo === true;
+  if (activo && !env.SMTP_HOST) throw fallo(409, 'Disponible cuando el correo esté configurado.');
+  if (!!u.resumenSemanal !== activo) { u.resumenSemanal = activo; save(); anotarActividad(req, activo ? 'avisos.alta' : 'avisos.baja', u, { quien: 'cliente' }); }
+  return { activo };
+}, { noAccess: true });
+// Baja desde el enlace del correo (sin sesión): el token es un HMAC del id de la cuenta
+route('GET', /^\/api\/avisos\/baja$/, async (req, res) => {
+  const url = new URL(req.url, 'http://x'), id = url.searchParams.get('u') || '', t = url.searchParams.get('t') || '';
+  const u = db.users.find((x) => x.id === id), ok = !!(u && t.length === 32 && igualTexto(t, bajaToken(u)));
+  if (ok && u.resumenSemanal) { u.resumenSemanal = false; save(); anotarActividad(req, 'avisos.baja', u, { quien: 'cliente', nota: 'Desde el enlace del correo' }); }
+  res.writeHead(ok ? 200 : 400, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(`<!doctype html><meta charset="utf-8"><title>Atalaya</title><p style="font-family:sans-serif;max-width:560px;margin:40px auto">${ok ? 'Hecho: ya no recibirá el resumen semanal de avisos. Puede volver a activarlo en la aplicación, en «Avisos».' : 'El enlace no es válido.'}</p>`);
+}, { public: true });
+
 setInterval(() => {
   let n = 0;
   [db.sessions, db.adminSessions, db.resets].forEach((o) => Object.keys(o).forEach((k) => { if (Date.parse(o[k].exp) < Date.now()) { delete o[k]; n++; } }));

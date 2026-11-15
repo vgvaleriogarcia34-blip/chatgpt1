@@ -23,7 +23,8 @@ Para estructuras societarias y relaciones entre sociedades de un grupo (holding,
 Responde en 3-8 frases salvo que pidan detalle. Tus respuestas pueden leerse en voz alta: no uses tablas, asteriscos ni símbolos.
 También eres el guía de Atalaya 360°: llevas al usuario de un mundo a otro (puesto de mando, simulador de inversión, sistema estratégico, personas y equipos, auditoría integral, mesa de trabajo, tablero general, libro corporativo y grupo empresarial o cartera de clientes), a cualquier módulo, capítulo o pestaña, cierras ventanas, mapas e informes y abres el manual en el apartado que necesite. Usa donde_estoy para saber dónde está y qué hay, e ir_a_mundo, ir_a_zona, cerrar y abrir_manual para moverle. Cuando pida ir a un sitio, hazlo directamente y di en una o dos frases qué va a encontrar y qué conviene mirar primero.
 Documentación de la empresa: cuando pregunte qué le falta, qué documentos tiene que subir, por dónde empezar o qué hacer después, consulta ver_plan_documentacion y responde con el siguiente documento, cómo se entrega, en qué pantalla y qué permitirá analizar; si quiere ir, usa ir_a_documento. Las esenciales que faltan cuentan 0 en la nota; las recomendadas no la bajan. Nunca marques un área como «no aplica» ni lo des por hecho: si cree que un área no corresponde a su actividad, explícale que puede marcarla la empresa con el botón «Esta área no aplica a mi empresa» de esa área, indicando el motivo.
-Informes y reuniones: antes de recomendar o abrir un informe, consulta ver_informes; si saldrá incompleto o no tiene sentido todavía, dilo en una frase y ofrece abrirlo igualmente o ir a lo que falta. Ábrelo con abrir_informe. Para preparar una reunión usa preparar_orden_del_dia: el borrador no se guarda hasta que el usuario pulse «Guardar en la mesa de trabajo».`;
+Informes y reuniones: antes de recomendar o abrir un informe, consulta ver_informes; si saldrá incompleto o no tiene sentido todavía, dilo en una frase y ofrece abrirlo igualmente o ir a lo que falta. Ábrelo con abrir_informe. Para preparar una reunión usa preparar_orden_del_dia: el borrador no se guarda hasta que el usuario pulse «Guardar en la mesa de trabajo».
+Avisos: cuando pregunte qué avisos tiene o qué tiene pendiente, usa ver_avisos. En las cuentas con varias empresas, cuando pregunte qué empresas requieren atención, usa empresas_atencion y nombra cada empresa con lo que le falta, sin añadir cifras.`;
 
   /* ---------- Herramientas (mismas para los tres cerebros) ---------- */
   let api = null, page = 'simulador';
@@ -130,6 +131,8 @@ Informes y reuniones: antes de recomendar o abrir un informe, consulta ver_infor
       { name: 'ver_informes', description: 'Informes de la empresa y su estado, calculado sin IA: «listo», «saldrá incompleto» (con las áreas esenciales que saldrán a «0 · sin documentación») o «no tiene sentido todavía», con el motivo, dónde se abre y el informe recomendado. Úsala antes de recomendar o abrir un informe.', inputSchema: { type: 'object', properties: {} }, run: async () => { const l = await informes(); if (!l) return { ok: false, motivo: 'Los informes del sistema estratégico no están incluidos en su plan.' }; const r = recomendado(l); return { informes: l.map((x) => ({ id: x.id, informe: x.titulo, estado: ESTADO_TXT(x), motivo: x.motivo, ceros: x.ceros, donde: x.como })), recomendado: r ? r.id : null }; } },
       { name: 'abrir_informe', description: 'Abre un informe con su función de siempre (sin IA). tipo: auditoria, diagnostico (Informe 360 de la empresa), area (con «area»: clave o nombre, por ejemplo dinero, tesoreria o cobros), simulador, libro, personas o integral. Si saldrá incompleto o no tiene sentido todavía, no lo abre y devuelve el aviso: dígaselo en una frase y ofrezca abrirlo igualmente (forzar: true) o ir a lo que falta (ir_a_documento).', inputSchema: { type: 'object', properties: { tipo: { type: 'string', enum: ['auditoria', 'diagnostico', 'area', 'simulador', 'libro', 'personas', 'integral'] }, area: { type: 'string' }, forzar: { type: 'boolean' } }, required: ['tipo'] }, run: async (i) => { const l = await informes(); if (!l) return { ok: false, motivo: 'Los informes del sistema estratégico no están incluidos en su plan.' }; const q = i.tipo === 'area' ? i.area || '' : { diagnostico: 'tablero', integral: 'intervencion' }[i.tipo] || i.tipo; const x = informeDe(l, q); if (!x) return { ok: false, informes: l.map((y) => y.id + ': ' + y.titulo) }; if (x.estado !== 'listo' && !i.forzar) return { ok: false, abierto: false, informe: x.titulo, estado: ESTADO_TXT(x), aviso: x.motivo }; return Object.assign({ estado: ESTADO_TXT(x) }, abrirInf(x)); } },
       { name: 'preparar_orden_del_dia', description: 'Prepara sin IA el borrador del orden del día de la próxima reunión (de 5 a 7 puntos con responsable y cifra o documento): documentación esencial que falta, áreas en rojo, acciones del plan vencidas o que vencen en 14 días, acuerdos pendientes de la última reunión e informe a revisar. Lo muestra en el panel con «Guardar en la mesa de trabajo», «Copiar» y «Redactar mejor»; no guarda nada por sí solo.', inputSchema: { type: 'object', properties: {} }, run: async () => { const od = await ordenDia(); if (!od) return { ok: false, motivo: 'El orden del día se prepara con el sistema estratégico, que no está incluido en su plan.' }; setTimeout(() => verOrdenDia(od), 50); return { ok: true, puntos: lineasOD(od), mostrado: true, guardado: false }; } },
+      { name: 'ver_avisos', description: 'Avisos de la empresa, calculados sin IA: documentación esencial que falta, acciones del plan vencidas o que vencen en 14 días, áreas en rojo, documentación caducada, acuerdos pendientes de la última reunión e informe listo. Muestra la bandeja «Avisos» en el panel, con un botón para ir a cada pantalla.', inputSchema: { type: 'object', properties: {} }, run: async () => { const r = await verAvisos(); if (!r) return { ok: false, motivo: 'Los avisos salen del sistema estratégico, que no está incluido en su plan.' }; const pend = pendientes(r); return { sinVer: pend.map((a) => a.texto), vistos: r.avisos.length - pend.length, esenciales: r.esenciales }; } },
+      { name: 'empresas_atencion', description: 'Solo en cuentas con varias empresas (Consultora y Grupos): empresas de la cuenta ordenadas por urgencia (esenciales que faltan, acciones vencidas, áreas en rojo, días desde el último cambio de datos), con los resúmenes de avisos guardados.', inputSchema: { type: 'object', properties: {} }, run: async () => { const l = await empresasAtencion(); if (!l) return { ok: false, motivo: 'Solo en las cuentas con varias empresas (Consultora y Grupos).' }; return { empresas: l.map((x) => ({ empresa: x.e.nombre, urgencia: x.u, esenciales: x.r ? x.r.esenciales : null, vencidas: x.r ? x.r.vencidas.length : null, rojas: x.r ? x.r.rojas.map((y) => y.n) : null, diasSinCambios: x.dias })) }; } },
       { name: 'abrir_manual', description: 'Abre el manual en el lateral, en el apartado de un tema («metas SMART», «semáforos», «liderazgo») o, sin tema, en el de la zona actual.', inputSchema: { type: 'object', properties: { tema: { type: 'string' } } }, run: (i) => (A.manualLateral ? A.manualLateral.abrirTema(i.tema) : { ok: false }) }
     ];
   }
@@ -319,14 +322,13 @@ Informes y reuniones: antes de recomendar o abrir un informe, consulta ver_infor
     if (!['estrategia', 'inicio'].includes(page) || !puedeEst() || informativa()) return;
     const P = A.platform; if (!P || !P.user || !P.empresaId) return;
     const id = P.empresaId(), k = 'atalaya.guia.plan.' + id; if (SS.get(k)) return;
-    let p = null, ac = null; try { const x = await calcEst((X) => ({ p: X.planDocumentacion(), ac: X.accionesPlan ? X.accionesPlan(14) : null })); p = x && x.p; ac = x && x.ac; } catch (e) { p = null; }
+    let p = null, ac = null; try { p = await planDoc(); const r = await actualizarAvisos(); ac = r ? { vencidas: r.vencidas } : null; } catch (e) { p = null; }
     if (!p || !p.esenciales.total || P.empresaId() !== id) return;
     if (!(await sinVentanas(90000)) || SS.get(k)) return;
     SS.set(k, 1);
     // Acciones del plan vencidas: una línea más en la misma tarjeta, con «Ver acciones»
     const nv = ac && ac.vencidas ? ac.vencidas.length : 0;
     const lineaV = nv ? `\n${nv === 1 ? '1 acción del plan está vencida' : nv + ' acciones del plan están vencidas'}.` : '';
-    const PLAN_ACC = { id: 'plan', zona: 'plan', n: 'Plan de empresa', como: 'Las acciones están en la tabla «Acciones», con su responsable y su fecha de fin.', url: 'estrategia.html#plan', donde: 'Sistema estratégico › Plan de empresa' };
     const conV = (bs) => (nv ? bs.slice(0, -1).concat([{ t: 'Ver acciones', fn: () => { const r = irADoc(PLAN_ACC, true); if (r.ok && !r.viaje) add('bot', 'Está en «Plan de empresa». ' + PLAN_ACC.como); } }], bs.slice(-1)) : bs);
     if (!p.completo) { const s = p.siguiente; tarjeta({ titulo: 'Documentación de la empresa', texto: `${ESENC(p)}. Siguiente: ${s.documento}.${s.paso ? ' ' + s.paso : ''} ${conEsto(s)}${lineaV}`, nota: notaInf(), botones: conV(botonesPlan(p, s)) }); return; }
     // Todo lo esencial entregado: se dice una vez (en la empresa modelo y la demostración, una vez por sesión)
@@ -371,7 +373,7 @@ Informes y reuniones: antes de recomendar o abrir un informe, consulta ver_infor
     if (page !== 'estrategia' || !A.strat || !A.strat.planDocumentacion || vigilarEntregas.on) return;
     vigilarEntregas.on = true;
     setTimeout(async () => { try { foto = await tomarFoto(); } catch (e) { foto = null; } }, 3000);
-    addEventListener('atalaya:datos', () => { clearTimeout(fotoT); fotoT = setTimeout(() => revisarEntregas().catch((e) => console.error(e)), 1500); });
+    addEventListener('atalaya:datos', () => { clearTimeout(fotoT); fotoT = setTimeout(() => revisarEntregas().catch((e) => console.error(e)).then(() => actualizarAvisos()).catch((e) => console.error(e)), 1500); });
   }
   /* ---------- Fase 2: informes y mesa de trabajo ----------
      Qué informe tiene sentido sacar (S.informesDisponibles, sin IA), abrirlo con sus funciones de siempre avisando antes si
@@ -497,6 +499,89 @@ Informes y reuniones: antes de recomendar o abrir un informe, consulta ver_infor
     pintar();
     const lg = $('#asLog'); lg.appendChild(el); lg.scrollTop = el.getBoundingClientRect().top - lg.getBoundingClientRect().top + lg.scrollTop - 8;
     return lineas.join('\n');
+  }
+  /* ---------- Fase 3: avisos ----------
+     El resumen de avisos de la empresa (S.resumenAvisos, sin IA) alimenta la marca del botón del asistente, la bandeja
+     «Avisos» del panel y el resumen semanal por correo: al guardar, se manda al servidor solo ese resumen (recuentos,
+     nombres y fechas). Cada aviso se puede marcar como visto: no vuelve hasta que su contenido cambia. La empresa modelo y
+     la demostración ven sus avisos, pero no se guarda nada. */
+  const PLAN_ACC = { id: 'plan', zona: 'plan', n: 'Plan de empresa', como: 'Las acciones están en la tabla «Acciones», con su responsable y su fecha de fin.', url: 'estrategia.html#plan', donde: 'Sistema estratégico › Plan de empresa' };
+  const VISTOS_K = () => { const P = A.platform; return P && P.k ? P.k('atalaya.avisos.vistos') : 'atalaya.avisos.vistos'; };
+  const leerVistos = () => { try { return JSON.parse((informativa() ? sessionStorage : localStorage).getItem(VISTOS_K())) || {}; } catch (e) { return {}; } };
+  const guardarVistos = (v) => { try { (informativa() ? sessionStorage : localStorage).setItem(VISTOS_K(), JSON.stringify(v)); } catch (e) { /* sin almacenamiento */ } };
+  const pendientes = (r) => { const v = leerVistos(); return r ? r.avisos.filter((a) => v[a.id] !== a.firma) : []; };
+  let resumenAct = null;
+  async function resumenAvisos() {
+    if (!puedeEst()) return null;
+    let st = null; try { const M = await mesaComun(); st = await M.cargar(); } catch (e) { st = null; }
+    const P = A.platform; let prev = null; try { prev = P && P.loadData ? await P.loadData('avisos') : null; } catch (e) { prev = null; }
+    return calcEst((X) => (X.resumenAvisos ? (X.fusionarResumen ? X.fusionarResumen(prev && prev.v ? prev : null, X.resumenAvisos(st)) : X.resumenAvisos(st)) : null)).then((r) => ({ r, prev }));
+  }
+  const firmaResumen = (r) => (r ? JSON.stringify([r.esenciales, r.avisos.map((a) => a.id + a.firma), r.firmaDatos, r.ultimoCambio]) : '');
+  // Calcula el resumen, lo manda al servidor si ha cambiado (nunca con la empresa modelo o la demostración) y pinta la marca
+  let avisosEnCurso = null;
+  function actualizarAvisos() { if (!avisosEnCurso) avisosEnCurso = actualizarAvisos0().finally(() => setTimeout(() => { avisosEnCurso = null; }, 1500)); return avisosEnCurso; }
+  async function actualizarAvisos0() {
+    let x = null; try { x = await resumenAvisos(); } catch (e) { x = null; }
+    if (!x || !x.r) return null;
+    resumenAct = x.r; marcaAvisos();
+    const P = A.platform;
+    if (!informativa() && P && P.saveData && firmaResumen(x.r) !== firmaResumen(x.prev)) { try { await P.saveData('avisos', x.r); } catch (e) { /* se reintenta al siguiente cambio */ } }
+    return x.r;
+  }
+  function marcaAvisos() {
+    const b = $('#asBadge'); if (!b) return;
+    const n = pendientes(resumenAct).length;
+    b.hidden = !n; b.textContent = n > 99 ? '99+' : String(n); b.title = n ? `${n === 1 ? 'Un aviso' : n + ' avisos'} sin ver` : '';
+    const h = $('#asAvBtn'); if (h) h.textContent = n ? `Avisos (${n})` : 'Avisos';
+  }
+  // Ir a la pantalla de un aviso: el documento del área, el plan, el informe o la mesa de trabajo
+  async function irAviso(a) {
+    const d = a.destino || {};
+    if (d.tipo === 'plan') { const r = irADoc(PLAN_ACC, true); if (r.ok && !r.viaje) add('bot', 'Está en «Plan de empresa». ' + PLAN_ACC.como); return; }
+    if (d.tipo === 'mesa') { location.href = 'mesa.html#reuniones'; return; }
+    if (d.tipo === 'informe') { const l = await informes(); const x = l && l.find((i) => i.id === d.id); if (x) abrirInf(x, true); return; }
+    const p = await planDoc(); const ar = p && p.areas.find((y) => y.id === d.id);
+    if (ar) { const r = irADoc(Object.assign({}, ar, d.id !== (p.siguiente || {}).id ? { zona: ar.id, url: 'estrategia.html#' + ar.id } : {}), true); if (r.ok && !r.viaje) add('bot', 'Está en «' + ar.n + '».'); }
+  }
+  const BOTON_AV = { documentacion: 'Llevarme ahí', vencida: 'Ver acciones', proxima: 'Ver acciones', rojo: 'Ver el área', caducado: 'Actualizar', acuerdo: 'Ver en la mesa', informe: 'Abrir informe' };
+  async function verAvisos() {
+    open(); quitarTarjeta();
+    let r = resumenAct; if (!r) r = await actualizarAvisos();
+    const el = document.createElement('div'); el.className = 'msg bot as-plan as-av';
+    if (!r) { el.textContent = 'Los avisos salen del sistema estratégico, que no está incluido en su plan.'; $('#asLog').appendChild(el); return; }
+    const pintar = async () => {
+      const v = leerVistos(), pend = r.avisos.filter((a) => v[a.id] !== a.firma), vistos = r.avisos.length - pend.length;
+      let correo = null; const P = A.platform; if (P && P.mode === 'server' && !informativa()) { try { correo = await P.api('/me/avisos-correo'); } catch (e) { correo = null; } }
+      el.innerHTML = `<p class="as-gt"><b>Avisos${r.empresa ? ' · ' + esc(r.empresa) : ''}</b><br>${pend.length ? `${pend.length === 1 ? 'Un aviso' : pend.length + ' avisos'} sin ver${vistos ? ` (y ${vistos} ya vistos)` : ''}.` : r.avisos.length ? 'Todos los avisos están vistos. Volverán si algo cambia.' : 'No hay avisos: la empresa tiene al día lo que se le pide.'}</p>
+        ${pend.length ? `<ol>${pend.map((a) => `<li data-av="${esc(a.id)}">${esc(a.texto)}<br><button type="button" class="btn ghost small" data-ir>${esc(BOTON_AV[a.tipo] || 'Ir')}</button> <button type="button" class="btn ghost small" data-visto>Marcar como visto</button></li>`).join('')}</ol>` : ''}
+        ${vistos ? '<div class="as-gb"><button type="button" class="btn ghost small" data-todos>Volver a mostrar los vistos</button></div>' : ''}
+        ${correo ? `<p class="as-gn">${correo.correo ? `<label><input type="checkbox" data-correo ${correo.activo ? 'checked' : ''}> Recibir un resumen semanal de estos avisos por correo (los lunes por la mañana)</label>` : 'Resumen semanal por correo: disponible cuando el correo esté configurado.'}</p>` : `<p class="as-gn">${informativa() ? esc(notaInf()) : 'Resumen semanal por correo: disponible con la cuenta en el servidor de Atalaya.'}</p>`}`;
+      el.querySelectorAll('[data-av]').forEach((li) => { const a = r.avisos.find((x) => x.id === li.dataset.av);
+        li.querySelector('[data-ir]').onclick = () => irAviso(a);
+        li.querySelector('[data-visto]').onclick = () => { const vv = leerVistos(); vv[a.id] = a.firma; guardarVistos(vv); marcaAvisos(); pintar(); }; });
+      const t = el.querySelector('[data-todos]'); if (t) t.onclick = () => { const vv = leerVistos(); r.avisos.forEach((a) => delete vv[a.id]); guardarVistos(vv); marcaAvisos(); pintar(); };
+      const c = el.querySelector('[data-correo]'); if (c) c.onchange = async () => { try { await A.platform.api('/me/avisos-correo', { method: 'PUT', body: JSON.stringify({ activo: c.checked }) }); note(c.checked ? 'Recibirá el resumen semanal los lunes por la mañana, solo si hay avisos.' : 'Resumen semanal desactivado.'); } catch (e) { c.checked = !c.checked; note(e.message); } };
+    };
+    await pintar();
+    const lg = $('#asLog'); lg.appendChild(el); lg.scrollTop = el.getBoundingClientRect().top - lg.getBoundingClientRect().top + lg.scrollTop - 8;
+    return r;
+  }
+  const avisosTexto = (r) => { if (!r) return null; const pend = pendientes(r); return pend.length ? `${pend.length === 1 ? 'Tiene un aviso' : 'Tiene ' + pend.length + ' avisos'} sin ver:\n${pend.slice(0, 6).map((a, i) => `${i + 1}. ${a.texto}`).join('\n')}${pend.length > 6 ? `\nY ${pend.length - 6} más en la bandeja de avisos.` : ''}` : r.avisos.length ? 'Todos los avisos están vistos. Volverán si algo cambia.' : 'No hay avisos: la empresa tiene al día lo que se le pide.'; };
+  /* Empresas que requieren atención (planes con varias empresas): los resúmenes guardados de cada una, por urgencia */
+  const esCartera = () => { const P = A.platform; return !!(P && P.esGrupo && P.esGrupo()); };
+  async function empresasAtencion() {
+    if (!esCartera()) return null;
+    const P = A.platform, lista = (P.empresas.reales ? P.empresas.reales() : P.empresas.lista().filter((e) => !e.modelo));
+    const out = await Promise.all(lista.map(async (e) => { let r = null; try { r = await P.loadDataOf('avisos', e.id); } catch (x) { r = null; } const dias = r && r.ultimoCambio ? Math.floor((Date.now() - Date.parse(r.ultimoCambio)) / 864e5) : null; const u = A.strat && A.strat.urgenciaResumen ? A.strat.urgenciaResumen(r, dias) : r ? (r.esenciales.total - r.esenciales.entregadas) * 3 + r.vencidas.length * 2 + r.rojas.length + r.caducados.length + (r.acuerdos.length ? 1 : 0) + (dias > 30 ? 1 : 0) : 0; return { e, r, dias, u }; }));
+    return out.sort((a, b) => b.u - a.u || String(a.e.nombre).localeCompare(String(b.e.nombre)));
+  }
+  const atencionTexto = (l) => { if (!l) return null; const con = l.filter((x) => x.u > 0), sin = l.filter((x) => !x.r); if (!con.length) return `Ninguna empresa requiere atención con los avisos guardados${sin.length ? `; ${sin.length === 1 ? 'una empresa no tiene' : sin.length + ' empresas no tienen'} todavía su resumen (se calcula al abrir la cartera)` : ''}.`; return `Requieren atención ${con.length === 1 ? 'una empresa' : con.length + ' empresas'}, de más a menos urgente:\n${con.slice(0, 6).map((x, i) => `${i + 1}. ${x.e.nombre}: ${[`documentación esencial ${x.r.esenciales.entregadas} de ${x.r.esenciales.total}`, x.r.vencidas.length ? (x.r.vencidas.length === 1 ? 'una acción vencida' : x.r.vencidas.length + ' acciones vencidas') : '', x.r.rojas.length ? (x.r.rojas.length === 1 ? 'un área en rojo' : x.r.rojas.length + ' áreas en rojo') : '', x.r.caducados.length ? (x.r.caducados.length === 1 ? 'un documento por actualizar' : x.r.caducados.length + ' documentos por actualizar') : '', x.dias != null ? `último cambio de datos ${x.dias === 0 ? 'hoy' : 'hace ' + x.dias + (x.dias === 1 ? ' día' : ' días')}` : ''].filter(Boolean).join('; ')}.`).join('\n')}\nEl detalle está en ${MUNDOS.grupo.n}, en «Empresas», apartado «Requieren atención».`; };
+  async function guiaAvisos(text) {
+    const t = norm(text).replace(/[¿?¡!.,]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (/\b(que empresas (requieren|necesitan) atencion|empresas que requieren atencion|que empresas (tienen avisos|estan peor|van peor)|que clientes (requieren|necesitan) atencion)\b/.test(t)) { if (!esCartera()) return 'Esta pregunta es para las cuentas con varias empresas (Consultora y Grupos).'; return atencionTexto(await empresasAtencion()); }
+    if (/\b(que avisos tengo|mis avisos|ver (los )?avisos|hay avisos|tengo avisos|abre (los )?avisos)\b/.test(t)) { if (!puedeEst()) return null; const r = await verAvisos(); if (!r) return null; const n = pendientes(r).length; return n ? `${n === 1 ? 'Tiene un aviso' : 'Tiene ' + n + ' avisos'} sin ver. Se los muestro debajo, cada uno con un botón para ir a su pantalla y otro para marcarlo como visto.` : avisosTexto(r); }
+    return null;
   }
   /* Preguntas sobre informes y reuniones (sin IA): qué informe saco, abre el informe…, prepara la reunión */
   async function guiaInformes(text) {
@@ -777,7 +862,7 @@ Informes y reuniones: antes de recomendar o abrir un informe, consulta ver_infor
   const history = [];
   let busy = false;
   function note(t) { add('note', t); }
-  function activity(name) { const m = { cambiar_variable: 'Ajustando el simulador…', cambiar_escenario: 'Cambiando de escenario…', anadir_hipotesis: 'Añadiendo la hipótesis…', cambiar_estructura: 'Cambiando la estructura…', aplicar_plan: 'Aplicando el plan…', ver_situacion: 'Revisando su situación…', comparar_estructuras: 'Comparando estructuras…', explicar_concepto: 'Buscando en el diccionario…', cambiar_palanca: 'Moviendo la palanca…', donde_estoy: 'Mirando dónde está…', ir_a_mundo: 'Preparando el viaje…', ir_a_zona: 'Abriendo…', cerrar: 'Cerrando…', abrir_manual: 'Abriendo el manual…', ver_plan_documentacion: 'Revisando la documentación…', ir_a_documento: 'Abriendo la pantalla del documento…', ver_informes: 'Revisando los informes…', abrir_informe: 'Abriendo el informe…', preparar_orden_del_dia: 'Preparando el orden del día…' }[name]; if (m) { const t = $('#asThinking'); if (t) t.textContent = m; } }
+  function activity(name) { const m = { cambiar_variable: 'Ajustando el simulador…', cambiar_escenario: 'Cambiando de escenario…', anadir_hipotesis: 'Añadiendo la hipótesis…', cambiar_estructura: 'Cambiando la estructura…', aplicar_plan: 'Aplicando el plan…', ver_situacion: 'Revisando su situación…', comparar_estructuras: 'Comparando estructuras…', explicar_concepto: 'Buscando en el diccionario…', cambiar_palanca: 'Moviendo la palanca…', donde_estoy: 'Mirando dónde está…', ir_a_mundo: 'Preparando el viaje…', ir_a_zona: 'Abriendo…', cerrar: 'Cerrando…', abrir_manual: 'Abriendo el manual…', ver_plan_documentacion: 'Revisando la documentación…', ir_a_documento: 'Abriendo la pantalla del documento…', ver_informes: 'Revisando los informes…', abrir_informe: 'Abriendo el informe…', preparar_orden_del_dia: 'Preparando el orden del día…', ver_avisos: 'Revisando los avisos…', empresas_atencion: 'Revisando las empresas…' }[name]; if (m) { const t = $('#asThinking'); if (t) t.textContent = m; } }
   function add(role, text) {
     const box = $('#asLog'); if (!box) return null;
     const el = document.createElement('div');
@@ -800,7 +885,7 @@ Informes y reuniones: antes de recomendar o abrir un informe, consulta ver_infor
     bubble.innerHTML = '<span id="asThinking" class="thinking">Pensando…</span>';
     let answer = null;
     try {
-      answer = (await guiaInformes(text)) || (await guiaDoc(text)) || guiaLocal(text);
+      answer = (await guiaAvisos(text)) || (await guiaInformes(text)) || (await guiaDoc(text)) || guiaLocal(text);
       if (!answer) {
         await A.platform.ready;
         if (A.platform.mode === 'server' && A.platform.serverInfo && A.platform.serverInfo.ia) {
@@ -826,7 +911,7 @@ Informes y reuniones: antes de recomendar o abrir un informe, consulta ver_infor
 
   const SUGS = {
     simulador: ['¿Me lo puedo permitir?', '¿Qué me debería preocupar?', '¿Cómo pongo en verde la liquidez?', 'Pon la financiación al 80 %', 'Llévame a la mesa de trabajo', '¿Dónde estoy?', 'Abre el manual'],
-    estrategia: ['¿Qué me falta?', '¿Qué informe saco?', 'Prepara la reunión', '¿Cómo va el presupuesto?', '¿Dónde está el mayor riesgo?', 'Sube el precio un 3 %', 'Abre impuestos', 'Llévame a personas y equipos', '¿Dónde estoy?', 'Abre el manual'],
+    estrategia: ['¿Qué me falta?', '¿Qué avisos tengo?', '¿Qué informe saco?', 'Prepara la reunión', '¿Cómo va el presupuesto?', '¿Dónde está el mayor riesgo?', 'Sube el precio un 3 %', 'Abre impuestos', 'Llévame a personas y equipos', '¿Dónde estoy?', 'Abre el manual'],
     personas: ['¿Dónde estoy?', 'Abre liderazgo a medida', 'Abre el plan de desarrollo', 'Llévame a la mesa de trabajo', 'Abre el manual de liderazgo', 'Cierra el mundo'],
     intervencion: ['¿Dónde estoy?', 'Abre el guion de la sesión', 'Abre la escucha y transcripción', 'Abre el triaje y hoja de ruta', 'Abre el plan de intervención', 'Abre el manual de la auditoría integral'],
     mesa: ['¿Dónde estoy?', 'Abre las metas SMART', 'Abre la agenda semanal', 'Abre el manual de metas', 'Llévame al sistema estratégico', 'Cierra el mundo'],
@@ -856,9 +941,9 @@ Informes y reuniones: antes de recomendar o abrir un informe, consulta ver_infor
       if ($('#asFab')) return;
       const wrap = document.createElement('div');
       wrap.className = 'assistant';
-      wrap.innerHTML = `<div class="as-bar"><span class="as-vozst" id="asVozSt" aria-live="polite"></span><button class="as-voz" id="asVozBtn" type="button" aria-pressed="false" aria-label="Conversación por voz"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="as-fab" id="asFab" aria-expanded="false" aria-controls="asPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg><span>Asistente</span></button></div>
+      wrap.innerHTML = `<div class="as-bar"><span class="as-vozst" id="asVozSt" aria-live="polite"></span><button class="as-voz" id="asVozBtn" type="button" aria-pressed="false" aria-label="Conversación por voz"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="as-fab" id="asFab" aria-expanded="false" aria-controls="asPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg><span>Asistente</span><b class="as-badge" id="asBadge" hidden></b></button></div>
         <section class="as-panel glass" id="asPanel" hidden aria-label="Asistente de Atalaya">
-          <header><div><b>Asistente y guía</b><small id="asMode"></small></div><button class="icon-btn" id="asClose" aria-label="Cerrar">×</button></header>
+          <header><div><b>Asistente y guía</b><small id="asMode"></small></div><span class="spacer"></span><button class="btn ghost small" id="asAvBtn" type="button">Avisos</button><button class="icon-btn" id="asClose" aria-label="Cerrar">×</button></header>
           <div class="as-log" id="asLog" aria-live="polite"></div>
           <div class="as-sugs" id="asSugs"></div>
           <form id="asForm"><button type="button" class="icon-btn as-mic" id="asMic" aria-pressed="false" aria-label="Dictar una pregunta"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><input class="input" id="asInput" placeholder="Escriba o hable: «llévame a…», «¿me lo puedo permitir?»" autocomplete="off"><button class="btn solid" type="submit">Enviar</button></form>
@@ -868,6 +953,7 @@ Informes y reuniones: antes de recomendar o abrir un informe, consulta ver_infor
       document.body.appendChild(wrap);
       $('#asFab').onclick = () => ($('#asPanel').hidden ? open() : close());
       $('#asClose').onclick = close;
+      $('#asAvBtn').onclick = () => verAvisos().catch((e) => console.error(e));
       $('#asForm').onsubmit = (e) => { e.preventDefault(); send($('#asInput').value); };
       $('#asMic').onclick = toggleMic;
       $('#asVozBtn').onclick = () => setVoz(!voz);
@@ -889,6 +975,10 @@ Informes y reuniones: antes de recomendar o abrir un informe, consulta ver_infor
       // Guía de la documentación: tarjeta de saludo (sistema estratégico y puesto de mando) y aviso después de cada entrega
       setTimeout(() => { saludoPlan().catch((e) => console.error(e)); }, 3500);
       informePendiente().catch((e) => console.error(e));
+      // Avisos: marca en el botón (sistema estratégico, puesto de mando, tablero y mesa); el saludo ya los calcula en esos mundos
+      if (['estrategia', 'inicio', 'tablero', 'mesa'].includes(page)) setTimeout(() => { actualizarAvisos().catch((e) => console.error(e)); }, 4000);
+      // Orden del día pedido desde la cartera de clientes («Preparar orden del día»)
+      { const od = SS.get('atalaya.guia.od'); if (od && Date.now() - od.t < 120000 && page === 'estrategia') { SS.del('atalaya.guia.od'); setTimeout(() => { ordenDia().then((x) => verOrdenDia(x)).catch((e) => console.error(e)); }, 3500); } }
       vigilarEntregas();
       A.platform.ready.then(async () => {
         const m = $('#asMode');
@@ -900,7 +990,7 @@ Informes y reuniones: antes de recomendar o abrir un informe, consulta ver_infor
     open,
     voz: (on) => setVoz(on),
     guia: { destinos, mundoActual, irZona, viajar, cerrarVentanas },
-    plan: { calcular: planDoc, ver: () => planDoc().then(verPlan), texto: (corto) => planDoc().then((p) => planTexto(p, corto)), saludo: saludoPlan, informes, ordenDia, verOrdenDia, redactarMejor, mismasCifras, PROMPT_REDACCION }
+    plan: { calcular: planDoc, ver: () => planDoc().then(verPlan), texto: (corto) => planDoc().then((p) => planTexto(p, corto)), saludo: saludoPlan, avisos: actualizarAvisos, verAvisos, empresasAtencion, informes, ordenDia, verOrdenDia, redactarMejor, mismasCifras, PROMPT_REDACCION }
   };
   /* Puesto de mando, tablero, libro y cartera: el asistente hace de guía en cuanto la cuenta está en la barra */
   const AUTO = { 'portal.html': 'inicio', 'tablero.html': 'tablero', 'libro.html': 'libro', 'grupo.html': 'grupo' }[PG()];

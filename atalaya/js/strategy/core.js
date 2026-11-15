@@ -743,6 +743,66 @@
     const fx = (a) => ({ accion: String(a.accion).trim(), responsable: String(a.responsable || '').trim(), fin: a.fin || '', area: a.area || '' });
     return { vencidas: acc.filter((a) => a.fin && a.fin < h).sort((a, b) => a.fin.localeCompare(b.fin)).map(fx), proximas: acc.filter((a) => a.fin && a.fin >= h && a.fin <= lim).sort((a, b) => a.fin.localeCompare(b.fin)).map(fx) };
   };
+  /* ---------- Avisos de la empresa (fase 3) ----------
+     Un solo resumen, sin IA y siempre igual, que usan la tarjeta de saludo, el puesto de mando, la bandeja «Avisos» del
+     asistente, el panel del consultor (cartera de clientes) y el resumen semanal por correo. Solo recuentos, nombres y
+     fechas: ninguna cifra de la empresa, para que pueda guardarse en el servidor (clave «avisos») sin llevar sus datos.
+     Cada aviso tiene un id estable y una firma de su contenido: si se marca como visto, no vuelve hasta que cambia.
+     Documentación caducada: cuándo deja de estar al día lo que se entregó (S.CADUCIDAD, en días desde la carga o desde su
+     fecha propia). Motivos, en el informe de la fase 3: el banco cambia cada día y la previsión semanal se apoya en él
+     (30 días); la cartera de clientes se revisa con el cierre de cada mes (45: un cierre y quince días de margen); los
+     partes de horas son el coste de cada mes (60: dos cierres); productos, ventas y compras describen un año (395: el año
+     más un mes de margen para el cierre). Las cuentas anuales se aprueban hasta el 30 de junio y se depositan hasta el 30
+     de julio: desde el 1 de agosto se esperan las del año anterior. */
+  S.CADUCIDAD = {
+    tesoreria: { dias: 30, fuentes: ['banco'], doc: 'los movimientos del banco' },
+    cobros: { dias: 45, fuentes: ['cartera'], corte: true, doc: 'la antigüedad de saldos de clientes' },
+    tiempos: { dias: 60, fuentes: ['tiempos'], doc: 'los partes de horas' },
+    margen: { dias: 395, fuentes: ['productos'], doc: 'los productos con precio, coste y unidades' },
+    ventas: { dias: 395, fuentes: ['ventas'], doc: 'las ventas por cliente y producto' },
+    compras: { dias: 395, fuentes: ['compras'], doc: 'las compras por proveedor' },
+    dinero: { cuentas: { mes: 8, dia: 1 }, doc: 'las cuentas anuales' }
+  };
+  const hashTxt = (t) => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+  S.caducados = () => {
+    const out = [], hoy = new Date(), o = (S.state && S.state.origen) || {}, carg = o.cargado || {};
+    const dias = (f) => Math.floor((hoy - Date.parse(String(f).slice(0, 10) + 'T12:00:00')) / 864e5);
+    Object.keys(S.CADUCIDAD).forEach((id) => {
+      const c = S.CADUCIDAD[id], m = S.mod(id); if (!m || S.noAplica(id) || !S.entregada(m)) return;
+      if (c.cuentas) {
+        const E = INF.ejercicios(), y = hoy.getFullYear(), esperado = hoy.getMonth() + 1 >= c.cuentas.mes ? y - 1 : y - 2, ult = E.cerrados.length ? Math.max.apply(null, E.cerrados) : null;
+        if (ult != null && ult < esperado) out.push({ id, n: INF.titulo(m), doc: c.doc, desde: String(ult), texto: `Las cuentas anuales más recientes son las de ${ult}; desde el 1 de agosto de ${esperado + 1} se esperan las de ${esperado}.` });
+        return;
+      }
+      let f = null; c.fuentes.forEach((k) => { if (carg[k] && carg[k].fecha && (!f || carg[k].fecha > f)) f = carg[k].fecha; });
+      if (c.corte && S.state[id] && S.state[id].corte && (!f || S.state[id].corte > f)) f = S.state[id].corte;
+      if (!f) return; const d = dias(f);
+      if (d > c.dias) out.push({ id, n: INF.titulo(m), doc: c.doc, desde: String(f).slice(0, 10), dias: d, texto: `${c.doc.charAt(0).toUpperCase() + c.doc.slice(1)} son del ${new Date(String(f).slice(0, 10) + 'T12:00:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })} (hace ${d} días): conviene actualizarlos.` });
+    });
+    return out;
+  };
+  S.resumenAvisos = (mesa) => INF.conPropios(() => {
+    const p = S.planDocumentacion(), ac = S.accionesPlan(14), inf = S.informesDisponibles(), cad = S.caducados(), av = [];
+    const fC = (s) => (s ? new Date(s + 'T12:00:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }) : '');
+    const add = (id, tipo, texto, destino) => av.push({ id, tipo, texto, destino, firma: hashTxt(texto) });
+    if (p.faltan.length) add('doc', 'documentacion', `Documentación esencial: ${p.esenciales.entregadas} de ${p.esenciales.total} entregadas. Siguiente: ${p.siguiente.n}, ${p.siguiente.documento}.`, { tipo: 'doc', id: p.siguiente.id });
+    ac.vencidas.forEach((a) => add('venc:' + hashTxt(a.accion), 'vencida', `Acción del plan vencida el ${fC(a.fin)}: ${a.accion}${a.responsable ? ' (' + a.responsable + ')' : ''}.`, { tipo: 'plan' }));
+    ac.proximas.forEach((a) => add('prox:' + hashTxt(a.accion), 'proxima', `Acción del plan que vence el ${fC(a.fin)}: ${a.accion}${a.responsable ? ' (' + a.responsable + ')' : ''}.`, { tipo: 'plan' }));
+    const rojas = p.areas.filter((a) => a.entregada).map((a) => { const m = S.mod(a.id); let k = null; try { k = (m.kpis ? m.kpis() : []).find((x) => x && x.st === 'stop' && !x.sinDato); } catch (e) { k = null; } return k ? { id: a.id, n: a.n, indicador: String(k.k) } : null; }).filter(Boolean);
+    rojas.forEach((r) => add('rojo:' + r.id, 'rojo', `${r.n}: ${r.indicador} en rojo.`, { tipo: 'doc', id: r.id }));
+    cad.forEach((c) => add('cad:' + c.id, 'caducado', `${c.n}: ${c.texto}`, { tipo: 'doc', id: c.id }));
+    const h = new Date().toISOString().slice(0, 10), ult = ((mesa && mesa.reuniones) || []).filter((r) => r && r.fecha && r.fecha <= h).sort((a, b) => b.fecha.localeCompare(a.fecha))[0];
+    const acuerdos = [];
+    if (ult) (ult.acta || []).forEach((x, i) => { if (String(x.t || '').trim() && ((mesa.tareas || []).find((t) => t.oid === 'reu:' + ult.id + ':' + i) || {}).estado !== 'hecha') acuerdos.push({ t: String(x.t).trim(), resp: x.resp || '', fecha: ult.fecha }); });
+    if (acuerdos.length) add('acu:' + ult.id, 'acuerdo', `${acuerdos.length === 1 ? 'Un acuerdo pendiente' : acuerdos.length + ' acuerdos pendientes'} de la reunión del ${fC(ult.fecha)}: ${acuerdos.slice(0, 3).map((a) => a.t).join(' · ')}.`, { tipo: 'mesa' });
+    const rec = inf.find((x) => x.id === 'auditoria' && x.estado === 'listo') || null;
+    if (rec) add('inf:auditoria', 'informe', `El ${rec.titulo} está listo para revisarlo.`, { tipo: 'informe', id: 'auditoria' });
+    return { v: 1, fecha: new Date().toISOString(), empresa: p.empresa, esenciales: p.esenciales, faltan: p.faltan.map((a) => a.n), vencidas: ac.vencidas.slice(0, 10), proximas: ac.proximas.slice(0, 10), rojas: rojas.map((r) => ({ n: r.n, indicador: r.indicador })), caducados: cad.map((c) => ({ n: c.n, doc: c.doc, desde: c.desde })), acuerdos: acuerdos.slice(0, 10), recomendado: rec ? { id: rec.id, titulo: rec.titulo } : null, avisos: av, firmaDatos: hashTxt(JSON.stringify([S.sim && S.sim.empresa, S.sim && S.sim.historico, S.state])) };
+  });
+  // Al guardar un resumen nuevo: la fecha del último cambio de datos se conserva si los datos no han cambiado
+  S.fusionarResumen = (prev, r) => Object.assign(r, { ultimoCambio: prev && prev.firmaDatos === r.firmaDatos ? prev.ultimoCambio || prev.fecha || r.fecha : r.fecha });
+  // Urgencia (para ordenar las empresas del consultor): esenciales que faltan, acciones vencidas, áreas en rojo y datos parados
+  S.urgenciaResumen = (r, diasSin) => (r ? (r.esenciales.total - r.esenciales.entregadas) * 3 + r.vencidas.length * 2 + r.rojas.length + r.caducados.length + (r.acuerdos.length ? 1 : 0) + (diasSin > 30 ? 1 : 0) : 0);
   /* Orden del día de la próxima reunión, sin IA: la documentación esencial que falta, las áreas en rojo con su cifra, las
      acciones del plan vencidas o que vencen en 14 días, los acuerdos pendientes de la última reunión de la mesa de trabajo
      (mesa: su estado, js/mesa-comun.js) y el informe que conviene revisar. De 5 a 7 puntos, cada uno con su responsable
