@@ -21,6 +21,7 @@ Objetivo: que cada plan prometa lo que da, que se pueda subir o bajar de plan si
 | Precio | 49 €/mes | 129 €/mes | 349 €/mes hasta 5 empresas cliente · 549 € de 6 a 10 · 749 € de 11 a 15 | A medida: «Contactar con nuestro equipo» |
 | Simulador de inversión | Sí | Sí | Sí | Sí |
 | Sistema estratégico (21 módulos, origen, informes 360) | No: se ve y se ofrece | Sí | Sí | Sí |
+| Mapa societario (escrituras, socios, riesgos, cuentas, informes y actas) | Sí | Sí | Sí, uno por empresa cliente | Sí |
 | Personas y equipos (DISC, aportaciones al equipo, eneagrama, encaje, equipos, estructura, liderazgo, tablillas) | No: se ve y se ofrece | No: se ve y se ofrece | Sí | No, de momento |
 | Empresas | 1 | 1 | Hasta 15 empresas cliente, independientes | Sociedades sin límite |
 | Mapa de empresas | Ficha de su empresa | Ficha de su empresa | Empresas cliente en tarjetas | Holding arriba, filiales debajo con su % |

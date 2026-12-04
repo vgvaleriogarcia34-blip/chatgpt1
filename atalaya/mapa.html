@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Atalaya 360° · Mapa societario</title>
+<meta name="description" content="Mapa societario de Atalaya 360°: quién es dueño de qué en el grupo, qué riesgos hay y qué papel falta, sacado de las escrituras, con cuentas, inmuebles, supuestos, informes y actas.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=Libre+Franklin:ital,wght@0,300;0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="css/atalaya.css">
+<link rel="stylesheet" href="css/cosmos.css">
+<link rel="stylesheet" href="css/site.css">
+<link rel="stylesheet" href="css/mapa.css">
+</head>
+<body class="mp-page">
+<canvas id="sky" aria-hidden="true"></canvas>
+<div class="veil" aria-hidden="true"></div>
+<header class="topbar">
+  <a class="brand" href="portal.html"><b>Atalaya</b><span>Mapa societario</span></a>
+  <span class="spacer"></span>
+  <div class="account" id="account"></div>
+</header>
+<div id="mapaApp" class="mp">
+<header class="top"><div class="wrap">
+  <div class="a360-bar"><span class="eyebrow">Mapa societario</span><span class="a360-sp"></span><button class="a360-pill" id="btnCreditos" type="button" aria-label="Uso de IA de su cuenta"><span id="credTxt">IA</span><i class="credbar"><b id="credBar"></b></i></button></div>
+  <p class="aviso-modo" id="avisoEjemplo" hidden></p>
+  <div class="tit-fila"><h1 id="titMapa">Mapa societario</h1><div class="act-gen"><button class="btn oro" id="btnActTodo" type="button">↻ Actualizar todo</button><span class="nota" id="actTodoFecha"></span></div></div>
+  <div class="sub">Quién es dueño de qué, qué riesgos hay y qué papel falta, sacado de sus escrituras. Toque o pulse una sociedad para ver sus socios, sus riesgos y la página exacta de la escritura donde está cada problema. Lo legal y lo fiscal, siempre a validar con la asesoría.</div>
+  <div class="kpis" id="kpis"></div>
+  <nav class="tabs" role="tablist" id="tabs" aria-label="Partes del mapa societario">
+    <button role="tab" data-v="mapa" aria-selected="true">Mapa</button>
+    <button role="tab" data-v="riesgos" aria-selected="false">Riesgos</button>
+    <button role="tab" data-v="supuestos" aria-selected="false">Supuestos</button>
+    <button role="tab" data-v="docs" aria-selected="false">Documentación</button>
+    <button role="tab" data-v="cta" aria-selected="false">Cuentas</button>
+    <button role="tab" data-v="inm" aria-selected="false">Inmuebles</button>
+    <button role="tab" data-v="movs" aria-selected="false">Movimientos</button>
+    <button role="tab" data-v="trib" aria-selected="false">Inspección tributaria</button>
+    <button role="tab" data-v="legal" aria-selected="false">Marco legal</button>
+    <button role="tab" data-v="inf" aria-selected="false">Informes</button>
+    <button role="tab" data-v="actas" aria-selected="false">Actas</button>
+  </nav>
+</div></header>
+
+<main><div class="wrap">
+  <div id="carga" class="estado-carga">Cargando la estructura…</div>
+
+  <section class="vista" id="v-mapa" hidden>
+    <div class="mapa-grid">
+      <div class="lienzo">
+        <div class="lienzo-bar">
+          <div class="leyenda"><span><i style="background:var(--t1)"></i>≥ 85 % inminente</span><span><i style="background:var(--t2)"></i>70–84 % · 30 días</span><span><i style="background:var(--t3)"></i>50–69 % · 60–90 días</span><span><i style="background:var(--t4)"></i>30–49 % · 3–6 meses</span><span><i style="background:var(--t5)"></i>&lt; 30 % · 12 meses</span><span><i style="background:var(--gris)"></i>Sin escrituras</span></div>
+          <label class="toggle"><input type="checkbox" id="verFam"> Ver el % real de la familia</label>
+        </div>
+        <svg class="red" id="red" viewBox="0 0 1000 700" role="img" aria-label="Mapa de sociedades"></svg>
+      </div>
+      <aside class="panel" id="panel"></aside>
+    </div>
+  </section>
+
+  <section class="vista" id="v-riesgos" hidden>
+    <div class="sec-head"><h2>Riesgos</h2>
+      <div class="filtros">
+        <select id="fNivel" aria-label="Nivel"><option value="">Todos los niveles</option><option value="rojo">Rojo</option><option value="ambar">Ámbar</option><option value="verde">Verde</option></select>
+        <select id="fEstado" aria-label="Estado"><option value="">Todos los estados</option><option value="abierto">Abiertos</option><option value="en curso">En curso</option><option value="resuelto">Resueltos</option></select>
+        <select id="fSoc" aria-label="Sociedad"></select>
+      </div></div>
+    <div class="lista" id="listaRiesgos"></div>
+  </section>
+
+  <section class="vista" id="v-supuestos" hidden>
+    <div class="sec-head"><h2>Supuestos</h2><span class="nota">Simule compras, salidas y ampliaciones y vea cómo cambia lo que controla la familia.</span></div>
+    <div class="dos">
+      <div class="caja">
+        <h3 style="margin-top:0">Añadir un movimiento</h3>
+        <div class="form-g">
+          <label>Tipo<select id="sTipo"><option value="compra">Compra de participaciones (salida de un socio)</option><option value="ampliacion">Ampliación de capital</option></select></label>
+          <label>Sociedad<select id="sSoc"></select></label>
+          <div id="sCampos" class="form-g"></div>
+          <button class="btn pri" id="sAnadir">Añadir al supuesto</button>
+        </div>
+        <h3>Movimientos del supuesto</h3>
+        <div id="sAcciones"><div class="vacio">Todavía no hay movimientos. Pruebe con la salida de un socio en una de las sociedades.</div></div>
+        <div class="fila" style="margin-top:12px"><input type="text" id="sNombre" placeholder="Nombre del supuesto" aria-label="Nombre del supuesto"><button class="btn oro" id="sGuardar">Guardar</button><button class="btn" id="sLimpiar">Vaciar</button></div>
+        <h3>Supuestos guardados</h3>
+        <div id="sGuardados" class="lista"></div>
+      </div>
+      <div class="caja">
+        <div class="fila" style="justify-content:space-between"><h3 style="margin:0">Resultado</h3><span class="chip neutro" id="sCoste">Coste: 0 €</span></div>
+        <p class="nota">Participación real de la familia (las personas socias marcadas como familia), sumando lo que tienen de forma directa y a través de otras sociedades.</p>
+        <div class="tabla-wrap"><table><thead><tr><th>Sociedad</th><th class="num">Hoy</th><th class="num">Con el supuesto</th><th class="num">Cambio</th></tr></thead><tbody id="sTabla"></tbody></table></div>
+        <div id="sNotas" class="nota" style="margin-top:10px"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="vista" id="v-docs" hidden>
+    <div class="sec-head"><h2>Documentación</h2>
+      <div class="fila"><button class="btn pri" id="subirNueva">Subir una escritura nueva</button></div></div>
+    <div class="dos">
+      <div class="caja"><div class="fila" style="justify-content:space-between"><h3 style="margin:0">Lo que falta</h3><div class="fila"><button class="btn" id="falActualizar">Actualizar según el mapa</button><button class="btn oro" id="falDocumento">Documento para la familia</button></div></div><div class="progreso" style="margin-top:10px"><i id="progFalt"></i></div><div class="lista" id="listaFalt"></div></div>
+      <div class="caja"><h3 style="margin-top:0">Escrituras registradas</h3><div id="listaEsc"></div><h3>Historial de cambios</h3><div id="historial" class="nota"></div></div>
+    </div>
+  </section>
+
+  <section class="vista" id="v-movs" hidden>
+    <div class="sec-head"><h2>Movimientos para proteger a la familia</h2><span class="nota" id="movResumen"></span></div>
+    <div class="progreso"><i id="progMov"></i></div>
+    <div class="lista" id="listaMovs"></div>
+  </section>
+  <section class="vista" id="v-cta" hidden>
+    <div class="sec-head"><h2>Cuentas</h2><div class="fila"><select id="ctaSoc" aria-label="Sociedad" style="width:auto"></select><button class="btn pri" id="ctaSubir">Subir balance y PyG</button></div></div>
+    <div id="ctaCuerpo"></div>
+  </section>
+
+  <section class="vista" id="v-inm" hidden>
+    <div class="sec-head"><h2>Inmuebles</h2><div class="fila"><button class="btn pri" id="inmNuevo">Añadir un inmueble</button></div></div>
+    <p class="nota">Solo los inmuebles descritos en las escrituras aportadas. El valor de mercado es una estimación por comparables de la zona, no una tasación.</p>
+    <div class="kpis" id="inmKpis" style="margin:0 0 14px"></div>
+    <div class="caja" style="margin-bottom:14px"><h3 style="margin-top:0">Valor de compra, valor en libros, valor catastral y valor de mercado</h3><div id="inmGraf"></div></div>
+    <div class="tabla-wrap"><table><thead><tr><th>Inmueble</th><th>Sociedad</th><th class="num">m²</th><th class="num">Compra</th><th class="num">En libros</th><th class="num">Catastral</th><th class="num">Mercado (estimado)</th><th class="num">Libros − mercado</th></tr></thead><tbody id="inmTabla"></tbody></table></div>
+    <h3>Sociedades sin inmuebles en las escrituras aportadas</h3><p class="nota" id="inmSin"></p>
+  </section>
+
+  <section class="vista" id="v-trib" hidden>
+    <div class="sec-head"><h2>Inspección tributaria</h2><span class="nota">Revisión preventiva para tener cada sociedad preparada ante una comprobación de Hacienda.</span></div>
+    <div class="idea-trib">Nada de esto indica que vaya a haber una inspección. Son puntos que conviene tener ordenados; la mayoría se resuelve con documentación y, si hiciera falta, con una regularización por iniciativa propia, que tiene recargos reducidos. Todo, a validar con la asesoría.</div>
+    <div class="kpis" id="tribKpis" style="margin:14px 0"></div>
+    <div class="lista" id="tribLista"></div>
+  </section>
+
+  <section class="vista" id="v-legal" hidden>
+    <div class="sec-head"><h2>Marco legal y estrategias</h2><button class="btn oro" id="estActualizar2">Actualizar con el mapa y la documentación</button><span class="nota">Base normativa común de Atalaya. Lo fiscal y lo legal, siempre a validar con la asesoría y el abogado.</span></div>
+    <h3 style="margin-top:0">Test de estructura: cuánto controla la cabecera en cada sociedad</h3>
+    <p class="nota">Porcentaje de la cabecera, directo y a través de otras sociedades, frente a los umbrales que abren cada régimen. En los grupos de IVA e impuesto de sociedades solo cuenta lo que se tiene a través de sociedades que ya forman parte del grupo. Con el supuesto activo de la pestaña «Supuestos» se ve cómo cambiaría.</p>
+    <div class="tabla-wrap"><table><thead><tr><th>Sociedad</th><th class="num">Cabecera hoy</th><th class="num">Con el supuesto</th><th>Exención art. 21 (≥ 5 %)</th><th>Grupo de IVA (&gt; 50 %)</th><th>Grupo fiscal IS (≥ 75 %)</th></tr></thead><tbody id="testTabla"></tbody></table></div>
+    <div class="fila" style="justify-content:space-between;margin-top:18px"><h3 style="margin:0">Estrategias de protección y ahorro</h3><button class="btn oro" id="estActualizar">Actualizar con el mapa y la documentación</button></div>
+    <div id="estCabecera" style="margin-top:10px"></div>
+    <div class="lista" id="listaEstr"></div>
+    <h3>Base normativa</h3>
+    <div class="lista" id="listaNormas"></div>
+  </section>
+  <section class="vista" id="v-actas" hidden>
+    <div class="sec-head"><h2>Generador de actas</h2><span class="nota">Acuerdos societarios y medidas internas para proteger la sociedad y ahorrar dentro de la ley. Cada acta cierra riesgos del mapa. Se fechan el día real: lo anterior se ratifica, nunca se antedata. Borradores a validar con la asesoría.</span></div>
+    <div class="caja" style="margin-bottom:14px"><div class="eyebrow">Aplicaciones de firma digital</div><p class="nota" style="margin:4px 0 10px">Cada socio firma con su propio certificado electrónico (FNMT o DNIe). Firma electrónica avanzada o cualificada; compruebe con la asesoría qué actas deben elevarse a público.</p><div id="appsFirma"></div></div>
+    <div class="caja" id="actasBarra" style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px"></div>
+    <h3 id="actasCatTit">Por generar</h3>
+    <div class="grid-actas" id="actasCat"></div>
+    <div id="actasReg" style="margin-top:18px"></div>
+  </section>
+  <section class="vista" id="v-inf" hidden>
+    <div class="sec-head"><h2>Informes para el cliente</h2><span class="nota">Con el diseño de Atalaya 360°. Salen de los datos del mapa: solo lo que consta en las escrituras.</span></div>
+    <div class="caja" style="margin-bottom:14px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center"><div><div class="eyebrow">Para la asesoría</div><b style="font-size:16px">Informe de cierre y aprobación de cuentas</b><p class="nota" style="margin:4px 0 0">Situación de la sociedad, lo que hay que registrar este ejercicio, calendario de cierre, puntos a revisar en tono de pregunta, ahorro fiscal, actas y documentación. Se genera con los datos del mapa y todas las escrituras.</p></div><button class="btn oro" id="btnInfAse" type="button">Generar informe para la asesoría</button></div>
+    <div class="caja" id="infForm"></div>
+  </section>
+</div></main>
+
+<dialog id="dlg"><button class="btn cerrar" id="dlgCerrar" aria-label="Cerrar">Cerrar</button><div id="dlgCuerpo"></div></dialog>
+<input type="file" id="fichero" accept="application/pdf,image/*" multiple hidden aria-label="Escrituras en PDF o imagen">
+<input type="file" id="ficheroCuentas" accept="application/pdf,image/*,.xlsx,.xls,.csv" hidden aria-label="Cuentas en PDF, imagen o Excel">
+
+
+</div>
+<script src="js/platform.js"></script>
+<script src="js/catalogo.js"></script>
+<script src="js/buscador.js"></script>
+<script src="js/modelo/datos.js"></script>
+<script src="js/paseo.js"></script>
+<script src="js/manual-lateral.js"></script>
+<script src="js/conexiones.js"></script>
+<script src="js/mapa/conocimiento.js"></script>
+<script src="js/mapa/ejemplo.js"></script>
+<script src="js/mapa/plataforma.js"></script>
+<script src="js/assistant.js"></script>
+<script src="js/mapa/mapa.js"></script>
+</body>
+</html>

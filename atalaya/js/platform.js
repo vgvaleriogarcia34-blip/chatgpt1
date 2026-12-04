@@ -238,6 +238,8 @@
     if (fp && u && fp.cuenta === u.id) { try { await P.fichaInicial(fp); LS.del('atalaya.fichaPendiente'); } catch (e) { /* se completa en la ficha */ } }
     prepararMapa();
     P.esperarPago();
+    // Entrada por una página de producto (acceso.html?destino=mapa): tras el alta o el pago se llega a ese mundo
+    try { const d = JSON.parse(localStorage.getItem('atalaya.destino') || 'null'); if (d && /^[a-z]+\.html$/.test(d.p) && Date.now() - d.t < 864e5 && (location.pathname.split('/').pop() || 'index.html') === 'portal.html') { localStorage.removeItem('atalaya.destino'); location.replace(d.p); return false; } } catch (e) { /* sin almacenamiento */ }
     return true;
   };
 
@@ -447,6 +449,8 @@
       if (id === 'principal') throw new Error('La empresa principal no se puede borrar.');
       if (id === MID) throw new Error('La empresa modelo no se borra: desde su ficha se desconecta de los mundos o se restablece.');
       REG.lista = REG.lista.filter((x) => x.id !== id); await P.empresas.guardar();
+      // El mapa societario de la empresa (documentos aparte, js/mapa/plataforma.js)
+      if (P.mode === 'server') { try { await api('/mapa/' + encodeURIComponent(id), { method: 'DELETE', body: '{}' }); } catch (e) { /* se limpia la próxima vez */ } }
       for (const k of SCOPED) { await P.saveData(k + '--' + id, null); LS.del(P.k({ simulador: 'atalaya.v1', estrategia: 'atalaya.estrategia.v1', personas: 'atalaya.personas.v1', consultor: 'atalaya.consultor.v1', agenda: 'atalaya.agenda.v1', nota: 'atalaya.nota.v1', libro: 'atalaya.libro.v1', intervencion: 'atalaya.intervencion.v1' }[k], id)); }
       if (P.empresaId() === id) ponerAct('principal');
     },
@@ -776,9 +780,12 @@
     const lista = emp && Array.isArray(emp.lista) ? emp.lista.filter((e) => e && !e.modelo) : [{ id: 'principal', nombre: u.empresa || 'Mi empresa' }];
     // Sin registro guardado todavía: la copia lleva el de siempre (solo la principal) para poder importarse
     if (!datos.empresas) datos.empresas = { lista: lista.map((e) => Object.assign({ rol: 'holding', participacion: 100 }, e)) };
+    // Mapa societario de cada empresa: sus documentos van aparte («mapa»), con todo lo que guarda el servidor
+    const mapa = {};
+    if (P.mode === 'server') for (const e of lista) { try { const r = await api('/mapa/' + encodeURIComponent(e.id)); if (r && r.docs && Object.keys(r.docs).length) mapa[e.id] = r.docs; } catch (x) { /* sin mapa */ } }
     const copia = { formato: COPIA, version: 1, app: 'Atalaya 360°', appVersion: P.VERSION, fecha: new Date().toISOString(), modo: P.mode,
       cuenta: { email: u.email || '', nombre: u.nombre || '', plan: u.plan || '', periodo: u.periodo || '' },
-      empresas: lista.map((e) => ({ id: e.id, nombre: e.nombre || '' })), claves: Object.keys(datos), datos };
+      empresas: lista.map((e) => ({ id: e.id, nombre: e.nombre || '' })), claves: Object.keys(datos), datos, mapa };
     const blob = new Blob([JSON.stringify(copia, null, 1)], { type: 'application/json' });
     const a = document.createElement('a'), url = URL.createObjectURL(blob);
     a.href = url; a.download = `atalaya-copia-${(u.email || 'cuenta').split('@')[0].replace(/[^\w.-]+/g, '_')}-${today()}.json`; a.rel = 'noopener'; a.style.display = 'none';
@@ -1701,6 +1708,7 @@
     { k: 'per', n: 'Personas y equipos', d: 'Perfiles, puestos y equipos', href: 'personas.html', f: 'personas', plan: 'consultora', c: '#ab7bff' },
     { k: 'iv', n: 'Auditoría integral', d: 'Diagnóstico e intervención', href: 'intervencion.html', f: 'intervencion', plan: 'consultora', c: '#e86a5a' },
     { k: 'mesa', n: 'Mesa de trabajo', d: 'Hoy, prioridades y agenda', href: 'mesa.html', c: '#199e70' },
+    { k: 'mapa', n: 'Mapa societario', d: 'Socios, escrituras y actas', href: 'mapa.html', c: '#e8c547' },
     { k: 'tablero', n: 'Tablero general', d: 'Toda la empresa de un vistazo', href: 'tablero.html', c: '#9ba4ba' },
     { k: 'libro', n: 'Libro corporativo', d: 'Los informes en un libro', href: 'libro.html', c: '#ecd6a6' },
     { k: 'grupo', n: 'Grupo empresarial', d: 'Consolidado y sociedades', href: 'grupo.html', grupo: true, c: '#86b4ff' }

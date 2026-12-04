@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Atalaya · todas las pruebas: sintaxis de los JS, servidor (Mapa societario) y navegador (humo, Mapa societario y su página).
+# Cada suite arranca su propio servidor con una base temporal y la API de Anthropic simulada: no usa red de pago, ni claves,
+# ni datos reales. Necesita Node 22 (node:sqlite), las dependencias del servidor (cd server && npm install) y Playwright
+# con Chromium. Imprime «TODO OK» o «FALLOS» por suite y sale con 1 si alguna falla.
+# Uso: bash pruebas/todo.sh            (CAPTURAS=<carpeta> también deja las capturas del mapa en esa carpeta)
+set -u
+cd "$(dirname "$0")/.."
+export LANG="${LANG:-C.UTF-8}"
+[ -d server/node_modules ] || (cd server && npm install --no-audit --no-fund >/dev/null 2>&1)
+fallos=0
+suite() {
+  local nombre="$1"; shift
+  local reg; reg="$(mktemp)"
+  if "$@" >"$reg" 2>&1; then echo "TODO OK  · $nombre"; else echo "FALLOS   · $nombre"; sed 's/^/    /' "$reg" | tail -40; fallos=$((fallos + 1)); fi
+  rm -f "$reg"
+}
+sintaxis() {
+  local mal=0
+  for f in server/server.mjs server/generar-semilla-demo.mjs js/*.js js/*/*.js pruebas/*.mjs pruebas/*/*.mjs; do
+    node --check "$f" || { echo "Sintaxis: $f"; mal=1; }
+  done
+  return $mal
+}
+suite "Sintaxis de todos los JS" sintaxis
+suite "Servidor: /api/mapa (aislamiento, tamaño, cuota, IA simulada)" node --test pruebas/servidor-mapa.test.mjs
+suite "Navegador: humo de todos los mundos y navegación" node pruebas/navegador/humo.mjs
+suite "Navegador: Mapa societario de principio a fin" node pruebas/navegador/mapa.mjs
+suite "Navegador: página del Mapa societario" node pruebas/navegador/portada.mjs
+if [ -n "${CAPTURAS:-}" ]; then suite "Capturas en $CAPTURAS" node pruebas/navegador/capturas.mjs "$CAPTURAS"; fi
+echo
+if [ "$fallos" -eq 0 ]; then echo "TODO OK"; else echo "FALLOS: $fallos suite(s)"; exit 1; fi

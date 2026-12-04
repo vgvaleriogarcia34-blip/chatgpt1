@@ -53,6 +53,12 @@
       ['planificar', 'Planificar', [['objetivos', 'Objetivos por prioridad', '¿Qué objetivos salen de los datos reales y en qué orden?'], ['metas', 'Metas SMART', '¿Cómo paso de un objetivo a una meta con su plan de acción?'], ['prioridades', 'Prioridades 20/80', '¿Qué 20 % de las tareas da el resultado?']]],
       ['agenda', 'Agenda', [['agenda', 'Agenda semanal', '¿En qué se va el tiempo de esta semana?'], ['repetitivas', 'Repetitivas y semana ideal', '¿Qué se repite y qué tiempo queda protegido?'], ['reuniones', 'Reuniones y delegación', '¿Qué se decidió en cada reunión y qué he delegado?']]]
     ] },
+    // Pestañas de js/mapa/mapa.js (VISTAS): el mapa societario, en tres áreas
+    mapa: { href: 'mapa.html', areas: [
+      ['estructura', 'Estructura', [['mapa', 'Mapa', '¿Quién es dueño de qué en el grupo?'], ['riesgos', 'Riesgos', '¿Qué riesgos hay en cada sociedad y con qué urgencia?'], ['supuestos', 'Supuestos', '¿Cómo cambia el control si sale o entra un socio?'], ['docs', 'Documentación', '¿Qué escrituras hay y qué papel falta?']]],
+      ['patrimonio', 'Cuentas y patrimonio', [['cta', 'Cuentas', '¿Qué dicen las cuentas de cada sociedad?'], ['inm', 'Inmuebles', '¿Qué inmuebles hay y cuánto valen?'], ['movs', 'Movimientos', '¿Qué hay que hacer para proteger a la familia?'], ['trib', 'Inspección tributaria', '¿Está cada sociedad preparada ante una comprobación?'], ['legal', 'Marco legal', '¿Qué normas y estrategias aplican?']]],
+      ['documentos', 'Informes y actas', [['inf', 'Informes', 'El informe para el cliente o para la asesoría.'], ['actas', 'Actas', '¿Qué acuerdos hay que firmar?']]]
+    ] },
     // Módulos de js/tablero.js (MODS): la página larga del tablero, en cuatro módulos
     tablero: { href: 'tablero.html', areas: [
       ['tablero', 'Tablero', [['vistazo', 'La empresa, de un vistazo', '¿Cómo está la empresa: nota, equilibrio, cifras clave y capas?'], ['prioridades', 'Prioridades', '¿Qué toca tratar primero en toda la empresa?'], ['objetivos', 'Objetivos', '¿Cómo van los objetivos del empresario?'], ['mundos', 'Mundos', '¿Qué nota tiene cada mundo y qué toca primero en él?']]]

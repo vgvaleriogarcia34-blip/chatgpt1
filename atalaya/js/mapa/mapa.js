@@ -1,0 +1,1455 @@
+/* Atalaya 360° · Mapa societario (mapa.html)
+ * Quién es dueño de qué en el grupo, qué riesgos hay y qué papel falta, sacado de las escrituras.
+ * Pestañas: Mapa, Riesgos, Supuestos, Documentación, Cuentas, Inmuebles, Movimientos, Inspección tributaria, Marco legal,
+ * Informes y Actas. Los datos viven por empresa en el servidor (js/mapa/plataforma.js); la IA lee escrituras y cuentas y
+ * propone cambios que solo se aplican si se confirman. Todo lo legal y fiscal, a validar con la asesoría.
+ */
+(function(){
+'use strict';
+const $=(s,el=document)=>el.querySelector(s), $$=(s,el=document)=>[...el.querySelectorAll(s)];
+const ST={soc:[],per:[],rie:[],fal:[],mov:[],esc:[],sup:[],his:[]};
+let GRP={nombre:'',corto:'',dom:'',domCorto:'',familia:[],interlocutor:'la asesoría',contexto:'',compradores:[],prefijo:'',cuadrosLibres:true};
+let db=null, sample=null, sel=GRP.dom, verFam=false, supuesto=[], subidaCtx=null;
+const NIVEL={rojo:'Rojo',ambar:'Ámbar',verde:'Verde'};
+const SIN_IA='La lectura con IA no está disponible: el servidor de Atalaya no tiene la conexión con Claude configurada. Puede introducir los datos a mano.';
+const TIPO={familia:'Familia',grupo:'Sociedad del grupo',tercero:'Tercero',sale:'Tiene que salir',sin_papel:'Sin papeles'};
+const FAMILIA=GRP.familia;
+const eur=n=>n==null||isNaN(n)?'—':Math.round(n).toLocaleString('es-ES')+' €';
+const pc=n=>n==null||isNaN(n)?'—':(n>100&&n<100.1?(n=100):0,(Math.round(n*100)/100).toLocaleString('es-ES',{maximumFractionDigits:2})+' %');
+function h(tag,attrs,...kids){const e=document.createElement(tag);if(attrs)for(const[k,v]of Object.entries(attrs)){if(v==null||v===false)continue;if(k==='class')e.className=v;else if(k.startsWith('on'))e.addEventListener(k.slice(2),v);else if(k==='text')e.textContent=v;else e.setAttribute(k,v===true?'':v)}for(const k of kids.flat()){if(k==null||k===false)continue;e.append(k.nodeType?k:document.createTextNode(String(k)))}return e}
+function s(tag,attrs,...kids){const e=document.createElementNS('http://www.w3.org/2000/svg',tag);if(attrs)for(const[k,v]of Object.entries(attrs)){if(v==null)continue;if(k.startsWith('on'))e.addEventListener(k.slice(2),v);else if(k==='text')e.textContent=v;else e.setAttribute(k,v)}for(const k of kids.flat())if(k)e.append(k);return e}
+function toast(t){const d=h('div',{class:'toast',text:t,role:'status'});(document.getElementById('mapaApp')||document.body).append(d);setTimeout(()=>d.remove(),4200)}
+const socById=id=>ST.soc.find(x=>x.id===id);
+const nombreSoc=id=>id==='grupo'?'Todo el grupo':(socById(id)?.corto||id);
+
+/* ---------- cálculo ---------- */
+function riesgosAbiertos(id){return ST.rie.filter(r=>r.soc===id&&r.estado!=='resuelto')}
+const TRAMOS=[[85,'t1','Acción inminente','Esta semana'],[70,'t2','Prioridad alta','En 30 días'],[50,'t3','Prioridad media','En 60–90 días'],[30,'t4','Programada','En 3–6 meses'],[0,'t5','Baja','En 12 meses']];
+function pesoR(r){if(r.peso!=null)return +r.peso;const b={rojo:70,ambar:45,verde:20}[r.nivel]||30;return Math.min(100,b+(r.alcance==='grupo'?10:0))}
+function tramo(p){return TRAMOS.find(t=>p>=t[0])||TRAMOS[4]}
+const colT=p=>`var(--${tramo(p)[1]})`;
+function pesoSoc(id){const ab=riesgosAbiertos(id);return ab.length?Math.max(...ab.map(pesoR)):null}
+function semaforo(soc){
+  if(!soc.documentada)return 'gris';
+  const ab=riesgosAbiertos(soc.id);
+  if(ab.some(r=>r.nivel==='rojo'))return 'rojo';
+  if(ab.some(r=>r.nivel==='ambar'))return 'ambar';
+  return 'verde';
+}
+function alcance(soc){const ab=riesgosAbiertos(soc.id);if(ab.some(r=>r.nivel==='rojo'&&r.alcance==='grupo'))return 'Pone en riesgo el conjunto';if(ab.length)return 'Fisura local';return soc.documentada?'Sin riesgos abiertos':'Sin escrituras en la carpeta'}
+function participacionDe(socs,holders){
+  const idx=Object.fromEntries(socs.map(x=>[x.id,x]));const memo={};
+  function own(holder,cid,depth){const k=holder+'>'+cid;if(k in memo)return memo[k];if(depth>8)return 0;const c=idx[cid];let t=0;
+    for(const so of (c?.socios||[])){const p=(+so.pct||0)/100;if(!p)continue;if(so.ref===holder)t+=p;else if(so.ref&&idx[so.ref]&&so.ref!==cid&&so.ref!==holder)t+=p*own(holder,so.ref,depth+1)}
+    return memo[k]=t}
+  const out={};for(const c of socs){out[c.id]=c.id===holders[0]&&holders.length===1?100:holders.reduce((a,f)=>a+own(f,c.id,0),0)*100}
+  return out;
+}
+function grupoFiscal(socs,dom,umbral){
+  const idx=Object.fromEntries(socs.map(x=>[x.id,x]));const dir=(h,c)=>(idx[c]?.socios||[]).filter(so=>so.ref===h).reduce((a,so)=>a+(+so.pct||0),0);
+  const pct={},dentro=new Set();let cambia=true,vueltas=0;
+  while(cambia&&vueltas++<10){cambia=false;for(const c of socs){if(c.id===dom)continue;let v=dir(dom,c.id);for(const k of dentro){if(k!==c.id)v+=dir(k,c.id)*pct[k]/100}pct[c.id]=v;
+    if(v>=umbral&&!dentro.has(c.id)){dentro.add(c.id);cambia=true}}}
+  return {pct,dentro};
+}
+function participacionFamilia(socs){
+  const idx=Object.fromEntries(socs.map(x=>[x.id,x]));
+  const memo={};
+  function own(holder,cid,depth){const k=holder+'>'+cid;if(k in memo)return memo[k];if(depth>8)return 0;const c=idx[cid];let t=0;
+    for(const so of (c?.socios||[])){const p=(+so.pct||0)/100;if(!p)continue;if(so.ref===holder)t+=p;else if(so.ref&&idx[so.ref]&&so.ref!==cid)t+=p*own(holder,so.ref,depth+1)}
+    return memo[k]=t}
+  const out={};for(const c of socs){out[c.id]=FAMILIA.reduce((a,f)=>a+own(f,c.id,0),0)*100}
+  return out;
+}
+
+/* ---------- KPIs ---------- */
+function pintarKpis(){
+  const ab=ST.rie.filter(r=>r.estado!=='resuelto');
+  const fam=participacionFamilia(ST.soc);
+  const falt=ST.fal.filter(f=>f.estado!=='recibido').length;
+  const k=[['g',ST.soc.filter(x=>x.documentada).length,'sociedades con escrituras'],['r',ab.filter(r=>pesoR(r)>=85).length,'acciones inminentes (≥ 85 %)'],['a',ab.filter(r=>pesoR(r)>=50&&pesoR(r)<85).length,'riesgos a 30–90 días'],['',falt,'documentos que faltan'],['g',pc(fam[GRP.dom]),'de '+GRP.corto+' es de la familia']];
+  const c=$('#kpis');c.replaceChildren(...k.map(([cl,v,t])=>h('div',{class:'kpi '+cl},h('b',{text:String(v)}),h('span',{text:t}))));
+}
+
+/* ---------- mapa ---------- */
+function pintarMapa(){
+  const svg=$('#red');svg.replaceChildren();
+  autoPos();svg.setAttribute('viewBox','0 0 1000 '+altoMapa());
+  const W=150,H=50, fam=participacionFamilia(ST.soc);
+  const pos=Object.fromEntries([...ST.soc.map(x=>[x.id,{x:x.x,y:x.y,soc:x}]),...ST.per.map(p=>[p.id,{x:p.x,y:p.y,per:p}])]);
+  const gA=s('g'), gN=s('g');
+  for(const c of ST.soc){for(const so of c.socios||[]){if(!so.ref||!pos[so.ref])continue;const a=pos[so.ref],b=pos[c.id];
+    const y1=a.y+(a.per?16:H/2), y2=b.y-H/2, my=(y1+y2)/2;
+    const hi=sel&&(c.id===sel||so.ref===sel);
+    const peq=so.pct!=null&&so.pct<3;
+    gA.append(s('path',{d:`M${a.x},${y1} C${a.x},${my} ${b.x},${my} ${b.x},${y2}`,class:'arista'+(so.tipo==='familia'?' fam':'')+(hi?' hi':''),'stroke-dasharray':peq?'3 4':null,opacity:peq&&!hi?0.55:null}));
+    if(so.pct!=null){const t=a.per?0.32:0.78,u=1-t;const lx=u*u*u*a.x+3*u*u*t*a.x+3*u*t*t*b.x+t*t*t*b.x, ly=u*u*u*y1+3*u*u*t*my+3*u*t*t*my+t*t*t*y2;
+      gA.append(s('text',{x:lx,y:ly+3,'text-anchor':'middle',class:'pct',text:pc(so.pct)}))}}}
+  for(const p of ST.per){gN.append(s('g',{class:'persona',transform:`translate(${p.x},${p.y})`},s('circle',{r:18}),s('text',{y:4,'text-anchor':'middle',text:p.nombre})))}
+  for(const c of ST.soc){const ps=pesoSoc(c.id), col=!c.documentada?'var(--gris)':ps==null?'var(--t5)':colT(ps), n=riesgosAbiertos(c.id).length;
+    const g=s('g',{class:'nodo'+(c.id===sel?' sel':''),transform:`translate(${c.x-W/2},${c.y-H/2})`,tabindex:'0',role:'button','aria-label':c.corto,
+      onclick:()=>elegir(c.id),onkeydown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();elegir(c.id)}}});
+    g.append(s('rect',{class:'caja',width:W,height:H,rx:9,stroke:col,'stroke-dasharray':c.documentada?null:'5 4'}));
+    g.append(s('rect',{x:0,y:0,width:5,height:H,rx:2,fill:col}));
+    g.append(s('text',{x:13,y:21,class:'t1',text:c.corto.length>22?c.corto.slice(0,21)+'…':c.corto}));
+    g.append(s('text',{x:13,y:37,class:'t2',text:verFam?('Familia: '+pc(fam[c.id])):(c.documentada?(n?`${n} ${n===1?'riesgo':'riesgos'} · máx. ${ps} %`:'Sin riesgos abiertos'):'Sin escrituras')}));
+    if(n){g.append(s('circle',{cx:W-4,cy:4,r:10,fill:col}));g.append(s('text',{x:W-4,y:8,'text-anchor':'middle',style:'font-size:11px;font-weight:700;fill:#fff',text:String(n)}))}
+    gN.append(g)}
+  svg.append(gA,gN);
+}
+function elegir(id){sel=id;pintarMapa();pintarPanel()}
+function pintarPanel(){
+  const c=socById(sel), p=$('#panel');
+  if(!c){p.replaceChildren(h('div',{class:'vacio',text:'Toque o pulse una sociedad del mapa.'}));return}
+  const sem=semaforo(c), fam=participacionFamilia(ST.soc)[c.id];
+  const kids=[h('div',{class:'eyebrow',text:c.documentada?'Sociedad':'Sin escrituras en la carpeta'}),h('h2',{text:c.nombre}),
+    h('div',{class:'fila'},(()=>{const ps=pesoSoc(c.id);return !c.documentada?h('span',{class:'chip gris',text:'Sin papeles'}):ps==null?h('span',{class:'chip',style:'background:var(--t5);color:#fff',text:'Sin riesgos abiertos'}):h('span',{class:'chip',style:`background:${colT(ps)};color:#fff`,text:`Máx. ${ps} % · ${tramo(ps)[2]} · ${tramo(ps)[3]}`})})(),h('span',{class:'chip neutro',text:alcance(c)})),
+    h('p',{class:'nota',text:c.papel||''})];
+  const fi=h('dl',{class:'ficha'});const add=(k,v)=>{if(v){fi.append(h('dt',{text:k}),h('dd',{text:v}))}};
+  add('CIF',c.cif);add('Capital',c.capital?eur(c.capital):'');add('Participaciones',c.participaciones?c.participaciones.toLocaleString('es-ES')+(c.nominal?` de ${c.nominal} €`:''):'');add('Administración',c.admin);add('De la familia',pc(fam));
+  kids.push(fi);
+  kids.push(h('h3',{text:'Socios'}));
+  for(const so of (c.socios||[])){kids.push(h('div',{class:'socio'},h('span',{class:'n'},so.nombre,' ',h('span',{class:'chip neutro',style:'font-size:10.5px;padding:1px 7px',text:TIPO[so.tipo]||so.tipo})),h('span',{class:'p',text:so.pct==null?'—':pc(so.pct)}),h('div',{class:'barra'},h('i',{class:'tipo-'+so.tipo,style:`width:${Math.min(100,+so.pct||0)}%`})),so.nota?h('small',{text:so.nota}):null))}
+  if(c.valor&&c.participaciones){kids.push(h('h3',{text:'Valor orientativo de una participación'}),h('div',{class:'valor'},h('div',{},h('b',{text:(c.valor.bajo/c.participaciones).toLocaleString('es-ES',{maximumFractionDigits:2})+' €'}),h('span',{text:'Bajo · empresa '+eur(c.valor.bajo)})),h('div',{},h('b',{text:(c.valor.alto/c.participaciones).toLocaleString('es-ES',{maximumFractionDigits:2})+' €'}),h('span',{text:'Alto · empresa '+eur(c.valor.alto)}))),h('p',{class:'nota',text:c.valor.base}))}
+  if(c.documentada){const u=ultima(c.id);kids.push(h('h3',{text:'Cuentas'}),u?h('p',{class:'nota',text:`Ejercicio ${u.ejercicio}: cifra ${eur(u.cifra_negocios)} · resultado ${eur(u.resultado_neto??u.resultado)} · patrimonio neto ${eur(u.patrimonio_neto)}`}):h('p',{class:'nota',text:'Sin cuentas todavía.'}),h('button',{class:'btn',onclick:()=>{ctaSoc=c.id;vista('cta');pintarCuentas()}},u?'Ver el cuadro de cuentas':'Subir sus cuentas'),' ',h('button',{class:'btn',onclick:()=>{vista('inf');pintarInformes();$('#infAlc').value=c.id}},'Informe de esta sociedad'))}
+  if(c.documentada){const li=(ST.inm||[]).filter(i=>i.soc===c.id);kids.push(h('h3',{text:'Inmuebles'}),tablaInmuebles(li),h('button',{class:'btn',style:'margin-top:8px',onclick:()=>nuevoInmueble(c.id)},'Añadir un inmueble'))}
+  const rs=ST.rie.filter(r=>r.soc===c.id).sort(ordenRiesgo);
+  kids.push(h('h3',{text:'Riesgos'}));
+  kids.push(rs.length?h('div',{class:'lista'},rs.map(tarjetaRiesgo)):h('p',{class:'nota',text:'Sin riesgos registrados.'}));
+  const fs=ST.fal.filter(f=>f.soc===c.id);
+  if(fs.length){kids.push(h('h3',{text:'Documentos que faltan'}),h('div',{class:'lista'},fs.map(filaFaltante)))}
+  kids.push(h('h3',{text:'Preguntar a la IA por esta sociedad'}),cajaPregunta(()=>contextoSociedad(c),PREG_SOC));
+  p.replaceChildren(...kids);
+}
+function ordenRiesgo(a,b){return (a.estado==='resuelto')-(b.estado==='resuelto')||pesoR(b)-pesoR(a)}
+function tarjetaRiesgo(r){return h('button',{class:'riesgo'+(r.estado==='resuelto'?' resuelto':''),onclick:()=>abrirRiesgo(r.id)},h('span',{class:'franja',style:'background:'+colT(pesoR(r))}),h('span',{},h('b',{text:r.titulo}),h('span',{text:nombreSoc(r.soc)+' · '+tramo(pesoR(r))[3]+' · '+(r.alcance==='grupo'?'afecta al grupo':'fisura local')+(r.ev&&r.ev.pagina?' · p. '+r.ev.pagina+' de la escritura':'')})),h('span',{class:'fila',style:'gap:6px;flex-wrap:nowrap'},h('span',{class:'chip',style:`background:${colT(pesoR(r))};color:#fff`,text:pesoR(r)+' %'}),h('span',{class:'chip '+(r.estado==='resuelto'?'verde':r.estado==='en curso'?'ambar':'neutro'),text:r.estado})))}
+
+/* ---------- riesgo en detalle ---------- */
+function abrirRiesgo(id){
+  const r=ST.rie.find(x=>x.id===id);if(!r)return;
+  const txt=h('div',{class:'modal-txt'},h('div',{class:'eyebrow',text:nombreSoc(r.soc)}),h('h2',{style:'font-family:var(--f-display);font-size:28px;margin:4px 0',text:r.titulo}),
+    h('div',{class:'fila'},h('span',{class:'chip',style:`background:${colT(pesoR(r))};color:#fff`,text:`${pesoR(r)} % · ${tramo(pesoR(r))[3]}`}),h('span',{class:'chip neutro',text:r.alcance==='grupo'?'Pone en riesgo el conjunto':'Fisura local'})),
+    h('div',{class:'bloque'},h('b',{text:'Qué pasa'}),h('div',{text:r.que})),h('div',{class:'bloque'},h('b',{text:'Por qué importa'}),h('div',{text:r.porque})),
+    h('div',{class:'bloque'},h('b',{text:'Acción correctora'}),h('div',{text:r.accion})),
+    r.ev?h('div',{class:'bloque'},h('b',{text:'Dónde está'}),h('div',{text:`${r.ev.nombre}${r.ev.pagina?' · página '+r.ev.pagina:(r.ev.hoja?' · '+r.ev.hoja:'')}`}),null):h('div',{class:'bloque'},h('b',{text:'Fuente'}),h('div',{text:r.fuente||'—'})),
+    h('div',{class:'bloque'},h('b',{text:'Peso del riesgo y plazo'}),h('div',{class:'fila'},h('span',{class:'chip',id:'rPesoChip',style:`background:${colT(pesoR(r))};color:#fff`,text:`${pesoR(r)} % · ${tramo(pesoR(r))[2]} · ${tramo(pesoR(r))[3]}`})),h('input',{type:'range',id:'rPeso',min:0,max:100,step:1,value:pesoR(r),style:'width:100%;accent-color:var(--gold)',oninput:e=>{const v=+e.target.value,t=tramo(v),c=$('#rPesoChip');c.textContent=`${v} % · ${t[2]} · ${t[3]}`;c.style.background=colT(v)}}),h('p',{class:'nota',text:r.peso_motivo||'Ajuste el peso si cambia la situación; el plazo se recalcula solo.'})),
+    h('div',{class:'bloque'},h('b',{text:'Estado'}),h('select',{id:'rEstado'},['abierto','en curso','resuelto'].map(o=>h('option',{value:o,selected:r.estado===o,text:o})))),
+    h('div',{class:'bloque'},h('b',{text:'Notas'}),h('textarea',{id:'rNota',placeholder:'Qué se ha hecho, quién lo lleva…'},r.nota||'')),
+    h('div',{class:'fila',style:'margin-top:10px'},h('button',{class:'btn oro',onclick:async()=>{await guardarRiesgo(r,$('#rEstado').value,$('#rNota').value,+$('#rPeso').value)}},'Guardar')),
+    h('h3',{text:'Preguntar a la IA por este riesgo'}),cajaPregunta(()=>JSON.stringify({riesgo:r,sociedad:socById(r.soc),marco_legal:(ST.nor||[]).map(n=>n.norma)}),PREG_RIE));
+  const img=h('div',{class:'modal-img'},r.ev&&r.ev.img?h('img',{src:r.ev.img,alt:`Página ${r.ev.pagina} de ${r.ev.nombre}, con el pasaje marcado`}):h('div',{class:'vacio',text:r.ev?'Imagen de la página no disponible.':'Este riesgo sale de la reunión o del análisis, no de una página concreta.'}));
+  $('#dlgCuerpo').replaceChildren(h('div',{class:'modal-in'},txt,img));
+  $('#dlg').showModal();
+}
+async function guardarRiesgo(r,estado,nota,peso){
+  if(!db){toast('No se puede guardar: la base de datos no está disponible.');return}
+  try{await db.doc('riesgos/'+r.id).update({estado,nota,...(peso!=null&&peso!==pesoR(r)?{peso}:{})});await log(`Riesgo «${r.titulo}»: ${estado}`);toast('Guardado');$('#dlg').close()}catch(e){toast('No se ha podido guardar: '+(e.message||e.code))}
+}
+
+/* ---------- Claude ---------- */
+function contextoSociedad(c){return JSON.stringify({marco_legal:(ST.nor||[]).map(n=>({norma:n.norma,articulos:n.articulos.map(a=>a.art+': '+a.que)})),estrategias:(ST.est||[]).map(e=>e.titulo+': '+e.que),participacion_cabecera:participacionDe(ST.soc,[GRP.dom])[c.id],cuentas:cuentasDe(c.id),inmuebles:(ST.inm||[]).filter(i=>i.soc===c.id),sociedad:c,riesgos:ST.rie.filter(r=>r.soc===c.id),faltan:ST.fal.filter(f=>f.soc===c.id&&f.estado!=='recibido'),participacion_familia:participacionFamilia(ST.soc)[c.id],escrituras:ST.esc.filter(e=>e.soc===c.id).map(e=>e.nombre)})}
+const PREG_SOC=[
+ ['Mejoras a nivel estatutario','Revisa los estatutos y los socios de esta sociedad y propón las mejoras estatutarias concretas: transmisión y valoración de participaciones, arrastre y acompañamiento, separación y exclusión, mayorías, retribución del administrador, desempates y arbitraje. Para cada una: qué artículo cambiar, por qué y qué mayoría hace falta (Ley de Sociedades de Capital y Reglamento del Registro Mercantil).'],
+ ['Mejoras tributarias','Propón mejoras tributarias para esta sociedad dentro de la ley: exención de dividendos y plusvalías (art. 21 LIS), grupo fiscal o de IVA, operaciones vinculadas a valor de mercado, reserva de capitalización, compensación de bases negativas, tipo aplicable y riesgo de sociedad patrimonial. Di qué requisito se cumple hoy y qué faltaría.'],
+ ['Protección del patrimonio familiar','¿Qué riesgos tiene esta sociedad para el patrimonio de la familia y qué movimientos lo protegerían (poderes, avales, separación de activos, pactos, seguros)? Ordénalos por urgencia.'],
+ ['Errores en las escrituras','Con lo que consta en las escrituras de esta sociedad, enumera los errores o incoherencias en los movimientos (titularidad, numeración, pagos, ratificaciones, actas de titular real) y cómo se subsana cada uno.'],
+ ['Encaje en la estructura del grupo','¿Qué papel tiene esta sociedad en la estructura del grupo y cómo encajaría mejor (quién debería tenerla, con qué porcentaje y para qué), pensando en control, fiscalidad y relevo?'],
+ ['Salida de socios','Si hay socios que tienen que salir de esta sociedad, ¿qué vía es mejor (compra por un socio, por la sociedad, por otra del grupo), cómo se fija el precio según los estatutos y la ley y qué riesgos hay?'],
+ ['Qué pedir y a quién','¿Qué documentos faltan de esta sociedad, por qué importan y quién debería conseguirlos (notaría, Registro, asesoría, la propia empresa)?'],
+ ['Preguntas para la asesoría','Prepara cinco preguntas cortas para hacerle a la asesoría sobre esta sociedad en la próxima sesión, ordenadas de más a menos importante.'],
+ ['Plan a 90 días','Propón un plan de acción a 90 días para esta sociedad: qué se hace, quién lo hace y en qué orden.']];
+const PREG_RIE=[
+ ['Cómo se corrige','Explica paso a paso cómo se corrige este riesgo: documento, notaría o Registro, y quién interviene.'],
+ ['Qué pasa si no se hace nada','¿Qué puede pasar si no se corrige este riesgo? Escenarios realistas y probabilidad.'],
+ ['Coste y plazo','¿Qué coste y plazo aproximados tiene corregirlo (notaría, Registro, abogado, impuestos)? Di que son estimaciones.'],
+ ['Norma aplicable','¿Qué artículos de la Ley de Sociedades de Capital, del Reglamento del Registro Mercantil, del Código de Comercio o de las leyes tributarias afectan a este riesgo?']];
+function cajaPregunta(ctx,presets){
+  const ta=h('textarea',{placeholder:'Por ejemplo: ¿qué pregunto a la asesoría sobre esto?','aria-label':'Pregunta'}), out=h('div',{class:'respuesta',hidden:true});
+  const b=h('button',{class:'btn pri',onclick:async()=>{
+    if(!sample){toast(SIN_IA);return}
+    const q=ta.value.trim();if(!q)return;b.disabled=true;out.hidden=false;out.textContent='Pensando…';
+    try{await sample(`Eres el asistente del Mapa societario de Atalaya 360° para ${GRP.nombre}, ${GRP.contexto}. Responde en castellano, claro y breve, sin jerga. Lo legal y fiscal, siempre «a validar con abogado o asesoría». No inventes datos: si no están en el contexto, dilo.\n\nCONTEXTO (datos del mapa societario, JSON):\n${ctx()}\n\nPREGUNTA:\n${q}`,{onText:({text})=>{out.textContent=text},cache:false})}
+    catch(e){out.textContent='No se ha podido preguntar: '+(e.message||e.code)}
+    b.disabled=false}},'Preguntar');
+  const chips=h('div',{class:'chips-preg'},(presets||[]).map(([lab,q])=>h('button',{class:'chip neutro',style:'border:1px solid var(--line);cursor:pointer;font-weight:500',type:'button',onclick:()=>{ta.value=q;b.click()}},lab)));
+  return h('div',{},presets?chips:null,ta,h('div',{class:'fila',style:'margin-top:6px'},b),out);
+}
+
+/* ---------- riesgos ---------- */
+function pintarRiesgos(){
+  const n=$('#fNivel').value,e=$('#fEstado').value,so=$('#fSoc').value;
+  const rs=ST.rie.filter(r=>(!n||r.nivel===n)&&(!e||r.estado===e)&&(!so||r.soc===so)).sort(ordenRiesgo);
+  $('#listaRiesgos').replaceChildren(...(rs.length?rs.map(tarjetaRiesgo):[h('div',{class:'vacio',text:'No hay riesgos con esos filtros.'})]));
+}
+
+/* ---------- supuestos ---------- */
+const COMPRADORES=GRP.compradores;
+function camposSupuesto(){
+  const c=socById($('#sSoc').value), t=$('#sTipo').value, box=$('#sCampos');if(!c){box.replaceChildren();return}
+  if(t==='compra'){
+    const lv=(c.socios||[]).filter(x=>x.pct);const iSale=Math.max(0,lv.findIndex(x=>x.tipo==='sale'||x.tipo==='sin_papel'));const vend=h('select',{id:'sVend'},lv.map((x,i)=>h('option',{value:i,selected:i===iSale,text:`${x.nombre} (${pc(x.pct)})`})));
+    const comp=h('select',{id:'sComp'},COMPRADORES.filter(([id])=>id!==c.id).map(([id,n])=>h('option',{value:id,text:n})));
+    const v=c.valor||{};const val=h('select',{id:'sVal'},h('option',{value:'bajo',text:'Valor bajo '+(v.bajo?eur(v.bajo):'(sin dato)')}),h('option',{value:'alto',text:'Valor alto '+(v.alto?eur(v.alto):'(sin dato)')}),h('option',{value:'propio',text:'Precio que fije usted'}));
+    box.replaceChildren(h('label',{},'Quién vende',vend),h('label',{},'Quién compra',comp),h('label',{},'% que compra (vacío = todo)',h('input',{type:'number',id:'sPct',min:0,step:'0.01'})),h('label',{},'Precio',val),h('label',{},'Precio total en € (si lo fija usted)',h('input',{type:'number',id:'sPrecio',min:0,step:'100'})));
+  }else{
+    const sus=h('select',{id:'sSus'},GRP.compradores.filter(([id])=>id!==c.id).map(([id,n])=>h('option',{value:id,text:n})));
+    box.replaceChildren(h('label',{},'Importe de la ampliación (€)',h('input',{type:'number',id:'sImp',min:0,step:'1000',value:'300000'})),h('label',{},'Precio por participación (€) · el nominal es '+(c.nominal||1),h('input',{type:'number',id:'sPpp',min:0,step:'0.01',value:String(c.nominal||1)})),h('label',{},'Quién suscribe',sus));
+  }
+}
+function anadirAccion(){
+  const c=socById($('#sSoc').value),t=$('#sTipo').value;if(!c)return;
+  if(t==='compra'){const so=(c.socios||[]).filter(x=>x.pct)[+$('#sVend').value];if(!so)return;const pct=+$('#sPct').value||so.pct;
+    let precio=null;const mv=$('#sVal').value;if(mv==='propio')precio=+$('#sPrecio').value||0;else if(c.valor&&c.valor[mv])precio=c.valor[mv]*pct/100;
+    supuesto.push({tipo:'compra',soc:c.id,vendedor:so.nombre,comprador:$('#sComp').value,pct:Math.min(pct,so.pct),precio});
+  }else{supuesto.push({tipo:'ampliacion',soc:c.id,importe:+$('#sImp').value||0,ppp:+$('#sPpp').value||c.nominal||1,suscriptor:$('#sSus').value})}
+  pintarSupuesto();
+}
+function aplicarSupuesto(socs,acc){
+  const S=JSON.parse(JSON.stringify(socs)), notas=[];let coste=0;
+  for(const a of acc){const c=S.find(x=>x.id===a.soc);if(!c)continue;
+    if(a.tipo==='compra'){const so=c.socios.find(x=>x.nombre===a.vendedor);if(!so)continue;const p=Math.min(a.pct,+so.pct||0);so.pct=(+so.pct||0)-p;
+      if(a.comprador==='amortiza'){const resto=100-p;c.socios.forEach(x=>{if(x.pct)x.pct=x.pct*100/resto});notas.push(`${nombreSoc(a.soc)}: se amortiza el ${pc(p)} de ${a.vendedor}; el resto de socios sube en proporción.`)}
+      else{let d=c.socios.find(x=>x.ref===a.comprador);if(!d){const n=COMPRADORES.find(([id])=>id===a.comprador)?.[1]||a.comprador;d={nombre:n,pct:0,ref:a.comprador,tipo:FAMILIA.includes(a.comprador)?'familia':'grupo'};c.socios.push(d)}d.pct=(+d.pct||0)+p}
+      c.socios=c.socios.filter(x=>x.pct==null||x.pct>0.0001||x.tipo==='sale');
+      if(a.precio!=null)coste+=a.precio;else notas.push(`${nombreSoc(a.soc)}: sin valor de referencia para poner precio a la compra a ${a.vendedor}.`);
+    }else{const P=c.participaciones||c.capital||0;if(!P){notas.push(`${nombreSoc(a.soc)}: falta el número de participaciones.`);continue}
+      const nuevas=a.importe/(a.ppp||1), f=P/(P+nuevas);c.socios.forEach(x=>{if(x.pct)x.pct=x.pct*f});
+      let d=c.socios.find(x=>x.ref===a.suscriptor);if(!d){d={nombre:a.suscriptor==='inversor'?'Inversor externo':(COMPRADORES.find(([id])=>id===a.suscriptor)?.[1]||a.suscriptor),pct:0,ref:a.suscriptor==='inversor'?null:a.suscriptor,tipo:a.suscriptor==='inversor'?'tercero':(FAMILIA.includes(a.suscriptor)?'familia':'grupo')};c.socios.push(d)}
+      d.pct+=(1-f)*100;c.participaciones=Math.round(P+nuevas);
+      if(a.suscriptor!=='inversor')coste+=a.importe;
+      notas.push(`${nombreSoc(a.soc)}: los socios que no acudan pasan a tener el ${Math.round(f*1000)/10} % de lo que tenían. Ojo: derecho de preferencia y riesgo de impugnación si se hace para diluir.`)}}
+  return {S,coste,notas};
+}
+function pintarSupuesto(){
+  const lista=$('#sAcciones');
+  lista.replaceChildren(...(supuesto.length?supuesto.map((a,i)=>h('div',{class:'accion'},h('span',{text:a.tipo==='compra'?`${nombreSoc(a.soc)} · ${COMPRADORES.find(([id])=>id===a.comprador)?.[1]||a.comprador} compra a ${a.vendedor} el ${pc(a.pct)}${a.precio!=null?' por '+eur(a.precio):''}`:`${nombreSoc(a.soc)} · ampliación de ${eur(a.importe)} a ${a.ppp} €/part. que suscribe ${a.suscriptor}`}),h('button',{class:'btn',onclick:()=>{supuesto.splice(i,1);pintarSupuesto()},'aria-label':'Quitar'},'Quitar'))):[h('div',{class:'vacio',text:'Todavía no hay movimientos. Pruebe con la salida de un socio en una de las sociedades.'})]));
+  const hoy=participacionFamilia(ST.soc), {S,coste,notas}=aplicarSupuesto(ST.soc,supuesto), des=participacionFamilia(S);
+  $('#sCoste').textContent='Coste para la familia y el grupo: '+eur(coste);
+  $('#sTabla').replaceChildren(...ST.soc.filter(c=>c.documentada).map(c=>{const d=des[c.id]-hoy[c.id];return h('tr',{},h('td',{text:c.corto}),h('td',{class:'num',text:pc(hoy[c.id])}),h('td',{class:'num',text:pc(des[c.id])}),h('td',{class:'num '+(d>0.005?'sube':d<-0.005?'baja':''),text:Math.abs(d)<0.005?'—':(d>0?'+':'')+pc(d)}))}));
+  $('#sNotas').replaceChildren(...notas.map(n=>h('div',{text:'· '+n})));
+  if(ST.est)pintarLegal();
+}
+async function guardarSupuesto(){
+  if(!supuesto.length){toast('Añada al menos un movimiento.');return}if(!db){toast('La base de datos no está disponible.');return}
+  const nombre=$('#sNombre').value.trim()||'Supuesto sin nombre';
+  try{await db.collection('supuestos').add({nombre,acciones:supuesto,creado:new Date().toISOString()});toast('Supuesto guardado');$('#sNombre').value=''}catch(e){toast('No se ha podido guardar: '+(e.message||e.code))}
+}
+function pintarGuardados(){$('#sGuardados').replaceChildren(...(ST.sup.length?ST.sup.map(x=>h('div',{class:'accion'},h('span',{text:`${x.nombre} · ${(x.acciones||[]).length} movimientos`}),h('button',{class:'btn',onclick:()=>{supuesto=JSON.parse(JSON.stringify(x.acciones||[]));pintarSupuesto()}},'Cargar'))):[h('p',{class:'nota',text:'Aún no hay supuestos guardados.'})]))}
+
+/* ---------- documentación ---------- */
+function filaFaltante(f){
+  const ok=f.estado==='recibido';
+  return h('div',{class:'accion'},h('span',{},h('b',{text:f.documento}),h('br'),h('span',{class:'nota',text:`${nombreSoc(f.soc)} · ${f.para}${ok&&f.archivo?' · recibido: '+f.archivo:''}${f.origen==='automático'?' · añadido por el actualizador':''}`})),
+    ok?h('span',{class:'chip verde',text:'Recibido'}):h('button',{class:'btn oro',onclick:()=>elegirFichero({faltante:f,soc:f.soc})},'Subir'));
+}
+function pintarDocs(){
+  const tot=ST.fal.length, rec=ST.fal.filter(f=>f.estado==='recibido').length;
+  $('#progFalt').style.width=(tot?rec/tot*100:0)+'%';
+  const ord={alta:0,media:1,baja:2};
+  $('#listaFalt').replaceChildren(...[...ST.fal].sort((a,b)=>(a.estado==='recibido')-(b.estado==='recibido')||ord[a.prioridad]-ord[b.prioridad]).map(filaFaltante));
+  const porSoc={};for(const e of ST.esc){(porSoc[e.soc]=porSoc[e.soc]||[]).push(e)}
+  $('#listaEsc').replaceChildren(...Object.entries(porSoc).map(([sid,es])=>h('details',{},h('summary',{text:`${nombreSoc(sid)} · ${es.length}`}),h('ul',{},es.slice().sort((a,b)=>(a.fecha||'9999').localeCompare(b.fecha||'9999')).map(e=>h('li',{},e.fecha||e.acto?h('span',{class:'nota',text:`${fechaEs(e.fecha)} · prot. ${e.protocolo||'—'} · ${e.acto||''} — `}):null,h('span',{text:e.nombre}),e.nueva?h('span',{class:'chip ambar',style:'margin-left:6px',text:'nueva'}):null))))));
+  $('#historial').replaceChildren(...(ST.his.length?[...ST.his].sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||'')).slice(0,30).map(x=>h('div',{text:`${(x.fecha||'').slice(0,16).replace('T',' ')} · ${x.texto}`})):[h('span',{text:'Sin cambios todavía.'})]));
+}
+function elegirFichero(ctx){subidaCtx=ctx;const i=$('#fichero');i.value='';i.click()}
+async function log(texto){try{if(db)await db.collection('historial').add({texto,fecha:new Date().toISOString()})}catch(e){}}
+
+function b64(buf){let s='';const b=new Uint8Array(buf);for(let i=0;i<b.length;i+=0x8000)s+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(s)}
+async function trasFichero(file,opts){opts=opts||{};
+  const ctx=subidaCtx||{};const socOpts=[...ST.soc.map(c=>[c.id,c.corto]),['grupo','Todo el grupo'],['nueva','Una sociedad nueva']];
+  const selSoc=h('select',{id:'uSoc'},socOpts.map(([id,n])=>h('option',{value:id,selected:id===(ctx.soc||''),text:n})));
+  const estado=h('div',{class:'respuesta',text:'Elija la sociedad y pulse «Leer con IA y proponer cambios». El archivo se lee en su navegador: en Atalaya se guarda el texto y los datos que usted confirme, no el archivo.'});
+  const zonaLect=h('div');
+  const bDrive=h('button',{class:'btn'},'Solo registrar la escritura'), bLeer=h('button',{class:'btn oro'},'Leer con IA y proponer cambios');
+  $('#dlgCuerpo').replaceChildren(h('div',{class:'modal-txt'},h('div',{class:'eyebrow',text:'Documentación'}),h('h2',{style:'font-family:var(--f-display);font-size:26px;margin:4px 0',text:file.name}),
+    ctx.faltante?h('p',{class:'nota',text:'Para: '+ctx.faltante.documento}):null,h('label',{class:'form-g'},'Sociedad',selSoc),h('div',{class:'fila',style:'margin-top:10px'},bLeer,bDrive),estado,zonaLect));
+  $('#dlg').showModal();
+  let driveId=opts.driveId||null;
+  if(opts.quedan!=null){bLeer.after(h('button',{class:'btn',onclick:()=>{$('#dlg').close();procesarSiguiente()}},`Saltar este (quedan ${opts.quedan})`))}
+  if(opts.auto)setTimeout(()=>bLeer.click(),60);
+  bDrive.onclick=async()=>{
+    if(!db){estado.textContent='No se puede guardar ahora mismo.';return}
+    const sid=selSoc.value;if(sid==='nueva'){estado.textContent='Para una sociedad nueva, use «Leer con IA» o cree la sociedad a mano.';return}
+    bDrive.disabled=true;estado.textContent='Leyendo el texto del documento en su navegador…';
+    try{const mdr=await pdfAMarkdown(file).catch(()=>null);
+      await db.collection('escrituras').add({soc:sid,nombre:file.name.replace(/\.pdf$/i,''),nueva:true,fecha:new Date().toISOString(),archivo:file.name,bytes:file.size});
+      if(mdr&&mdr.md)await db.collection('markdown').add({soc:sid,nombre:file.name,md:mdr.md.slice(0,300000),fecha:new Date().toISOString()});
+      if(ctx.faltante)await db.doc('faltantes/'+ctx.faltante.id).update({estado:'recibido',archivo:file.name,fecha:new Date().toISOString()});
+      await log(`Registrada «${file.name}» en ${nombreSoc(sid)}${ctx.faltante?' (cierra: '+ctx.faltante.documento+')':''}`);
+      estado.textContent='Registrada en la documentación de '+nombreSoc(sid)+(mdr&&mdr.conTexto?', con su texto.':'. Es un escaneo: para sacar sus datos, use «Leer con IA».')+(ctx.faltante?' Queda marcada como recibida.':'')}
+    catch(e){estado.textContent='No se ha podido registrar: '+(e.message||e.code);bDrive.disabled=false}};
+  bLeer.onclick=async()=>{
+    if(!sample){estado.textContent=SIN_IA;return}
+    bLeer.disabled=true;estado.textContent='Preparando las páginas…';
+    try{const mdr=await pdfAMarkdown(file).catch(()=>null);const lim=await sample.limits();const max=Math.min(lim.images?.maxCount||8,14);const imgs=await paginasComoImagenes(file,max);ultimasPaginas=imgs;
+      ultimoMd=mdr&&mdr.md;const usaTexto=!!(mdr&&mdr.conTexto);
+      estado.textContent=usaTexto?`PDF con texto: la IA lee el texto (${mdr.paginas} páginas), sin imágenes…`:`Escaneado: la IA lee ${imgs.length} páginas como imagen…`;
+      const sidActual=selSoc.value, actual=socById(sidActual);
+      const r=await sample.json(`Eres analista societario. Lee estas páginas de una escritura notarial española (pueden ser escaneos) y devuelve SOLO un JSON con esta forma:
+{"sociedad":"denominación","cif":"","domicilio":"","registro":"tomo, folio y hoja","nominal":null,"cargo_admin":"administrador único|administradores mancomunados|consejo…","tipo":"constitución|compraventa de participaciones|ampliación|nombramiento|poder|acta de titular real|otra","fecha":"AAAA-MM-DD","protocolo":"","notario":"","capital_despues":null,"participaciones_despues":null,"socios_despues":[{"nombre":"","participaciones":null,"pct":null,"es_sociedad":false}],"administradores":[""],"riesgos":[{"titulo":"","que":"","pagina":1,"nivel":"rojo|ambar|verde","tema":"cuentas|vinculadas|retribucion|administracion|caja|gastos|libros|domicilio|transmision|otro","area":""}],"resumen":"dos frases"}
+Si un dato no aparece, pon null. Solo incluye en socios_despues a quienes la escritura deja como socios con su porcentaje si se puede calcular.
+Sociedad que creemos que es: ${actual?actual.nombre:'una sociedad nueva'}. Socios que tenemos hoy en el mapa: ${actual?JSON.stringify(actual.socios.map(x=>({nombre:x.nombre,pct:x.pct}))):'ninguno'}.${usaTexto?'\n\nTEXTO DE LA ESCRITURA (Markdown, por páginas):\n'+mdr.md.slice(0,60000):''}`,usaTexto?{modelTier:'complex',tarea:'lectura de escritura (texto)'}:{images:imgs,modelTier:'complex',tarea:'lectura de escritura (imagen)'});
+      mostrarPropuesta(r,sidActual,driveId,file.name,zonaLect,estado)}
+    catch(e){estado.textContent='No se ha podido leer: '+(e.message||e.code);bLeer.disabled=false}};
+}
+async function paginasComoImagenes(file,max){
+  if(file.type.startsWith('image/'))return [file];
+  await window.A360.lib('pdf');
+  try{pdfjsLib.GlobalWorkerOptions.workerSrc=URL.createObjectURL(new Blob(["importScripts('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js')"],{type:'text/javascript'}))}catch(e){}
+  const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;const out=[];
+  for(let i=1;i<=Math.min(pdf.numPages,max);i++){const pg=await pdf.getPage(i);const vp=pg.getViewport({scale:1.4});const cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;
+    await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;out.push(await new Promise(r=>cv.toBlob(r,'image/jpeg',0.7)))}
+  return out;
+}
+function mostrarPropuesta(r,sid,driveId,nombre,zona,estado){
+  estado.textContent=r&&r.resumen?r.resumen:'Lectura terminada.';
+  const socios=(r&&r.socios_despues||[]).filter(x=>x&&x.nombre);
+  const riesgos=(r&&r.riesgos||[]).filter(x=>x&&x.titulo);
+  const esNueva=sid==='nueva';
+  const tabla=h('div',{class:'tabla-wrap',style:'margin-top:10px'},h('table',{},h('thead',{},h('tr',{},h('th',{text:'Socio según la escritura'}),h('th',{class:'num',text:'%'}))),h('tbody',{},socios.length?socios.map(x=>h('tr',{},h('td',{text:x.nombre}),h('td',{class:'num',text:x.pct==null?'—':pc(+x.pct)}))):h('tr',{},h('td',{colspan:2,text:'La escritura no cambia los socios.'})))));
+  const lr=h('div',{class:'lista',style:'margin-top:8px'},riesgos.map(x=>h('div',{class:'accion'},h('span',{text:`${x.titulo} — ${x.que||''} (p. ${x.pagina||'?'})`}),h('span',{class:'chip '+(x.nivel||'ambar'),text:NIVEL[x.nivel]||'Ámbar'}))));
+  const bAplicar=h('button',{class:'btn oro'},esNueva?'Crear la sociedad en el mapa':'Aplicar al mapa');
+  zona.replaceChildren(h('h3',{text:`${r.tipo||'Escritura'} · ${r.fecha||'sin fecha'} · protocolo ${r.protocolo||'—'}`}),tabla,riesgos.length?h('h3',{text:'Posibles riesgos que ve la IA'}):null,lr,h('p',{class:'nota',text:'Revise la propuesta antes de aplicarla: la IA puede leer mal un escaneo. Nada cambia en el mapa hasta que pulse el botón.'}),h('div',{class:'fila'},bAplicar));
+  bAplicar.onclick=async()=>{
+    if(!db){toast('La base de datos no está disponible.');return}bAplicar.disabled=true;
+    try{let id=sid;
+      if(esNueva){id='s'+Date.now().toString(36);const ys=ST.soc.map(c=>c.y);await db.doc('sociedades/'+id).set({id,nombre:r.sociedad||nombre,corto:(r.sociedad||nombre).slice(0,22),cif:r.cif||'',capital:r.capital_despues||null,participaciones:r.participaciones_despues||null,nominal:r.nominal||null,domicilio:r.domicilio||'',registro:r.registro||'',admin_cargo:r.cargo_admin||'',papel:'Añadida desde una escritura',admin:(r.administradores||[]).join(', '),socios:await sociosConRef(socios,nombre),documentada:true,valor:null,carpeta:ST.carpetaGrupo})}
+      else if(socios.length){const c=socById(sid);const viejos=c.socios||[];const nuevos=socios.map(x=>{const prev=viejos.find(v=>v.nombre.toLowerCase().split(' ')[0]===x.nombre.toLowerCase().split(' ')[0]);return {nombre:prev?prev.nombre:x.nombre,pct:x.pct==null?null:+x.pct,part:x.participaciones??null,tipo:prev?prev.tipo:null,ref:prev?prev.ref:null,_x:x,nota:'Actualizado con '+nombre}});for(const n of nuevos){if(!n.tipo){const r2=await refSocio(n._x);n.tipo=r2.tipo;n.ref=r2.ref}delete n._x}
+        await db.doc('sociedades/'+sid).update({socios:nuevos,...(r.capital_despues?{capital:r.capital_despues}:{}),...(r.participaciones_despues?{participaciones:r.participaciones_despues}:{})})}
+      for(const [i,x] of riesgos.entries()){const rid='n'+Date.now().toString(36)+i;await db.doc('riesgos/'+rid).set({id:rid,soc:id,nivel:['rojo','ambar','verde'].includes(x.nivel)?x.nivel:'ambar',alcance:'fisura',titulo:x.titulo,que:x.que||'',porque:'Detectado al leer la escritura con IA. Pendiente de revisar.',accion:'Revisar con el abogado o la asesoría.',ev:{nombre,pagina:x.pagina||1,drive:driveId||null,img:await miniPagina(x.pagina)},tema:x.tema||null,area:x.area||null,fuente:nombre,estado:'abierto'})}
+      const nEsc=nombre.replace(/\.pdf$/i,'');if(!ST.esc.some(e=>e.soc===id&&e.nombre===nEsc))await db.collection('escrituras').add({soc:id,nombre:nEsc,drive:driveId||null,fecha:r.fecha||null,protocolo:r.protocolo||'',notario:r.notario||'',tipo:r.tipo||''});
+      await db.collection('docsoc').add({soc:id,fecha:fechaEs(r.fecha),tipo:r.tipo||'escritura',ref:r.protocolo||'',resumen:r.resumen||'',fuente:nombre});
+      if(ultimoMd)await db.collection('markdown').add({soc:id,nombre,md:ultimoMd.slice(0,300000),fecha:new Date().toISOString()});
+      await log(`Leída «${nombre}» y aplicada a ${esNueva?'una sociedad nueva':nombreSoc(sid)}`);toast('Mapa actualizado');$('#dlg').close();sel=id;if(COLA.length)setTimeout(procesarSiguiente,400);
+    }catch(e){toast('No se ha podido aplicar: '+(e.message||e.code));bAplicar.disabled=false}};
+}
+
+/* ---------- inmuebles ---------- */
+const meur=n=>n==null||isNaN(n)?'—':(Math.abs(n)>=1e6?(n/1e6).toLocaleString('es-ES',{maximumFractionDigits:2})+' M€':Math.round(n/1000).toLocaleString('es-ES')+' k€');
+function compraTxt(i){if(i.valor_compra!=null)return eur(i.valor_compra);if(i.indicio_compra)return '≈ '+eur(i.indicio_compra.importe)+' (indicio)';return 'No consta'}
+function mercadoMedio(i){const m=i.mercado||{};return m.medio??(m.bajo!=null&&m.alto!=null?(m.bajo+m.alto)/2:null)}
+function tablaInmuebles(lista,compacta){
+  if(!lista.length)return h('p',{class:'nota',text:'No constan inmuebles en las escrituras aportadas de esta sociedad.'});
+  return h('div',{class:'tabla-wrap'},h('table',{},h('thead',{},h('tr',{},h('th',{text:'Inmueble'}),h('th',{class:'num',text:'Compra'}),h('th',{class:'num',text:'En libros'}),h('th',{class:'num',text:'Mercado'}))),
+    h('tbody',{},lista.map(i=>h('tr',{style:'cursor:pointer',onclick:()=>abrirInmueble(i.id)},h('td',{},h('b',{text:i.nombre}),h('br'),h('span',{class:'nota',text:(i.superficie?i.superficie.toLocaleString('es-ES')+' m² · ':'')+(i.direccion||'')})),h('td',{class:'num',text:compraTxt(i)}),h('td',{class:'num',text:meur(i.valor_libros)}),h('td',{class:'num',text:i.mercado?meur(i.mercado.bajo)+' – '+meur(i.mercado.alto):'—'}))))));
+}
+function grafInmuebles(lista){
+  const W=900,fila=74,H=lista.length*fila+40,max=Math.max(1,...lista.flatMap(i=>[i.valor_libros||0,i.valor_catastral||0,i.mercado?.alto||0,i.valor_compra||i.indicio_compra?.importe||0]));
+  const x=v=>170+(W-200)*v/max, svg=s('svg',{viewBox:`0 0 ${W} ${H}`,width:'100%',style:'max-width:820px;display:block',role:'img','aria-label':'Comparación de valores por inmueble'});
+  for(let k=0;k<=4;k++){const v=max*k/4;svg.append(s('line',{x1:x(v),x2:x(v),y1:10,y2:H-24,stroke:'var(--line)'}),s('text',{x:x(v),y:H-8,'text-anchor':'middle',style:'font-size:11px;fill:var(--muted)',text:meur(v)}))}
+  const series=[['Compra','compra','var(--gris)'],['En libros','libros','var(--gold)'],['Catastral','cat','#6E7FA8'],['Mercado (rango)','mer','var(--verde)']];
+  lista.forEach((i,n)=>{const y0=14+n*fila;svg.append(s('text',{x:0,y:y0+30,style:'font-size:12.5px;font-weight:600;fill:var(--ink)',text:i.nombre.length>24?i.nombre.slice(0,23)+'…':i.nombre}));
+    const vals={compra:i.valor_compra??i.indicio_compra?.importe,libros:i.valor_libros,cat:i.valor_catastral};
+    series.forEach(([lab,k,col],j)=>{const y=y0+j*14;if(k==='mer'){if(i.mercado){svg.append(s('rect',{x:x(i.mercado.bajo),y,width:Math.max(2,x(i.mercado.alto)-x(i.mercado.bajo)),height:10,rx:3,fill:col,opacity:.85}))}}
+      else if(vals[k]!=null){svg.append(s('rect',{x:170,y,width:Math.max(2,x(vals[k])-170),height:10,rx:3,fill:col,opacity:k==='compra'&&i.valor_compra==null?.45:.9}))}});});
+  const ley=h('div',{class:'leyenda',style:'margin-top:6px'},series.map(([l,,c])=>h('span',{},h('i',{style:`background:${c}`}),l)),h('span',{text:'· Compra en gris claro = indicio por el impuesto pagado'}));
+  return h('div',{style:'overflow-x:auto'},svg,ley);
+}
+function pintarInmuebles(){
+  const L=ST.inm||[], suma=f=>L.reduce((a,i)=>a+(f(i)||0),0);
+  const libros=suma(i=>i.valor_libros), cat=suma(i=>i.valor_catastral), mb=suma(i=>i.mercado?.bajo), ma=suma(i=>i.mercado?.alto), comp=suma(i=>i.valor_compra??i.indicio_compra?.importe);
+  $('#inmKpis').replaceChildren(...[['',String(L.length),'inmuebles en escrituras'],['',meur(comp),'compra (documentada o indicio)'],['g',meur(libros),'valor en libros'],['',meur(cat),'valor catastral'],['',meur(mb)+' – '+meur(ma),'mercado estimado'],['r',meur(libros-(mb+ma)/2),'libros por encima del mercado']].map(([cl,v,t])=>h('div',{class:'kpi claro '+cl},h('b',{text:v,style:'color:var(--ink)'}),h('span',{text:t}))));
+  $('#inmGraf').replaceChildren(L.length?grafInmuebles(L):h('div',{class:'vacio',text:'Aún no hay inmuebles.'}));
+  $('#inmTabla').replaceChildren(...L.map(i=>{const d=i.valor_libros!=null&&i.mercado?i.valor_libros-mercadoMedio(i):null;return h('tr',{style:'cursor:pointer',onclick:()=>abrirInmueble(i.id)},h('td',{},h('b',{text:i.nombre}),h('br'),h('span',{class:'nota',text:i.direccion||''})),h('td',{text:nombreSoc(i.soc)}),h('td',{class:'num',text:i.superficie?i.superficie.toLocaleString('es-ES'):'—'}),h('td',{class:'num',text:compraTxt(i)}),h('td',{class:'num',text:eur(i.valor_libros)}),h('td',{class:'num',text:eur(i.valor_catastral)}),h('td',{class:'num',text:i.mercado?eur(i.mercado.bajo)+' – '+eur(i.mercado.alto):'—'}),h('td',{class:'num '+(d>0?'baja':d<0?'sube':''),text:d==null?'—':(d>0?'+':'')+eur(d)}))}));
+  const con=new Set(L.map(i=>i.soc));$('#inmSin').textContent=ST.soc.filter(c=>c.documentada&&!con.has(c.id)).map(c=>c.corto).join(' · ')+'. Para verlos hacen falta sus escrituras de compra.';
+}
+function abrirInmueble(id){
+  const i=(ST.inm||[]).find(x=>x.id===id);if(!i)return;const m=i.mercado||{};
+  const fb=h('input',{type:'number',id:'mBajo',value:m.bajo??''}),fa=h('input',{type:'number',id:'mAlto',value:m.alto??''}),ff=h('input',{type:'text',id:'mFuente',value:m.fuente||''});
+  const fila=(k,v)=>v?h('div',{class:'bloque'},h('b',{text:k}),h('div',{text:v})):null;
+  $('#dlgCuerpo').replaceChildren(h('div',{class:'modal-txt'},h('div',{class:'eyebrow',text:nombreSoc(i.soc)}),h('h2',{style:'font-family:var(--f-display);font-size:28px;margin:4px 0',text:i.nombre}),
+    fila('Descripción',i.descripcion),fila('Dirección',i.direccion),fila('Superficie',i.superficie?i.superficie.toLocaleString('es-ES')+' m² construidos':''),fila('Registro',i.finca),fila('Referencia catastral',i.rc),
+    fila('Cómo se adquirió',i.adquisicion),fila('Precio de compra',i.valor_compra!=null?eur(i.valor_compra):(i.indicio_compra?`No consta (escritura de compra no aportada). Indicio: ${i.indicio_compra.base}`:'No consta')),
+    fila('Valor en libros',i.valor_libros!=null?eur(i.valor_libros)+(i.libros_origen?' · '+i.libros_origen:''):''),fila('Valor catastral',i.valor_catastral!=null?eur(i.valor_catastral)+' (2026)':''),fila('Cargas',i.cargas),
+    
+    h('h3',{text:'Valor de mercado estimado'}),h('p',{class:'nota',text:(m.metodo||'')+(m.fecha?' · '+m.fecha:'')}),h('div',{class:'form-g'},h('label',{},'Bajo (€)',fb),h('label',{},'Alto (€)',fa),h('label',{},'Fuente o tasación',ff)),
+    h('div',{class:'fila',style:'margin-top:10px'},h('button',{class:'btn oro',onclick:async()=>{if(!db)return;try{await db.doc('inmuebles/'+i.id).update({mercado:{...m,bajo:+fb.value||null,alto:+fa.value||null,fuente:ff.value,fecha:new Date().toISOString().slice(0,10)}});await log(`Valor de mercado de «${i.nombre}» actualizado`);toast('Guardado');$('#dlg').close()}catch(e){toast('No se ha podido guardar: '+(e.message||e.code))}}},'Guardar valor'))));
+  $('#dlg').showModal();
+}
+function nuevoInmueble(socId){
+  const sel=h('select',{id:'iSoc'},ST.soc.filter(c=>c.documentada).map(c=>h('option',{value:c.id,selected:c.id===socId,text:c.corto})));
+  const campos=[['iNombre','Nombre','text'],['iDir','Dirección','text'],['iSup','Superficie (m²)','number'],['iCompra','Precio de compra (€)','number'],['iLibros','Valor en libros (€)','number'],['iCat','Valor catastral (€)','number'],['iMb','Mercado bajo (€)','number'],['iMa','Mercado alto (€)','number'],['iEsc','Escritura de compra (n.º y fecha)','text']];
+  $('#dlgCuerpo').replaceChildren(h('div',{class:'modal-txt'},h('h2',{style:'font-family:var(--f-display);font-size:26px;margin:4px 0',text:'Añadir un inmueble'}),h('div',{class:'form-g'},h('label',{},'Sociedad',sel),campos.map(([id,l,t])=>h('label',{},l,h('input',{type:t,id})))),
+    h('div',{class:'fila',style:'margin-top:10px'},h('button',{class:'btn oro',onclick:async()=>{if(!db)return;const v=id=>$('#'+id).value.trim(),n=id=>v(id)?+v(id):null;if(!v('iNombre')){toast('Escriba un nombre.');return}
+      const id='i'+Date.now().toString(36);try{await db.doc('inmuebles/'+id).set({id,soc:sel.value,nombre:v('iNombre'),direccion:v('iDir'),superficie:n('iSup'),valor_compra:n('iCompra'),valor_libros:n('iLibros'),valor_catastral:n('iCat'),adquisicion:v('iEsc'),mercado:(n('iMb')||n('iMa'))?{bajo:n('iMb'),alto:n('iMa'),fuente:'Añadido a mano',fecha:new Date().toISOString().slice(0,10)}:null});await log(`Inmueble añadido: ${v('iNombre')}`);toast('Inmueble añadido');$('#dlg').close()}catch(e){toast('No se ha podido guardar: '+(e.message||e.code))}}},'Añadir'))));
+  $('#dlg').showModal();
+}
+
+/* ---------- cuentas, controles legales, impuestos y escenarios ---------- */
+const CAMPOS_BAL=[['activo_no_corriente','Activo no corriente'],['inversiones_inmobiliarias','  de ello, inversiones inmobiliarias'],['existencias','Existencias'],['deudores','Deudores comerciales'],['creditos_grupo','Créditos a sociedades del grupo'],['tesoreria','Tesorería'],['activo_total','Activo total'],
+  ['capital','Capital'],['reserva_legal','Reserva legal'],['otras_reservas','Otras reservas'],['resultados_anteriores','Resultados de ejercicios anteriores'],['resultado','Resultado del ejercicio'],['patrimonio_neto','Patrimonio neto'],
+  ['deudas_lp','Deudas a largo plazo'],['deudas_cp','Deudas a corto plazo'],['deudas_grupo','Deudas con sociedades del grupo'],['acreedores','Acreedores comerciales']];
+const CAMPOS_PYG=[['cifra_negocios','Cifra de negocios'],['aprovisionamientos','Aprovisionamientos'],['gastos_personal','Gastos de personal'],['otros_gastos','Otros gastos de explotación'],['amortizacion','Amortización'],['resultado_explotacion','Resultado de explotación'],
+  ['ingresos_financieros','Ingresos financieros'],['gastos_financieros','Gastos financieros'],['resultado_antes_impuestos','Resultado antes de impuestos'],['impuesto','Impuesto sobre sociedades'],['resultado_neto','Resultado del ejercicio']];
+const CAMPOS_OTROS=[['empleados','Plantilla media'],['bins','Bases negativas pendientes de compensar'],['iva_a_devolver','IVA pendiente de devolver'],['iva_a_ingresar_anual','IVA a ingresar en el año']];
+let ctaSoc='__todas', ctaEsc={anos:4,crec:5,margen:null,reparto:30,estructura:'actual'};
+const cuentasDe=id=>(ST.cue||[]).filter(x=>x.soc===id).sort((a,b)=>a.ejercicio-b.ejercicio);
+const ultima=id=>{const l=cuentasDe(id);return l[l.length-1]};
+function fisc(ano){const L=(ST.fis||[]).sort((a,b)=>a.ano-b.ano);return L.find(x=>x.ano===ano)||L.filter(x=>x.ano<=ano).pop()||L[0]||{general:25,reducida:25,micro1:25,micro2:25,micro_tramo:50000,umbral_micro:1e6,umbral_reducida:1e7,bins_pct:70,bins_min:1e6,gf_pct:30,gf_min:1e6,div_exencion:95}}
+function ebitda(c){return c.resultado_explotacion!=null?(c.resultado_explotacion+(Math.abs(c.amortizacion||0))):null}
+function cuotaIS(base,cifra,patrimonial,ano,bins){
+  const f=fisc(ano);let b=Math.max(0,base||0), comp=0;
+  if(b>0&&bins>0){const lim=Math.max(f.bins_min,b*f.bins_pct/100);comp=Math.min(bins,lim,b);b-=comp}
+  let cuota;
+  if(patrimonial||cifra==null||cifra>=f.umbral_reducida)cuota=b*f.general/100;
+  else if(cifra<f.umbral_micro)cuota=Math.min(b,f.micro_tramo)*f.micro1/100+Math.max(0,b-f.micro_tramo)*f.micro2/100;
+  else cuota=b*f.reducida/100;
+  return {cuota,compensado:comp,base_liquidable:b};
+}
+function controles(soc,c,prev){
+  const out=[],cap=c.capital??soc.capital,pn=c.patrimonio_neto,f=fisc(c.ejercicio);
+  const add=(nivel,titulo,norma,detalle)=>out.push({nivel,titulo,norma,detalle});
+  if(pn!=null&&pn<0)add('rojo','Patrimonio neto negativo','Arts. 363 y 365 LSC','Los fondos propios son negativos: hay que actuar en dos meses (convocar junta) o los administradores responden de las deudas posteriores.');
+  if(pn!=null&&cap&&pn<cap/2&&pn>=0)add('rojo','Causa de disolución por pérdidas','Art. 363.1.e LSC',`Patrimonio neto (${eur(pn)}) por debajo de la mitad del capital (${eur(cap)}). Hay que aumentar o reducir capital, o disolver.`);
+  else if(pn!=null&&pn>=0&&cap&&pn<cap*2/3){const p2=prev&&prev.patrimonio_neto!=null&&prev.patrimonio_neto<cap*2/3;add(p2?'rojo':'ambar','Reducción de capital obligatoria','Art. 327 LSC',p2?'El patrimonio neto lleva más de un ejercicio por debajo de 2/3 del capital: la reducción es obligatoria.':'Patrimonio neto por debajo de 2/3 del capital: si sigue así un ejercicio, la reducción será obligatoria.')}
+  if(cap&&c.resultado>0&&(c.reserva_legal??0)<cap*0.2)add('ambar','Dotar la reserva legal','Art. 274 LSC',`Destinar al menos el 10 % del beneficio (${eur(c.resultado*0.1)}) hasta que la reserva legal llegue al 20 % del capital (${eur(cap*0.2)}).`);
+  const sup=x=>[x.activo_total>2850000,x.cifra_negocios>5700000,x.empleados>50].filter(Boolean).length;
+  if(sup(c)>=2&&prev&&sup(prev)>=2)add('ambar','Auditoría de cuentas obligatoria','Art. 263 LSC','Supera dos de los tres límites (activo 2,85 M€, cifra 5,7 M€, 50 empleados) dos ejercicios seguidos.');
+  else if(sup(c)>=2)add('verde','Vigilar la auditoría obligatoria','Art. 263 LSC','Supera dos límites este ejercicio; si se repite el próximo, la auditoría será obligatoria.');
+  const ab=x=>[x.activo_total>4000000,x.cifra_negocios>8000000,x.empleados>50].filter(Boolean).length;
+  if(ab(c)>=2)add('verde','Balance normal, no abreviado','Arts. 257–258 LSC','Supera dos límites del balance abreviado.');
+  const gfn=(c.gastos_financieros||0)-(c.ingresos_financieros||0), eb=ebitda(c);
+  if(gfn>0&&eb!=null&&gfn>Math.max(f.gf_min,eb*f.gf_pct/100))add('ambar','Gastos financieros no deducibles','Art. 16 LIS',`Los gastos financieros netos (${eur(gfn)}) superan el límite de 1 M€ o el 30 % del beneficio operativo; el exceso no se deduce este año.`);
+  if(soc.patrimonial)add('ambar','Entidad patrimonial','Arts. 5.2 y 29 LIS','Más de la mitad del activo no está afecto a una actividad: tributa al tipo general y pierde ventajas (tipos reducidos, compensación de bases en ciertos casos).');
+  if((c.deudas_grupo||0)>0||(c.creditos_grupo||0)>0)add('ambar','Operaciones con sociedades del grupo','Art. 18 LIS · art. 190 LSC',`Saldos con el grupo (${eur((c.deudas_grupo||0)+(c.creditos_grupo||0))}): contrato, interés de mercado y documentación de operaciones vinculadas.`);
+  if(c.estado!=='cerrado')add('verde','Cuentas provisionales','Arts. 253, 272 y 279 LSC','Formular en 3 meses desde el cierre, aprobar en 6 y depositar en el Registro en el mes siguiente a la aprobación.');
+  if(c.iva_a_devolver>0)add('ambar','IVA pendiente de devolver','Ley 37/1992, arts. 115 y 163 quinquies',`${eur(c.iva_a_devolver)} pendientes. Valorar el grupo de IVA para compensarlo con el IVA a ingresar de otras sociedades.`);
+  return out;
+}
+function filaTabla(campos,lista){return campos.map(([k,l])=>h('tr',{},h('td',{text:l,style:l.startsWith('  ')?'padding-left:24px;color:var(--muted)':''}),lista.map(c=>h('td',{class:'num',text:c[k]==null?'—':eur(c[k])}))))}
+function vistaSociedad(soc){
+  const L=cuentasDe(soc.id);
+  if(!L.length)return h('div',{class:'vacio'},h('p',{text:`No hay cuentas de ${soc.corto} todavía.`}),h('p',{class:'nota',text:'Suba el balance y la cuenta de resultados (PDF o Excel): la IA los lee y se guardan por ejercicio cuando usted lo confirme. También puede introducirlos a mano.'}),h('div',{class:'fila',style:'justify-content:center'},h('button',{class:'btn oro',onclick:()=>subirCuentas(soc.id)},'Subir balance y PyG'),h('button',{class:'btn',onclick:()=>editarCuentas(soc.id)},'Introducir a mano')));
+  const c=L[L.length-1],prev=L[L.length-2], eb=ebitda(c), is=cuotaIS(c.resultado_antes_impuestos,c.cifra_negocios,soc.patrimonial,c.ejercicio,c.bins||0);
+  const deudaNeta=(c.deudas_lp||0)+(c.deudas_cp||0)-(c.tesoreria||0);
+  const k=[[eur(c.cifra_negocios),'cifra de negocios'],[eur(eb),'EBITDA'],[eur(c.resultado_neto??c.resultado),'resultado'],[eur(c.patrimonio_neto),'patrimonio neto'],[eur(deudaNeta),'deuda neta'],[eur(is.cuota),'impuesto estimado '+c.ejercicio]];
+  const ratios=[['Margen de explotación',c.cifra_negocios?pc(c.resultado_explotacion/c.cifra_negocios*100):'—'],['Margen neto',c.cifra_negocios?pc((c.resultado_neto??c.resultado)/c.cifra_negocios*100):'—'],['Rentabilidad del patrimonio (ROE)',c.patrimonio_neto>0?pc((c.resultado_neto??c.resultado)/c.patrimonio_neto*100):'—'],['Endeudamiento (deuda / patrimonio)',c.patrimonio_neto>0?((c.deudas_lp||0)+(c.deudas_cp||0))/c.patrimonio_neto:null],['Liquidez inmediata (tesorería / deuda a corto)',c.deudas_cp?(c.tesoreria||0)/c.deudas_cp:null],['Deuda neta / EBITDA',eb>0?deudaNeta/eb:null]].map(([a,b])=>[a,typeof b==='number'?b.toLocaleString('es-ES',{maximumFractionDigits:2}):b]);
+  const ctr=controles(soc,c,prev);
+  return h('div',{},
+    h('div',{class:'fila',style:'justify-content:space-between'},h('span',{class:'chip '+(c.estado==='cerrado'?'verde':'ambar'),text:`Ejercicio ${c.ejercicio} · ${c.estado==='cerrado'?'cerrado':'provisional'}`}),h('div',{class:'fila'},h('button',{class:'btn',onclick:()=>editarCuentas(soc.id,c)},'Corregir datos'),h('button',{class:'btn oro',onclick:()=>subirCuentas(soc.id)},'Subir otro ejercicio'))),
+    h('div',{class:'kpis',style:'margin:12px 0'},k.map(([v,t])=>h('div',{class:'kpi claro'},h('b',{text:v,style:'color:var(--ink);font-size:24px'}),h('span',{text:t})))),
+    h('div',{class:'dos'},
+      h('div',{class:'caja'},h('h3',{style:'margin-top:0',text:'Controles legales y fiscales'}),ctr.length?h('div',{class:'lista'},ctr.map(x=>h('div',{class:'riesgo',style:'cursor:default'},h('span',{class:'franja '+x.nivel}),h('span',{},h('b',{text:x.titulo}),h('span',{text:x.detalle})),h('span',{class:'chip neutro',text:x.norma})))):h('p',{class:'nota',text:'Sin alertas con los datos de este ejercicio.'}),
+        h('h3',{text:'Ratios'}),h('div',{class:'tabla-wrap'},h('table',{},h('tbody',{},ratios.map(([a,b])=>h('tr',{},h('td',{text:a}),h('td',{class:'num',text:b??'—'})))))),
+        h('h3',{text:'Impuesto sobre sociedades estimado'}),h('p',{class:'nota',text:`Base: resultado antes de impuestos ${eur(c.resultado_antes_impuestos)}; bases negativas compensadas ${eur(is.compensado)}; base liquidable ${eur(is.base_liquidable)}; cuota ${eur(is.cuota)}. Sin ajustes extracontables: a validar con la asesoría.`})),
+      h('div',{class:'caja'},h('h3',{style:'margin-top:0',text:'Balance'}),h('div',{class:'tabla-wrap'},h('table',{},h('thead',{},h('tr',{},h('th',{text:''}),L.map(x=>h('th',{class:'num',text:String(x.ejercicio)})))),h('tbody',{},filaTabla(CAMPOS_BAL,L)))),
+        h('h3',{text:'Cuenta de pérdidas y ganancias'}),h('div',{class:'tabla-wrap'},h('table',{},h('thead',{},h('tr',{},h('th',{text:''}),L.map(x=>h('th',{class:'num',text:String(x.ejercicio)})))),h('tbody',{},filaTabla(CAMPOS_PYG,L)))))));
+}
+function proyectar(S2){
+  const socs=S2.filter(c=>c.documentada&&ultima(c.id)), anos=ctaEsc.anos, out=[];
+  const gIS=grupoFiscal(S2,GRP.dom,75).dentro; gIS.add(GRP.dom);
+  const usaGrupo=ctaEsc.estructura==='grupo';
+  for(let t=1;t<=anos;t++){
+    const base0=Math.max(...socs.map(c=>ultima(c.id).ejercicio)), ano=base0+t;
+    let indiv=0,grupoBase=0,grupoCifra=0,fuera=0,div=0;
+    const filas=socs.map(c=>{const u=ultima(c.id),ventas=(u.cifra_negocios||0)*Math.pow(1+ctaEsc.crec/100,t+(base0-u.ejercicio));
+      const m=ctaEsc.margen!=null?ctaEsc.margen/100:(u.cifra_negocios?(u.resultado_antes_impuestos||0)/u.cifra_negocios:0);
+      const bai=u.cifra_negocios?ventas*m:(u.resultado_antes_impuestos||0);const is=cuotaIS(bai,ventas,c.patrimonial,ano,0).cuota;
+      indiv+=is; if(gIS.has(c.id)){grupoBase+=bai;grupoCifra+=ventas}else fuera+=is;
+      const neto=bai-is, d=Math.max(0,neto*ctaEsc.reparto/100), pR=(c.socios||[]).filter(s=>s.ref===GRP.dom).reduce((a,s)=>a+(+s.pct||0),0)/100; div+=d*pR;
+      return {soc:c.corto,ventas,bai,is}});
+    const cuotaGrupo=cuotaIS(grupoBase,grupoCifra,false,ano,0).cuota+fuera;
+    const f=fisc(ano), taxDiv=div*(1-f.div_exencion/100)*f.general/100;
+    out.push({ano,filas,indiv,grupo:cuotaGrupo,ahorro:indiv-cuotaGrupo,usaGrupo,div,taxDiv,miembros:[...gIS]});
+  }
+  return out;
+}
+function vistaConjunto(){
+  const socs=ST.soc.filter(c=>c.documentada), con=socs.filter(c=>ultima(c.id)), fam=participacionFamilia(ST.soc);
+  const fiscBox=h('div',{class:'caja'},h('h3',{style:'margin-top:0',text:'Política fiscal por año'}),h('p',{class:'nota',text:'Parámetros que usa el cálculo. Cámbielos cuando la asesoría confirme los de cada año.'}),
+    h('div',{class:'tabla-wrap'},h('table',{},h('thead',{},h('tr',{},['Año','General','Reducida (< 10 M€)','Micro tramo 1','Micro resto','Bases negativas','Exención dividendos'].map(t=>h('th',{class:t==='Año'?'':'num',text:t})))),
+      h('tbody',{},(ST.fis||[]).sort((a,b)=>a.ano-b.ano).map(f=>h('tr',{},h('td',{text:String(f.ano)}),['general','reducida','micro1','micro2'].map(k=>h('td',{class:'num'},h('input',{type:'number',step:'0.5',value:f[k],style:'width:70px;text-align:right',onchange:async e=>{if(db)await db.doc('fiscal/'+f.id).update({[k]:+e.target.value})}}),' %')),h('td',{class:'num',text:`${f.bins_pct} % (mín. ${meur(f.bins_min)})`}),h('td',{class:'num',text:f.div_exencion+' %'})))))),
+    h('p',{class:'nota',text:(ST.fis||[])[0]?.fuente||''}));
+  if(!con.length)return h('div',{},h('div',{class:'vacio',style:'margin-bottom:14px'},h('p',{text:'Todavía no hay cuentas de ninguna sociedad.'}),h('p',{class:'nota',text:'En cuanto suba los balances y las cuentas de resultados, aquí verá el conjunto del grupo, los controles de cada sociedad, el impuesto individual frente al de un grupo fiscal y los escenarios a varios años.'}),h('button',{class:'btn oro',onclick:()=>subirCuentas('')},'Subir balance y PyG')),fiscBox);
+  const tot=f=>con.reduce((a,c)=>a+(f(ultima(c.id))||0),0), atrib=f=>con.reduce((a,c)=>a+(f(ultima(c.id))||0)*(fam[c.id]||0)/100,0);
+  const tabla=h('div',{class:'tabla-wrap'},h('table',{},h('thead',{},h('tr',{},['Sociedad','Ejercicio','Cifra de negocios','EBITDA','Resultado','Patrimonio neto','Deuda neta','Familia','Alertas'].map((t,i)=>h('th',{class:i>1&&i<8?'num':'',text:t})))),
+    h('tbody',{},socs.map(c=>{const u=ultima(c.id);if(!u)return h('tr',{},h('td',{text:c.corto}),h('td',{colspan:8,class:'nota',text:'Sin cuentas'}));const al=controles(c,u,cuentasDe(c.id).slice(-2,-1)[0]);const r=al.filter(x=>x.nivel==='rojo').length,a=al.filter(x=>x.nivel==='ambar').length;
+      return h('tr',{style:'cursor:pointer',onclick:()=>{ctaSoc=c.id;pintarCuentas()}},h('td',{},h('b',{text:c.corto})),h('td',{text:u.ejercicio+(u.estado==='cerrado'?'':' (prov.)')}),h('td',{class:'num',text:eur(u.cifra_negocios)}),h('td',{class:'num',text:eur(ebitda(u))}),h('td',{class:'num',text:eur(u.resultado_neto??u.resultado)}),h('td',{class:'num',text:eur(u.patrimonio_neto)}),h('td',{class:'num',text:eur((u.deudas_lp||0)+(u.deudas_cp||0)-(u.tesoreria||0))}),h('td',{class:'num',text:pc(fam[c.id])}),h('td',{},r?h('span',{class:'chip rojo',text:r+' rojas'}):null,' ',a?h('span',{class:'chip ambar',text:a+' ámbar'}):null))})),
+    h('tfoot',{},h('tr',{},h('td',{},h('b',{text:'Agregado'})),h('td',{text:''}),h('td',{class:'num',text:eur(tot(u=>u.cifra_negocios))}),h('td',{class:'num',text:eur(tot(ebitda))}),h('td',{class:'num',text:eur(tot(u=>u.resultado_neto??u.resultado))}),h('td',{class:'num',text:eur(tot(u=>u.patrimonio_neto))}),h('td',{class:'num',text:''}),h('td',{class:'num',text:''}),h('td',{})),
+      h('tr',{},h('td',{},h('b',{text:'Atribuible a la familia'})),h('td',{}),h('td',{class:'num',text:eur(atrib(u=>u.cifra_negocios))}),h('td',{class:'num',text:eur(atrib(ebitda))}),h('td',{class:'num',text:eur(atrib(u=>u.resultado_neto??u.resultado))}),h('td',{class:'num',text:eur(atrib(u=>u.patrimonio_neto))}),h('td',{colspan:3})))));
+  const S2=aplicarSupuesto(ST.soc,supuesto).S, P=proyectar(S2);
+  const ctrl=(id,lab,val,min,max,step)=>h('label',{},lab,h('input',{type:'number',id,value:val??'',min,max,step,onchange:e=>{const k=id.slice(1);ctaEsc[k]=e.target.value===''?null:+e.target.value;pintarCuentas()}}));
+  const esc=h('div',{class:'caja'},h('h3',{style:'margin-top:0',text:'Escenarios a varios años'}),
+    h('p',{class:'nota',text:'Parte de las últimas cuentas de cada sociedad. Usa la estructura del supuesto activo en «Supuestos» (por ejemplo, una entrada o salida de socios).'}),
+    h('div',{class:'form-g',style:'grid-template-columns:repeat(auto-fit,minmax(150px,1fr))'},ctrl('xanos','Años',ctaEsc.anos,1,10,1),ctrl('xcrec','Crecimiento de ventas (%)',ctaEsc.crec,-50,100,1),ctrl('xmargen','Margen antes de impuestos (%) · vacío = el de cada sociedad',ctaEsc.margen,-50,100,0.5),ctrl('xreparto','Dividendos repartidos (% del beneficio)',ctaEsc.reparto,0,100,5)),
+    h('div',{class:'tabla-wrap',style:'margin-top:10px'},h('table',{},h('thead',{},h('tr',{},['Año','IS de cada sociedad por separado','IS con grupo fiscal','Ahorro','Dividendos que llegan a la cabecera','Impuesto de la cabecera sobre ellos'].map((t,i)=>h('th',{class:i?'num':'',text:t})))),
+      h('tbody',{},P.map(p=>h('tr',{},h('td',{text:String(p.ano)}),h('td',{class:'num',text:eur(p.indiv)}),h('td',{class:'num',text:eur(p.grupo)}),h('td',{class:'num '+(p.ahorro>0?'sube':''),text:eur(p.ahorro)}),h('td',{class:'num',text:eur(p.div)}),h('td',{class:'num',text:eur(p.taxDiv)})))))),
+    h('p',{class:'nota',text:`Grupo fiscal con la estructura del supuesto: ${(P[0]?.miembros||[]).map(nombreSoc).join(', ')||'—'}. Sin ajustes extracontables ni eliminaciones de operaciones entre sociedades. Cifras orientativas, a validar con la asesoría.`}));
+  return h('div',{},h('div',{class:'kpis',style:'margin:0 0 14px'},[[eur(tot(u=>u.cifra_negocios)),'cifra de negocios agregada'],[eur(tot(ebitda)),'EBITDA agregado'],[eur(tot(u=>u.resultado_neto??u.resultado)),'resultado agregado'],[eur(atrib(u=>u.resultado_neto??u.resultado)),'resultado atribuible a la familia'],[eur(tot(u=>u.iva_a_devolver)),'IVA pendiente de devolver']].map(([v,t])=>h('div',{class:'kpi claro'},h('b',{text:v,style:'color:var(--ink);font-size:24px'}),h('span',{text:t})))),
+    h('h3',{text:'Todas las sociedades'}),tabla,h('div',{class:'dos',style:'margin-top:14px'},esc,fiscBox));
+}
+function pintarCuentas(){
+  const sel=$('#ctaSoc');if(!sel)return;
+  sel.replaceChildren(h('option',{value:'__todas',text:'Todas las sociedades'}),...ST.soc.filter(c=>c.documentada).map(c=>h('option',{value:c.id,text:c.corto+(ultima(c.id)?'':' · sin cuentas')})));sel.value=ctaSoc;
+  const soc=socById(ctaSoc);$('#ctaCuerpo').replaceChildren(soc?vistaSociedad(soc):vistaConjunto());
+}
+function editarCuentas(socId,c){
+  c=c||{ejercicio:new Date().getFullYear()-1,estado:'provisional'};
+  const selS=h('select',{},ST.soc.filter(x=>x.documentada).map(x=>h('option',{value:x.id,selected:x.id===socId,text:x.corto})));
+  const inp={};const grupo=(t,campos)=>h('div',{},h('h3',{text:t}),h('div',{class:'form-g',style:'grid-template-columns:repeat(auto-fit,minmax(200px,1fr))'},campos.map(([k,l])=>h('label',{},l.trim(),inp[k]=h('input',{type:'number',step:'0.01',value:c[k]??''})))));
+  const ej=h('input',{type:'number',value:c.ejercicio}),es=h('select',{},['provisional','cerrado'].map(o=>h('option',{value:o,selected:c.estado===o,text:o})));
+  $('#dlgCuerpo').replaceChildren(h('div',{class:'modal-txt'},h('h2',{style:'font-family:var(--f-display);font-size:26px;margin:4px 0',text:'Cuentas de una sociedad'}),h('div',{class:'form-g',style:'grid-template-columns:repeat(auto-fit,minmax(180px,1fr))'},h('label',{},'Sociedad',selS),h('label',{},'Ejercicio',ej),h('label',{},'Estado',es)),
+    grupo('Balance',CAMPOS_BAL),grupo('Pérdidas y ganancias',CAMPOS_PYG),grupo('Otros datos',CAMPOS_OTROS),
+    h('div',{class:'fila',style:'margin-top:12px'},h('button',{class:'btn oro',onclick:async()=>{if(!db)return;const d={soc:selS.value,ejercicio:+ej.value,estado:es.value,fuente:c.fuente||'Introducido a mano'};for(const[k,el]of Object.entries(inp))d[k]=el.value===''?null:+el.value;
+      try{await db.doc(`cuentas/${d.soc}_${d.ejercicio}`).set(d);await log(`Cuentas ${d.ejercicio} de ${nombreSoc(d.soc)} guardadas`);toast('Guardado');$('#dlg').close();ctaSoc=d.soc}catch(e){toast('No se ha podido guardar: '+(e.message||e.code))}}},'Guardar'))));
+  $('#dlg').showModal();
+}
+let ctaCtx=null;
+function subirCuentas(socId){ctaCtx=socId;const i=$('#ficheroCuentas');i.value='';i.click()}
+async function textoDeFichero(f){
+  if(/\.(xlsx|xls|csv)$/i.test(f.name)){await window.A360.lib('xlsx');const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});return wb.SheetNames.map(n=>'### Hoja '+n+'\n'+XLSX.utils.sheet_to_csv(wb.Sheets[n])).join('\n\n').slice(0,180000)}
+  return null;
+}
+async function leerCuentas(f){
+  const est=h('div',{class:'respuesta',text:'Preparando el documento…'}), zona=h('div');
+  const selS=h('select',{},ST.soc.filter(x=>x.documentada).map(x=>h('option',{value:x.id,selected:x.id===ctaCtx,text:x.corto})));
+  $('#dlgCuerpo').replaceChildren(h('div',{class:'modal-txt'},h('div',{class:'eyebrow',text:'Cuentas'}),h('h2',{style:'font-family:var(--f-display);font-size:26px;margin:4px 0',text:f.name}),h('label',{class:'form-g'},'Sociedad',selS),est,zona));
+  $('#dlg').showModal();
+  if(!sample){est.textContent='La lectura con IA no está disponible. Use «Introducir a mano».';return}
+  const campos=[...CAMPOS_BAL,...CAMPOS_PYG,...CAMPOS_OTROS].map(([k,l])=>`${k}: ${l.trim()}`).join('\n');
+  const prompt=`Eres analista financiero. Extrae del documento las cuentas anuales de una sociedad española (balance y pérdidas y ganancias, modelo PGC). Devuelve SOLO JSON: {"sociedad":"","ejercicios":[{"ejercicio":2025,"estado":"cerrado|provisional", ...campos}]}. Un objeto por cada año que aparezca (actual y anterior si los hay). Importes en euros como números (gastos en negativo como en el PGC; el resultado con su signo). Si un campo no aparece, null. Campos:\n${campos}`;
+  try{const txt=await textoDeFichero(f);let r;
+    if(txt){est.textContent='La IA está leyendo el Excel…';r=await sample.json(prompt+'\n\nDOCUMENTO (CSV por hoja):\n'+txt,{modelTier:'complex'})}
+    else{const lim=await sample.limits();const imgs=await paginasComoImagenes(f,Math.min(lim.images?.maxCount||8,14));est.textContent=`La IA está leyendo ${imgs.length} páginas…`;r=await sample.json(prompt,{images:imgs,modelTier:'complex'})}
+    const ejs=(r&&r.ejercicios||[]).filter(x=>x&&x.ejercicio);
+    est.textContent=ejs.length?`Leído: ${r.sociedad||'sociedad sin nombre'} · ejercicios ${ejs.map(x=>x.ejercicio).join(', ')}. Revise y guarde.`:'No se han encontrado cuentas en el documento.';
+    const tabla=h('div',{class:'tabla-wrap'},h('table',{},h('thead',{},h('tr',{},h('th',{text:''}),ejs.map(x=>h('th',{class:'num',text:String(x.ejercicio)})))),h('tbody',{},filaTabla([...CAMPOS_BAL,...CAMPOS_PYG],ejs))));
+    zona.replaceChildren(tabla,h('p',{class:'nota',text:'La IA puede leer mal un escaneo: compare con el documento antes de guardar. Después puede corregir cada dato.'}),h('div',{class:'fila'},h('button',{class:'btn oro',onclick:async()=>{if(!db)return;try{for(const x of ejs){const d={...x,soc:selS.value,fuente:f.name};await db.doc(`cuentas/${d.soc}_${d.ejercicio}`).set(d)}await log(`Cuentas leídas de «${f.name}» para ${nombreSoc(selS.value)}`);toast('Cuentas guardadas');ctaSoc=selS.value;$('#dlg').close()}catch(e){toast('No se ha podido guardar: '+(e.message||e.code))}}},'Guardar en el cuadro')));
+  }catch(e){est.textContent='No se ha podido leer: '+(e.message||e.code)}
+}
+
+/* ---------- informes para el cliente (estilo de la Oficina FE) ---------- */
+
+const AREA=new Proxy({},{get:(o,id)=>{const r=ST.rie.find(x=>x.id===id);return r&&r.area?[r.area,r.quien||'Abogado o asesoría']:undefined}});
+const PRIO={urgente:[0,'Inminente'],alta:[1,'Alta'],media:[2,'Media'],programada:[3,'Programada'],baja:[4,'Baja']};
+function prioridad(r){const p=pesoR(r);return p>=85?'urgente':p>=70?'alta':p>=50?'media':p>=30?'programada':'baja'}
+const CL=t=>t==null?'':String(t);
+const TIPO_CLI={familia:'Familia',grupo:'Sociedad del grupo',tercero:'Tercero',sale:'Tercero',sin_papel:'Sin documentar'};
+const INF_CSS=`
+.inf{width:794px;background:#fff;color:#2A2F3A;font:12.4px/1.5 'Libre Franklin','Libre Franklin',system-ui,sans-serif}
+.inf *{box-sizing:border-box}
+.inf .pag{padding:0 60px}
+.inf .cover{background:#05060a;color:#F8F5EC;height:1080px;position:relative;padding:90px 80px;overflow:hidden}
+.inf .cover .band{position:absolute;right:0;top:0;width:34px;height:100%;background:#6e7d14}
+.inf .cover .mark{font:600 10.5px 'Libre Franklin';letter-spacing:.3em;text-transform:uppercase;color:#6e7d14}
+.inf .cover .rule{width:106px;height:2px;background:#6e7d14;margin:230px 0 26px}
+.inf .cover .tipo{font:600 11px 'Libre Franklin';letter-spacing:.24em;text-transform:uppercase;color:#6e7d14;margin-bottom:18px}
+.inf .cover h1{font:600 50px/1.04 'Archivo',Georgia,serif;margin:0 0 24px;color:#F8F5EC;max-width:560px}
+.inf .cover .sub{font:400 15.5px/1.5 'Libre Franklin';color:#CFCBC0;max-width:520px}
+.inf .cover .meta{position:absolute;left:80px;right:80px;bottom:80px;display:grid;grid-template-columns:repeat(3,1fr);gap:22px;border-top:1px solid rgba(212,172,53,.45);padding-top:22px}
+.inf .cover .meta div{font:400 10.5px/1.45 'Libre Franklin';color:#CFCBC0}.inf .cover .meta b{display:block;font:600 9px 'Libre Franklin';letter-spacing:.18em;text-transform:uppercase;color:#6e7d14;margin-bottom:5px}
+.inf .runhead{display:flex;justify-content:space-between;font:600 9px 'Libre Franklin';letter-spacing:.16em;text-transform:uppercase;color:#5B606B;border-bottom:1px solid #E3DCC8;padding:0 0 7px;margin:0 0 16px}
+.inf .runhead b{color:#05060a}
+.inf h1.sec{font:600 29px/1.1 'Archivo',Georgia,serif;color:#05060a;margin:30px 0 14px;padding-top:14px;border-top:1.6px solid #05060a}
+.inf h1.sec .n{font:600 13px 'Libre Franklin';color:#5a6610;letter-spacing:.1em;margin-right:14px;vertical-align:4px}
+.inf h2{font:600 15px/1.3 'Libre Franklin';color:#05060a;margin:18px 0 6px}
+.inf h3{font:600 10px 'Libre Franklin';letter-spacing:.16em;text-transform:uppercase;color:#5a6610;margin:14px 0 6px}
+.inf p{margin:0 0 9px}
+.inf table{width:100%;border-collapse:collapse;margin:0 0 14px;font-size:11.2px}
+.inf th{background:#05060a;color:#F8F5EC;font:600 9.8px 'Libre Franklin';letter-spacing:.06em;text-align:left;padding:7px 9px;vertical-align:bottom}
+.inf td{padding:6px 9px;border-bottom:.7px solid #E3DCC8;vertical-align:top}
+.inf tr:nth-child(even) td{background:#FBF8F0}
+.inf td:first-child{font-weight:600;color:#05060a}
+.inf td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.inf .kpi{display:grid;grid-template-columns:repeat(var(--n),1fr);margin:10px 0 18px;border-top:1.6px solid #05060a;border-bottom:.8px solid #E3DCC8}
+.inf .kpi div{padding:11px 10px 11px 0;border-right:.7px solid #E3DCC8;margin-right:10px}.inf .kpi div:last-child{border-right:none}
+.inf .kpi .v{font:600 24px/1.05 'Archivo',Georgia,serif;color:#05060a}.inf .kpi .t{font:500 10px/1.35 'Libre Franklin';color:#5B606B;margin-top:5px}
+.inf .clave{background:#05060a;color:#F8F5EC;padding:16px 18px;margin:10px 0 16px;font:500 16.5px/1.35 'Archivo',Georgia,serif}
+.inf .clave::before{content:"LO ESENCIAL";display:block;font:600 9px 'Libre Franklin';letter-spacing:.2em;color:#6e7d14;margin-bottom:6px}
+.inf .idea{border-left:3px solid #6e7d14;background:#FBF8F0;padding:11px 14px;margin:10px 0 14px;font-size:12px}
+.inf .ficha{display:grid;grid-template-columns:1fr 1fr;gap:0 28px;border-top:1.6px solid #05060a;border-bottom:.8px solid #E3DCC8;padding:10px 0;margin:0 0 18px}
+.inf .ficha div{font-size:11px;padding:4px 0;border-bottom:.6px dotted #E3DCC8;display:grid;grid-template-columns:120px 1fr;gap:8px}
+.inf .ficha b{font:600 9px 'Libre Franklin';letter-spacing:.14em;text-transform:uppercase;color:#5a6610}
+.inf .riesgo-b{border:.8px solid #E3DCC8;border-left:4px solid #6e7d14;padding:11px 14px;margin:0 0 12px}
+.inf .riesgo-b.p-urgente{border-left-color:#B03A2A}.inf .riesgo-b.p-alta{border-left-color:#C47A10}.inf .riesgo-b.p-media{border-left-color:#6e7d14}.inf .riesgo-b.p-baja{border-left-color:#3C8656}
+.inf .riesgo-b h2{margin:0 0 6px;display:flex;justify-content:space-between;gap:12px}
+.inf .pr{font:700 9px 'Libre Franklin';letter-spacing:.14em;text-transform:uppercase;padding:3px 8px;border-radius:3px;color:#fff;white-space:nowrap;height:fit-content}
+.inf .pr.p-programada{background:#8F7E1E}.inf .riesgo-b.p-programada{border-left-color:#B9A331}.inf .pr.p-urgente{background:#B03A2A}.inf .pr.p-alta{background:#C47A10}.inf .pr.p-media{background:#5a6610}.inf .pr.p-baja{background:#3C8656}
+.inf .riesgo-b p,.inf .riesgo-b span{color:#2A2F3A}.inf .riesgo-b .lbl{color:#5a6610}.inf .riesgo-b .pr{color:#fff}
+.inf .lbl{font:600 9px 'Libre Franklin';letter-spacing:.14em;text-transform:uppercase;color:#5a6610;display:block;margin-top:6px}
+.inf .fuente{font-size:10px;color:#5B606B;margin-top:6px}
+.inf .cierre{background:#05060a;color:#CFCBC0;padding:40px 60px;margin-top:30px;font-size:11px}
+.inf .cierre b{color:#6e7d14;font:600 22px 'Archivo',serif;display:block;margin-bottom:6px}
+.inf .keep{break-inside:avoid;page-break-inside:avoid}
+.inf .pb{page-break-before:always;break-before:page}
+.inf .cover .band,.inf .cover .rule{background:#c9f24d}.inf .cover .mark{color:#c9f24d}
+`;
+function hi(tag,cls,...k){return h(tag,cls?{class:cls}:null,...k)}
+function tablaInf(cab,filas,nums){return h('table',{},h('thead',{},h('tr',{},cab.map(c=>h('th',{text:c})))),h('tbody',{},filas.map(f=>h('tr',{class:'keep'},f.map((v,i)=>h('td',{class:(nums||[]).includes(i)?'n':null,text:CL(v)}))))))}
+function kpiInf(items){return h('div',{class:'kpi keep',style:`--n:${items.length}`},items.map(([v,t])=>h('div',{},hi('div','v',String(v)),hi('div','t',t))))}
+function portadaInf(o){return h('div',{class:'cover'},hi('div','band'),h('div',{class:'mark',text:'Atalaya 360° · Mapa societario'}),hi('div','rule'),h('div',{class:'tipo',text:o.tipo}),h('h1',{text:o.titulo}),h('div',{class:'sub',text:o.sub}),h('div',{class:'meta'},h('div',{},h('b',{text:'Cliente'}),GRP.nombre),h('div',{},h('b',{text:'Fecha'}),new Date().toLocaleDateString('es-ES',{day:'numeric',month:'long',year:'numeric'})),h('div',{},h('b',{text:'Preparado con'}),'Atalaya 360°',h('br'),'Mapa societario')))}
+function riesgosDe(ids){return ST.rie.filter(r=>ids.includes(r.soc)&&r.estado!=='resuelto').sort((a,b)=>pesoR(b)-pesoR(a))}
+function bloqueRiesgo(r){const p=prioridad(r),[area,quien]=AREA[r.id]||['Societario','Abogado o asesoría'];
+  return h('div',{class:'riesgo-b keep p-'+p},h('h2',{},h('span',{text:CL(r.titulo)}),h('span',{class:'pr p-'+p,text:`${PRIO[p][1]} · ${pesoR(r)} % · ${tramo(pesoR(r))[3]}`})),
+    h('span',{class:'lbl',text:'Qué ocurre'}),h('p',{text:CL(r.que)}),h('span',{class:'lbl',text:'Por qué importa'}),h('p',{text:CL(r.porque)}),
+    h('span',{class:'lbl',text:'Qué hacer'}),h('p',{text:CL(r.accion)}),
+    h('div',{class:'fuente',text:`Área: ${area} · Quién: ${quien}`+(r.ev?` · Fuente: escritura ${r.ev.nombre}, página ${r.ev.pagina}`:(r.fuente?' · Fuente: '+CL(r.fuente):''))}))}
+function juntos(...k){return h('div',{class:'keep'},...k)}
+function seccionSociedad(c,n,op){
+  const out=[h('h1',{class:'sec'+(n>1?' pb':'')},h('span',{class:'n',text:String(n).padStart(2,'0')}),CL(c.nombre))];
+  const rs=riesgosDe([c.id]),sem=semaforo(c);
+  out.push(h('div',{class:'ficha keep'},[['CIF',c.cif||'No consta'],['Capital',c.capital?eur(c.capital)+(c.nota_capital?' (deducido)':''):'No consta'],['Participaciones',c.participaciones?c.participaciones.toLocaleString('es-ES'):'No consta'],['Administración',c.admin||'No consta'],['Situación',sem==='rojo'?'Requiere actuación urgente':sem==='ambar'?'Puntos a corregir':'Sin riesgos abiertos'],['Puntos abiertos',String(rs.length)]].map(([k,v])=>h('div',{},h('b',{text:k}),h('span',{text:CL(v)})))));
+  if(op.socios&&(c.socios||[]).length){out.push(juntos(h('h3',{text:'Socios según las escrituras'}),tablaInf(['Socio','Participaciones','%','Tipo'],c.socios.filter(s=>s.pct!=null).map(s=>[CL(s.nombre),s.part!=null?s.part.toLocaleString('es-ES'):'—',pc(s.pct),TIPO_CLI[s.tipo]||'']),[1,2])))}
+  if(op.riesgos){const bl=rs.length?rs.map(bloqueRiesgo):[h('p',{text:'No hay puntos abiertos en esta sociedad.'})];out.push(juntos(h('h3',{text:'Puntos a solucionar'}),bl[0]),...bl.slice(1))}
+  if(op.inmuebles){const li=(ST.inm||[]).filter(i=>i.soc===c.id);if(li.length)out.push(h('h3',{text:'Inmuebles'}),tablaInf(['Inmueble','m²','Compra','En libros','Catastral','Mercado estimado'],li.map(i=>[i.nombre,i.superficie?i.superficie.toLocaleString('es-ES'):'—',compraTxt(i),eur(i.valor_libros),eur(i.valor_catastral),i.mercado?eur(i.mercado.bajo)+' – '+eur(i.mercado.alto):'—']),[1,2,3,4,5]),h('p',{class:'fuente',text:'El valor de mercado es una estimación por comparables de la zona, no una tasación.'}))}
+  if(op.cuentas){const u=ultima(c.id);if(u){out.push(juntos(h('h3',{text:`Cuentas ${u.ejercicio}${u.estado==='cerrado'?'':' (provisionales)'}`}),kpiInf([[eur(u.cifra_negocios),'Cifra de negocios'],[eur(ebitda(u)),'EBITDA'],[eur(u.resultado_neto??u.resultado),'Resultado'],[eur(u.patrimonio_neto),'Patrimonio neto']])));const ct=controles(c,u,cuentasDe(c.id).slice(-2,-1)[0]);if(ct.length)out.push(tablaInf(['Control','Norma','Detalle'],ct.map(x=>[x.titulo,x.norma,x.detalle])))}}
+  if(op.docs){const fs=ST.fal.filter(f=>f.soc===c.id&&f.estado!=='recibido');if(fs.length)out.push(h('h3',{text:'Documentación pendiente'}),tablaInf(['Documento','Para qué'],fs.map(f=>[f.documento,f.para])))}
+  return out;
+}
+function construirInforme(o){
+  const todas=o.alcance==='__todas', socs=todas?ST.soc.filter(c=>c.documentada):[socById(o.alcance)];
+  const ids=socs.map(c=>c.id), rs=riesgosDe(ids), cnt=k=>rs.filter(r=>prioridad(r)===k).length;
+  const nombre=todas?GRP.nombre:CL(socs[0].nombre);
+  const el=h('div',{class:'inf'});el.append(h('style',{text:INF_CSS}));
+  el.append(portadaInf({tipo:o.tipo==='simple'?'Informe de prioridades':'Diagnóstico societario',titulo:o.tipo==='simple'?`Lo que hay que solucionar · ${nombre}`:`Diagnóstico societario · ${nombre}`,sub:o.tipo==='simple'?'Áreas a solucionar y su prioridad, a partir de las escrituras aportadas.':'Estructura, socios, puntos a solucionar y próximos pasos, a partir de las escrituras aportadas.'}));
+  const pag=h('div',{class:'pag'});el.append(pag);
+  pag.append(h('div',{class:'runhead'},h('span',{},h('b',{text:'Atalaya 360°'}),' · '+(o.tipo==='simple'?'Informe de prioridades':'Diagnóstico societario')),h('span',{text:nombre})));
+  pag.append(kpiInf([[socs.length,todas?'sociedades revisadas':'sociedad'],[cnt('urgente'),'puntos urgentes'],[cnt('alta'),'prioridad alta'],[cnt('media')+cnt('programada')+cnt('baja'),'prioridad media o programada'],[ST.fal.filter(f=>(ids.includes(f.soc)||(todas&&f.soc==='grupo'))&&f.estado!=='recibido').length,'documentos pendientes']]));
+  pag.append(h('div',{class:'clave',text:cnt('urgente')?`Hay ${cnt('urgente')} ${cnt('urgente')===1?'punto urgente':'puntos urgentes'} que conviene resolver antes de cualquier operación sobre el capital o los socios.`:'No hay puntos urgentes abiertos; los pendientes se pueden ordenar por prioridad.'}));
+  // tabla de prioridades (simple y extenso)
+  pag.append(h('h1',{class:'sec'},h('span',{class:'n',text:'01'}),'Áreas a solucionar por prioridad'));
+  pag.append(rs.length?tablaInf(['Prioridad','Peso','Plazo','Sociedad','Área','Qué solucionar','Qué hacer','Quién'],rs.map(r=>{const[a,q]=AREA[r.id]||['Societario','Abogado o asesoría'];return[PRIO[prioridad(r)][1],pesoR(r)+' %',tramo(pesoR(r))[3],nombreSoc(r.soc),a,r.titulo,r.accion,q]})):h('p',{text:'No hay puntos abiertos.'}));
+  if(o.tipo==='simple'){
+    if(o.op.docs){const fs=ST.fal.filter(f=>(ids.includes(f.soc)||(todas&&f.soc==='grupo'))&&f.estado!=='recibido');if(fs.length)pag.append(h('h3',{text:'Documentación pendiente'}),tablaInf(['Documento','Sociedad','Para qué'],fs.map(f=>[f.documento,nombreSoc(f.soc),f.para])))}
+  }else{
+    if(todas){pag.append(h('h1',{class:'sec pb'},h('span',{class:'n',text:'02'}),'La estructura del grupo'),h('p',{text:'Cómo está cada sociedad según sus escrituras.'}),
+      tablaInf(['Sociedad','Socios principales','Situación'],socs.map(c=>[c.corto,(c.socios||[]).filter(s=>s.pct).sort((a,b)=>b.pct-a.pct).slice(0,3).map(s=>CL(s.nombre)+' '+pc(s.pct)).join(' · ')||'No consta',semaforo(c)==='rojo'?'Urgente':semaforo(c)==='ambar'?'A corregir':'Sin puntos abiertos'])))}
+    let n=todas?3:2;
+    for(const c of socs){const sec=seccionSociedad(c,n++,o.op);pag.append(...sec)}
+    if(o.op.movimientos){const ms=ST.mov.filter(m=>todas||m.soc===o.alcance||(m.riesgos||[]).some(id=>(ST.rie.find(r=>r.id===id)||{}).soc===o.alcance));if(ms.length){pag.append(h('h1',{class:'sec pb'},h('span',{class:'n',text:String(n++).padStart(2,'0')}),'Movimientos recomendados'),tablaInf(['Movimiento','Para qué','Plazo'],ms.map(m=>[m.titulo,m.detalle,m.plazo])))}}
+    if(o.op.legal&&todas&&(ST.trib||[]).length){pag.append(h('h1',{class:'sec pb'},h('span',{class:'n',text:String(n++).padStart(2,'0')}),'Revisión tributaria preventiva'),h('div',{class:'idea keep',text:'Nada de esto indica que vaya a haber una inspección. Son puntos que conviene tener ordenados con la asesoría; la mayoría se resuelve con documentación.'}),
+      tablaInf(['Punto','Calificación','Cómo se resuelve','Plazo'],(ST.trib||[]).filter(t=>t.estado!=='resuelto').sort((a,b)=>(a.dias||999)-(b.dias||999)).map(t=>[t.titulo,(CALIF[t.calificacion]||CALIF.revisar)[0],t.solucion,t.plazo])))}
+    if(o.op.legal&&todas){pag.append(h('h1',{class:'sec pb'},h('span',{class:'n',text:String(n++).padStart(2,'0')}),'Marco legal y estrategias'),h('p',{text:'Normas que aplican a la estructura y estrategias de protección y ahorro a estudiar con la asesoría.'}));
+      for(const e of (ST.est||[]))pag.append(h('div',{class:'idea keep'},h('b',{text:CL(e.titulo)+' · '+e.objetivo}),h('br'),CL(e.que),h('br'),h('span',{class:'fuente',text:'Situación hoy: '+CL(e.hoy)})));
+      pag.append(tablaInf(['Norma','Artículos clave'],(ST.nor||[]).map(nm=>[nm.norma+' ('+nm.ref+')',nm.articulos.map(a=>a.art).join(' · ')])))}
+  }
+  pag.append(h('div',{class:'idea keep',text:'Este informe se basa solo en las escrituras aportadas. Lo legal y lo fiscal debe validarse con el abogado y la asesoría de la empresa antes de ejecutar cualquier movimiento.'}));
+  el.append(h('div',{class:'cierre keep'},h('b',{text:'Atalaya 360°'}),'Mapa societario · informe generado con los datos del mapa y las escrituras aportadas. Lo legal y lo fiscal, a validar con el abogado y la asesoría de la empresa.'));
+  return {el,nombre:`${o.tipo==='simple'?'Prioridades':'Diagnóstico societario'} · ${nombre}`};
+}
+/* ---------- PDF por páginas: se maqueta cada hoja A4 por separado (sin tope de longitud, sin cortes) ---------- */
+const A4H=1122,PAD_T=46,PAD_B=58;
+function hojaNueva(host,estilo){const p=document.createElement('div');p.className='inf';p.style.cssText=`width:794px;height:${A4H}px;overflow:hidden;position:relative;background:#fff`;if(estilo)p.append(estilo.cloneNode(true));const c=document.createElement('div');c.className='pag';c.style.paddingTop=PAD_T+'px';p.append(c);host.append(p);return {p,c}}
+function paginarInforme(el){
+  const estilo=el.querySelector(':scope>style'),host=document.createElement('div');host.style.cssText='position:fixed;left:-12000px;top:0;width:794px';document.body.append(host);
+  const hojas=[],limite=A4H-PAD_B;
+  const cover=el.querySelector(':scope>.cover');
+  if(cover){const p=document.createElement('div');p.className='inf';p.style.cssText=`width:794px;height:${A4H}px;overflow:hidden;background:#fff`;if(estilo)p.append(estilo.cloneNode(true));p.append(cover.cloneNode(true));host.append(p);hojas.push(p)}
+  const bloques=[];for(const ch of el.children){if(ch.tagName==='STYLE'||ch.classList.contains('cover'))continue;if(ch.classList.contains('pag'))bloques.push(...[...ch.children].map(x=>x.cloneNode(true)));else bloques.push(ch.cloneNode(true))}
+  let pg=null;const nueva=()=>{pg=hojaNueva(host,estilo);hojas.push(pg.p)};nueva();
+  const vacia=()=>!pg.c.children.length,cabe=(extra)=>pg.c.scrollHeight+(extra||0)<=limite;
+  const esTitulo=b=>/^H[1-3]$/.test(b.tagName);
+  function partirTabla(b){
+    const tabla=b.tagName==='TABLE'?b:b.querySelector('table');const thead=tabla.querySelector('thead'),filas=[...tabla.querySelectorAll('tbody>tr')];
+    const prefijo=b===tabla?[]:[...b.children].filter(x=>x!==tabla&&!x.contains(tabla));
+    const trozo=conPref=>{const t=tabla.cloneNode(false);if(thead)t.append(thead.cloneNode(true));const tb=document.createElement('tbody');t.append(tb);
+      let cont;if(b===tabla)cont=t;else{cont=b.cloneNode(false);cont.classList.remove('keep');if(conPref)prefijo.forEach(x=>cont.append(x.cloneNode(true)));cont.append(t)}
+      return {cont,tb}};
+    let conPref=prefijo.length>0,{cont,tb}=trozo(conPref);pg.c.append(cont);let i=0;
+    while(i<filas.length){tb.append(filas[i]);
+      if(cabe()){i++;conPref=false;continue}
+      filas[i].remove();
+      if(!tb.children.length){
+        if(pg.c.children.length===1){tb.append(filas[i]);i++;conPref=false;continue} // fila más alta que una hoja: se deja
+        cont.remove();nueva();({cont,tb}=trozo(conPref));pg.c.append(cont);continue}
+      nueva();({cont,tb}=trozo(false));pg.c.append(cont)}
+  }
+  for(let i=0;i<bloques.length;i++){const b=bloques[i];
+    if(b.classList&&b.classList.contains('pb')&&!vacia())nueva();
+    pg.c.append(b);
+    if(cabe(esTitulo(b)?110:0))continue; // un título necesita sitio para lo que le sigue
+    b.remove();
+    if(b.querySelector&&(b.tagName==='TABLE'||b.querySelector('table'))&&!esTitulo(b)){
+      // si cabe entero en una hoja nueva, se pasa entero; si no, se parte por filas
+      if(!vacia()){nueva();pg.c.append(b);if(cabe())continue;b.remove()}
+      partirTabla(b);continue}
+    if(!vacia())nueva();
+    pg.c.append(b)}
+  return {hojas,host}}
+async function pdfDeInforme(el,titulo,o){o=o||{};
+  await window.A360.lib('html2pdf');
+  const opt={margin:0,filename:titulo+'.pdf',image:{type:'jpeg',quality:o.quality||0.92},html2canvas:{scale:o.scale||2,useCORS:true,backgroundColor:'#ffffff'},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},pagebreak:{mode:['css']}};
+  let pdf;
+  if(el.querySelector(':scope>.pag')||el.querySelector(':scope>.cover')){
+    const {hojas,host}=paginarInforme(el);
+    try{let w=html2pdf().set(opt).from(hojas[0]).toPdf();
+      for(const hj of hojas.slice(1))w=w.get('pdf').then(p=>{p.addPage()}).from(hj).toContainer().toCanvas().toPdf();
+      pdf=await w.get('pdf')}finally{host.remove()}}
+  else{pdf=await html2pdf().set(Object.assign({},opt,{margin:[8,0,12,0],pagebreak:{mode:['css','legacy'],avoid:['.keep','tr','h2','h3']}})).from(el).toPdf().get('pdf')}
+  const n=pdf.internal.getNumberOfPages();
+  for(let i=2;i<=n;i++){pdf.setPage(i);pdf.setFontSize(7);pdf.setTextColor(91,96,107);pdf.text('Atalaya 360° · Mapa societario · '+GRP.nombre,16,290);pdf.text('Confidencial · '+i+' de '+n,194,290,{align:'right'})}
+  return pdf.output('blob');
+}
+function pintarInformes(){
+  const box=$('#infForm');if(!box||box.dataset.ok)return;box.dataset.ok='1';
+  const alc=h('select',{id:'infAlc'},h('option',{value:'__todas',text:'Todas las sociedades (informe global)'}),ST.soc.filter(c=>c.documentada).map(c=>h('option',{value:c.id,text:c.corto})));
+  const tipo=h('div',{class:'fila'},[['extenso','Extenso','Ficha, socios, cada punto a solucionar explicado, inmuebles, cuentas, documentación, movimientos y marco legal.'],['simple','Simple','Una tabla de áreas a solucionar con su prioridad, qué hacer y quién, y la documentación pendiente.']].map(([v,t,d],i)=>h('label',{class:'caja',style:'flex:1;min-width:220px;cursor:pointer'},h('input',{type:'radio',name:'infTipo',value:v,checked:i===0}),' ',h('b',{text:t}),h('p',{class:'nota',style:'margin:4px 0 0',text:d}))));
+  const ops=[['socios','Socios'],['riesgos','Puntos a solucionar'],['inmuebles','Inmuebles'],['cuentas','Cuentas'],['docs','Documentación pendiente'],['movimientos','Movimientos recomendados'],['legal','Marco legal y estrategias']];
+  const chk=h('div',{class:'fila'},ops.map(([k,l])=>h('label',{class:'toggle'},h('input',{type:'checkbox',id:'op_'+k,checked:true}),l)));
+  box.replaceChildren(h('div',{class:'form-g'},h('label',{},'Alcance',alc),h('div',{},h('span',{class:'nota',text:'Tipo de informe'}),tipo),h('div',{},h('span',{class:'nota',text:'Qué incluir en el extenso'}),chk),
+    h('div',{class:'fila'},h('button',{class:'btn oro',onclick:generarInforme},'Generar informe'))));
+}
+let infActual=null;
+function generarInforme(){
+  const o={alcance:$('#infAlc').value,tipo:(document.querySelector('input[name=infTipo]:checked')||{}).value||'extenso',op:Object.fromEntries(['socios','riesgos','inmuebles','cuentas','docs','movimientos','legal'].map(k=>[k,$('#op_'+k).checked]))};
+  infActual=construirInforme(o);
+  const fecha=new Date().toISOString().slice(0,10), titulo=`Mapa societario · ${GRP.corto} · ${infActual.nombre} (borrador ${fecha})`.replace(/[\/\\:]/g,'-');
+  const est=h('span',{class:'nota'});
+  const bDesc=h('button',{class:'btn oro',id:'infDescargar'},'Descargar PDF');
+  bDesc.onclick=async()=>{est.textContent='Generando el PDF…';try{const blob=await pdfDeInforme(infActual.el,titulo);await window.A360.descargas.save({filename:titulo+'.pdf',data:blob});await log('Informe descargado: '+titulo);est.textContent='Descargado.'}catch(e){est.textContent='No se ha podido: '+(e.message||e.code)}};
+  const prev=h('div',{style:'background:var(--surface2);padding:16px;overflow:auto;max-height:70vh'},h('div',{style:'margin:0 auto;width:794px;box-shadow:0 6px 30px #0004'},infActual.el));
+  $('#dlgCuerpo').replaceChildren(h('div',{class:'modal-txt'},h('div',{class:'eyebrow',text:'Informe para el cliente'}),h('h2',{style:'font-family:var(--f-display);font-size:26px;margin:4px 0',text:infActual.nombre}),h('p',{class:'nota',text:'Revise el borrador. Nada sale de Atalaya hasta que usted lo descargue y lo envíe.'}),h('div',{class:'fila',style:'margin:8px 0'},bDesc,est),prev));
+  $('#dlg').showModal();
+}
+
+/* ---------- lo que falta: documento oficial y actualizador ---------- */
+
+function claveF(soc,texto){return 'a_'+soc+'_'+texto.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'-').slice(0,60)}
+function deberiaFaltar(){
+  const out=[], anoAct=new Date().getFullYear(), escDe=id=>ST.esc.filter(e=>e.soc===id).map(e=>e.nombre.toUpperCase());
+  const add=(soc,documento,para,prioridad,motivo)=>out.push({id:claveF(soc,documento),soc,documento,para,prioridad,motivo});
+  for(const c of ST.soc){
+    if(!c.documentada){add(c.id,'Escritura de constitución y estatutos vigentes','Incorporar la sociedad al mapa con sus socios reales','media','Aparece en la estructura pero no tiene escrituras');continue}
+    const es=escDe(c.id);
+    if(!es.some(n=>/CONSTITUC|ESCRIPTURA|ESCRITURA .*REGISTRADA|ORIGINAL/.test(n)))add(c.id,'Escritura de constitución','Comprobar estatutos y socios fundadores','alta','No hay escritura de constitución en la carpeta');
+    add(c.id,'Libro registro de socios','Cuadro de socios oficial','alta','Ninguna sociedad lo ha aportado todavía');
+    const notaGeneral=ST.fal.some(f=>f.soc==='grupo'&&f.estado!=='recibido'&&/nota[s]? simple/i.test(f.documento)&&f.documento.includes(c.corto.split(' ')[0]));
+    if(!notaGeneral)add(c.id,'Nota simple actualizada del Registro Mercantil','Estatutos y cargos vigentes','media','Contrastar la última situación inscrita');
+    const fechas=ST.esc.filter(e=>e.soc===c.id&&e.fecha).map(e=>+String(e.fecha).slice(0,4)).filter(Boolean), desde=Math.max(anoAct-3,fechas.length?Math.min(...fechas):anoAct-3);
+    for(let a=desde;a<=anoAct;a++){if(!cuentasDe(c.id).some(x=>x.ejercicio===a))add(c.id,`Balance y cuenta de resultados ${a}${a===anoAct?' (provisional)':''}`,'Cuadro de cuentas, controles legales e impuestos',a>=anoAct-1?'alta':'media',`No hay cuentas de ${a} en el mapa`)}
+    if((c.socios||[]).some(s=>s.tipo==='sin_papel'))add(c.id,'Escrituras de los movimientos de capital sin titular documentado','Saber quién es socio y con cuántas participaciones','alta','Hay participaciones sin titular documentado');
+    if((c.socios||[]).filter(s=>s.ref==null&&s.tipo!=='sin_papel').length&&!es.some(n=>/PACTO/.test(n)))add(c.id,'Pacto de socios, si existe','Ver acuerdos sobre transmisión, valoración y salida','media','Hay socios externos y no consta pacto');
+  }
+  for(const i of (ST.inm||[])){
+    if(i.valor_compra==null)add(i.soc,`Escritura de compra · ${i.nombre}`,'Precio de compra real del inmueble','alta','El precio de compra no consta');
+    if(!i.mercado||!/tasaci/i.test(i.mercado.fuente||''))add(i.soc,`Tasación · ${i.nombre}`,'Sustituir la estimación por un valor de tasación','media','El valor de mercado es una estimación');
+  }
+  for(const r of ST.rie.filter(r=>r.estado!=='resuelto')){
+    if(/titular real/i.test(r.titulo))add(r.soc,'Acta de titularidad real vigente','Comprobar la declaración de titular real','media','Hay un riesgo abierto de titularidad real');
+    if(/pago|justificante|ratific/i.test(r.titulo+' '+r.que))add(r.soc,`Justificante o ratificación · ${r.titulo}`,'Cerrar el riesgo con el documento que falta','alta','Riesgo abierto que depende de un justificante');
+  }
+  add('grupo','Relación de avales y garantías personales de la familia','Proteger el patrimonio familiar','media','Movimiento recomendado sin datos');
+  add('grupo','Saldos y contratos de préstamos entre sociedades','Operaciones vinculadas y riesgo fiscal','alta','Hay dinero entre sociedades sin contrato en las escrituras');
+  return out;
+}
+function parecido(a,b){const n=t=>t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');const A=n(a),B=n(b);return A.includes(B.slice(0,22))||B.includes(A.slice(0,22))}
+function actualizarFaltantes(){
+  const sug=deberiaFaltar(), ya=ST.fal;
+  const nuevos=sug.filter(s=>!ya.some(f=>f.id===s.id||(f.soc===s.soc&&parecido(f.documento,s.documento))));
+  const resueltos=ya.filter(f=>f.estado!=='recibido'&&/^Balance y cuenta de resultados (\d{4})/.test(f.documento)&&cuentasDe(f.soc).some(x=>x.ejercicio===+f.documento.match(/(\d{4})/)[1]));
+  if(nuevos.some(x=>/^Balance y cuenta de resultados/.test(x.documento)))for(const f of ya.filter(f=>f.soc==='grupo'&&f.estado!=='recibido'&&/^Cuentas \d{4}/.test(f.documento)))resueltos.push(Object.assign({},f,{_sust:true}));
+  const selN=new Set(nuevos.map(x=>x.id)), selR=new Set(resueltos.map(x=>x.id));
+  const fila=(x,set,txt)=>h('label',{class:'accion',style:'cursor:pointer'},h('span',{},h('input',{type:'checkbox',checked:true,onchange:e=>{e.target.checked?set.add(x.id):set.delete(x.id)}}),' ',h('b',{text:x.documento}),h('br'),h('span',{class:'nota',text:`${nombreSoc(x.soc)} · ${txt(x)}`})),h('span',{class:'chip '+(x.prioridad==='alta'?'rojo':x.prioridad==='media'?'ambar':'neutro'),text:x.prioridad||''}));
+  const bAp=h('button',{class:'btn oro'},'Aplicar los cambios marcados');
+  bAp.onclick=async()=>{if(!db)return;bAp.disabled=true;try{
+      for(const x of nuevos.filter(x=>selN.has(x.id))){const c=socById(x.soc);await db.doc('faltantes/'+x.id).set({id:x.id,soc:x.soc,documento:x.documento,para:x.para,prioridad:x.prioridad,estado:'falta',origen:'automático',motivo:x.motivo,carpeta:(c&&c.carpeta)||ST.carpetaGrupo||''})}
+      for(const f of resueltos.filter(x=>selR.has(x.id)))await db.doc('faltantes/'+f.id).update(f._sust?{estado:'recibido',archivo:'Sustituido por el detalle por sociedad',fecha:new Date().toISOString()}:{estado:'recibido',archivo:'Cuentas cargadas en el mapa',fecha:new Date().toISOString()});
+      await log(`Lista de lo que falta actualizada: ${[...selN].length} nuevos, ${[...selR].length} cerrados`);toast('Lista actualizada');$('#dlg').close()}catch(e){toast('No se ha podido actualizar: '+(e.message||e.code));bAp.disabled=false}};
+  $('#dlgCuerpo').replaceChildren(h('div',{class:'modal-txt'},h('div',{class:'eyebrow',text:'Documentación'}),h('h2',{style:'font-family:var(--f-display);font-size:26px;margin:4px 0',text:'Actualizar lo que falta'}),
+    h('p',{class:'nota',text:'Se revisa el mapa tal como está hoy (sociedades, socios, inmuebles, cuentas y riesgos abiertos) y se proponen los documentos que deberían estar en la lista. Desmarque lo que no quiera añadir.'}),
+    h('h3',{text:`Documentos nuevos que pedir · ${nuevos.length}`}),nuevos.length?h('div',{},Object.entries(nuevos.reduce((g,x)=>((g[x.soc]=g[x.soc]||[]).push(x),g),{})).map(([sid,L])=>{const caja=h('div',{class:'lista'},L.map(x=>fila(x,selN,y=>y.motivo)));return h('details',{open:true,style:'margin:8px 0'},h('summary',{style:'cursor:pointer;font-weight:600'},`${nombreSoc(sid)} · ${L.length} `,h('button',{class:'btn',type:'button',style:'padding:3px 8px;font-size:12px',onclick:e=>{e.preventDefault();const cb=[...caja.querySelectorAll('input')];const on=cb.some(i=>!i.checked);cb.forEach((i,k)=>{i.checked=on;on?selN.add(L[k].id):selN.delete(L[k].id)})}},'Marcar o desmarcar')),caja)})):h('p',{class:'nota',text:'La lista ya recoge todo lo que el mapa necesita.'}),
+    h('h3',{text:`Ya cubiertos por datos del mapa · ${resueltos.length}`}),resueltos.length?h('div',{class:'lista'},resueltos.map(x=>fila(x,selR,y=>y._sust?'Se sustituye por la petición detallada por sociedad':'Las cuentas de ese año ya están cargadas'))):h('p',{class:'nota',text:'Nada que cerrar.'}),
+    h('div',{class:'fila',style:'margin-top:12px'},bAp)));
+  $('#dlg').showModal();
+}
+function fechaEs(f){if(!f)return '—';const m=String(f).match(/^(\d{4})-(\d{2})-(\d{2})/);return m?`${m[3]}/${m[2]}/${m[1]}`:String(f)}
+function documentoFaltantes(){
+  const pend=ST.fal.filter(f=>f.estado!=='recibido'), ord={alta:0,media:1,baja:2};
+  const el=h('div',{class:'inf'});el.append(h('style',{text:INF_CSS}));
+  el.append(portadaInf({tipo:'Documentación',titulo:'Documentación del proyecto · '+GRP.nombre+'',sub:'Lo que necesitamos para completar el diagnóstico y lo que ya hemos recibido, sociedad por sociedad.'}));
+  const pag=h('div',{class:'pag'});el.append(pag);
+  pag.append(h('div',{class:'runhead'},h('span',{},h('b',{text:'Atalaya 360°'}),' · Documentación pendiente'),h('span',{text:GRP.nombre})));
+  pag.append(kpiInf([[pend.length,'documentos pendientes'],[pend.filter(f=>f.prioridad==='alta').length,'de prioridad alta'],[new Set(pend.map(f=>f.soc)).size,'sociedades afectadas']]));
+  pag.append(h('div',{class:'clave',text:'Con esta documentación cerramos el cuadro de socios, comprobamos cada movimiento de las escrituras y podemos poner cifras a las decisiones.'}));
+  pag.append(h('h1',{class:'sec'},h('span',{class:'n',text:'01'}),'Cómo entregarla'));
+  pag.append(h('p',{text:'Envíen cada documento en PDF o Excel por el canal que hayan acordado con su asesoría o consultor, indicando de qué sociedad es. No hace falta ordenarlo. Si algún documento no existe, díganoslo: también es información.'}));
+  const grupos={};for(const f of pend){(grupos[f.soc]=grupos[f.soc]||[]).push(f)}
+  const ordenSoc=Object.keys(grupos).sort((a,b)=>a==='grupo'?1:b==='grupo'?-1:nombreSoc(a).localeCompare(nombreSoc(b)));
+  pag.append(h('h1',{class:'sec'},h('span',{class:'n',text:'02'}),'Documentos por sociedad'));
+  for(const sid of ordenSoc){const L=grupos[sid].sort((a,b)=>ord[a.prioridad]-ord[b.prioridad]);
+    pag.append(h('div',{class:'keep'},h('h2',{text:sid==='grupo'?'Todo el grupo':CL((socById(sid)||{}).nombre||nombreSoc(sid))}),tablaInf(['Documento','Para qué','Prioridad'],L.map(f=>[CL(f.documento),CL(f.para),{alta:'Alta',media:'Media',baja:'Baja'}[f.prioridad]||'']))))}
+  const recib=ST.fal.filter(f=>f.estado==='recibido'), escPor={};for(const e of ST.esc){(escPor[e.soc]=escPor[e.soc]||[]).push(e)}
+  pag.append(h('h1',{class:'sec pb'},h('span',{class:'n',text:'03'}),'Documentación ya recibida'),h('p',{text:`Ya tenemos ${ST.esc.length} escrituras y ${recib.length} documentos de la lista. Este es el detalle de cada una, para que sepáis qué no hace falta volver a enviar.`}));
+  for(const sid of Object.keys(escPor).sort((a,b)=>nombreSoc(a).localeCompare(nombreSoc(b)))){
+    const L=escPor[sid].slice().sort((a,b)=>(a.fecha||'9999').localeCompare(b.fecha||'9999'));
+    pag.append(h('div',{class:'keep'},h('h2',{text:CL((socById(sid)||{}).nombre||nombreSoc(sid))}),tablaInf(['Fecha','Protocolo','Qué recoge','Notario'],L.map(e=>[fechaEs(e.fecha),e.protocolo||'—',CL(e.acto||e.nombre),e.notario||'—']))))}
+  if(recib.length)pag.append(h('div',{class:'keep'},h('h2',{text:'Documentos de la lista ya entregados'}),tablaInf(['Documento','Sociedad','Recibido'],recib.map(f=>[CL(f.documento),nombreSoc(f.soc),fechaEs((f.fecha||'').slice(0,10))]))));
+  pag.append(h('div',{class:'idea keep',text:'Toda la documentación se trata con confidencialidad y solo para este proyecto.'}));
+  el.append(h('div',{class:'cierre keep'},h('b',{text:'Atalaya 360°'}),'Mapa societario · informe generado con los datos del mapa. Lo legal y lo fiscal, a validar con la asesoría.'));
+  const fecha=new Date().toISOString().slice(0,10), titulo=`Mapa societario · ${GRP.corto} · Documentación pendiente y recibida (borrador ${fecha})`.replace(/[\/\\:]/g,'-');
+  const est=h('span',{class:'nota'}), bDesc=h('button',{class:'btn oro'},'Descargar PDF');
+  bDesc.onclick=async()=>{est.textContent='Generando el PDF…';try{const blob=await pdfDeInforme(el,titulo);await window.A360.descargas.save({filename:titulo+'.pdf',data:blob});est.textContent='Descargado.'}catch(e){est.textContent='No se ha podido: '+(e.message||e.code)}};
+  $('#dlgCuerpo').replaceChildren(h('div',{class:'modal-txt'},h('div',{class:'eyebrow',text:'Documento para la familia'}),h('h2',{style:'font-family:var(--f-display);font-size:26px;margin:4px 0',text:'Documentación del proyecto'}),h('p',{class:'nota',text:'Lo que falta y lo que ya se ha recibido. Borrador para revisar: nada sale de Atalaya hasta que usted lo descargue y lo envíe.'}),h('div',{class:'fila',style:'margin:8px 0'},bDesc,est),h('div',{style:'background:var(--surface2);padding:16px;overflow:auto;max-height:70vh'},h('div',{style:'margin:0 auto;width:794px;box-shadow:0 6px 30px #0004'},el))));
+  $('#dlg').showModal();
+}
+
+/* ---------- inspección tributaria ---------- */
+const CALIF={prioridad:['A revisar con prioridad','var(--t2)'],revisar:['A revisar','var(--t3)'],ordenado:['Ordenar sin prisa','var(--t5)']};
+function pintarTributaria(){
+  const L=(ST.trib||[]).slice().sort((a,b)=>(a.estado==='resuelto')-(b.estado==='resuelto')||(a.dias||999)-(b.dias||999));
+  const ab=L.filter(t=>t.estado!=='resuelto');
+  $('#tribKpis').replaceChildren(...[[String(ab.length),'puntos abiertos'],[String(ab.filter(t=>t.calificacion==='prioridad').length),'a revisar con prioridad'],[ab.length?(ab[0].plazo):'—','el plazo más corto'],[String(L.filter(t=>t.estado==='resuelto').length),'resueltos']].map(([v,t])=>h('div',{class:'kpi claro'},h('b',{text:v,style:'color:var(--ink);font-size:22px'}),h('span',{text:t}))));
+  $('#tribLista').replaceChildren(...(L.length?L.map(t=>{const [lab,col]=CALIF[t.calificacion]||CALIF.revisar;
+    const sel=h('select',{'aria-label':'Estado'},['pendiente','en marcha','resuelto'].map(o=>h('option',{value:o,selected:t.estado===o,text:o})));
+    sel.onchange=async()=>{if(!db)return;try{await db.doc('tributaria/'+t.id).update({estado:sel.value});await log(`Inspección tributaria «${t.titulo}»: ${sel.value}`)}catch(e){toast('No se ha podido guardar')}};
+    return h('div',{class:'trib',style:t.estado==='resuelto'?'opacity:.6':''},
+      h('div',{},h('div',{class:'fila'},h('span',{class:'chip',style:`background:${col};color:#fff`,text:lab}),h('span',{class:'chip neutro',text:'Plazo: '+t.plazo}),h('span',{class:'nota',text:(t.socs||[]).map(nombreSoc).join(' · ')})),
+        h('h3',{style:'margin:10px 0 0;font-size:16px;letter-spacing:0;text-transform:none;color:var(--ink)',text:t.titulo}),
+        h('dl',{},h('dt',{text:'Qué hay'}),h('dd',{text:t.situacion}),h('dt',{text:'Por qué conviene revisarlo'}),h('dd',{text:t.porque}),h('dt',{text:'Cómo se resuelve'}),h('dd',{text:t.solucion}),h('dt',{text:'Norma'}),h('dd',{text:t.norma}),(t.documentos||[]).length?h('dt',{text:'Documentos'}):null,(t.documentos||[]).length?h('dd',{text:t.documentos.join(' · ')}):null)),
+      h('div',{},h('span',{class:'nota',text:'Estado'}),sel))}):[h('div',{class:'vacio',text:'Sin puntos de revisión.'})]));
+}
+
+/* ---------- estrategias: situación actual frente a estrategia aplicada ---------- */
+const SUP_DEF={dividendo:100000,irpf:23,interes:4,compensable:60};
+function supE(){return Object.assign({},SUP_DEF,ST.cfgEst||{})}
+const nf=(v,suf)=>v==null||isNaN(v)?'—':(Math.round(v*100)/100).toLocaleString('es-ES',{maximumFractionDigits:2})+(suf||'');
+function clon(x){return JSON.parse(JSON.stringify(x))}
+function moverA(S,socId,filtro,destino){const c=S.find(x=>x.id===socId);if(!c)return S;let p=0;c.socios=c.socios.filter(s=>{if(filtro(s)){p+=(+s.pct||0);return false}return true});
+  let d=c.socios.find(s=>s.ref===destino);if(!d){d={nombre:nombreSoc(destino),pct:0,ref:destino,tipo:'grupo'};c.socios.push(d)}d.pct=(+d.pct||0)+p;return S}
+function isGrupoAnual(S){const con=S.filter(c=>c.documentada&&ultima(c.id));if(!con.length)return null;const g=grupoFiscal(S,GRP.dom,75).dentro;g.add(GRP.dom);
+  let ind=0,base=0,cifra=0,fuera=0;for(const c of con){const u=ultima(c.id),q=cuotaIS(u.resultado_antes_impuestos,u.cifra_negocios,c.patrimonial,u.ejercicio,u.bins||0).cuota;ind+=q;if(g.has(c.id)){base+=(u.resultado_antes_impuestos||0);cifra+=(u.cifra_negocios||0)}else fuera+=q}
+  const ano=Math.max(...con.map(c=>ultima(c.id).ejercicio));return {ind,grupo:cuotaIS(base,cifra,false,ano,0).cuota+fuera}}
+function cuadroEstrategia(id){
+  if(GRP.cuadrosLibres){const e=(ST.est||[]).find(x=>x.id===id)||{};return {filas:(e.cuadro||[]).map(r=>({ind:r.indicador,act:r.hoy,est:r.con,dif:r.dif||'',nota:r.nota||''})),ahorro:+e.ahorro||0,liquidez:+e.liquidez||0,proteccion:+e.proteccion||0}}
+  return {filas:[]};
+}
+function pintarEstrategias(){
+  const res=(ST.est||[]).map(e=>({e,c:cuadroEstrategia(e.id)}));
+  const ahorro=res.reduce((a,x)=>a+(x.c.ahorro||0),0), liq=res.reduce((a,x)=>a+(x.c.liquidez||0),0), prot=res.reduce((a,x)=>a+(x.c.proteccion||0),0);
+  const cerr=ST.rie.filter(r=>r.estado!=='resuelto').length;
+  const sp=supE();
+  const inp=(k,l,suf)=>h('label',{},l,h('input',{type:'number',value:sp[k],step:'any',onchange:async e=>{const v=+e.target.value;ST.cfgEst=Object.assign({},ST.cfgEst||{},{[k]:v});pintarEstrategias();try{if(db)await db.doc('config/estrategia').set(Object.assign({},supE()))}catch(er){}}}),suf?h('span',{class:'nota',text:suf}):null);
+  $('#estCabecera').replaceChildren(
+    h('div',{class:'kpis',style:'margin:0 0 12px'},[[eur(ahorro),'ahorro fiscal anual cuantificable'],[eur(liq),'liquidez que se adelanta (IVA)'],[eur(prot),'exposición fiscal que se cubre'],[String(cerr),'riesgos abiertos que trabajan las estrategias']].map(([v,t])=>h('div',{class:'kpi claro'},h('b',{text:v,style:'color:var(--ink);font-size:24px'}),h('span',{text:t})))),
+    h('details',{class:'caja',style:'margin-bottom:12px'},h('summary',{style:'cursor:pointer;font-weight:600',text:'Supuestos de cálculo'}),h('div',{class:'form-g',style:'grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-top:8px'},inp('dividendo','Dividendo anual que sube a la familia (€)'),inp('irpf','Tipo medio del IRPF del ahorro (%)'),inp('interes','Interés de mercado de los préstamos (%)'),inp('compensable','IVA compensable si no hay datos (%)')),h('p',{class:'nota',text:'Las cifras dependen de estos supuestos y de las cuentas cargadas. Orientativas, a validar con la asesoría.'})),
+    ...(ST.estAct?[h('p',{class:'nota',text:'Última actualización: '+ST.estAct})]:[]));
+  $('#listaEstr').replaceChildren(...res.map(({e,c})=>h('details',{class:'caja'},
+    h('summary',{style:'cursor:pointer'},h('b',{style:'font-size:15.5px',text:e.titulo}),' ',h('span',{class:'chip neutro',text:e.objetivo}),c.ahorro?h('span',{class:'chip verde',style:'margin-left:6px',text:'Ahorro '+eur(c.ahorro)+'/año'}):null,c.liquidez?h('span',{class:'chip verde',style:'margin-left:6px',text:'Liquidez '+eur(c.liquidez)}):null,c.proteccion?h('span',{class:'chip verde',style:'margin-left:6px',text:'Cubre '+eur(c.proteccion)}):null),
+    h('p',{text:e.que}),
+    h('h3',{text:'Cuadro de mando: hoy frente a la estrategia aplicada'}),
+    h('div',{class:'tabla-wrap'},h('table',{},h('thead',{},h('tr',{},['Indicador','Situación actual','Con la estrategia','Diferencia'].map((t,i)=>h('th',{class:i?'num':'',text:t})))),h('tbody',{},c.filas.map(f=>h('tr',{},h('td',{},h('span',{text:f.ind}),f.nota?h('div',{class:'nota',text:f.nota}):null),h('td',{class:'num',text:f.act}),h('td',{class:'num',text:f.est}),h('td',{class:'num '+(/^-/.test(f.dif||'')?'sube':''),text:f.dif||''})))))),
+    h('div',{class:'bloque'},h('b',{text:'Cómo está hoy en '+GRP.corto}),h('div',{text:e.hoy})),h('div',{class:'bloque'},h('b',{text:'Requisitos'}),h('ul',{},(e.requisitos||[]).map(x=>h('li',{text:x})))),
+    h('div',{class:'bloque'},h('b',{text:'Pasos'}),h('ol',{},(e.pasos||[]).map(x=>h('li',{text:x})))),h('div',{class:'bloque'},h('b',{text:'Ojo'}),h('div',{text:e.ojo})))));
+}
+async function actualizarEstrategias(){
+  const est=h('div',{class:'respuesta',text:'Recalculando con los datos actuales del mapa…'}), zona=h('div');
+  $('#dlgCuerpo').replaceChildren(h('div',{class:'modal-txt'},h('div',{class:'eyebrow',text:'Marco legal y estrategias'}),h('h2',{style:'font-family:var(--f-display);font-size:26px;margin:4px 0',text:'Actualizar con el mapa y la documentación'}),est,zona));
+  $('#dlg').showModal();
+  const resumen=(ST.est||[]).map(e=>({id:e.id,titulo:e.titulo,cuadro:cuadroEstrategia(e.id).filas}));
+  const fecha=new Date().toISOString();
+  try{if(db){await db.collection('estrategias_hist').add({fecha,resumen});await db.doc('config/estrategia').set(Object.assign({},supE(),{actualizado:fecha}))}await log('Estrategias recalculadas con el mapa')}catch(e){}
+  ST.estAct=fecha.slice(0,16).replace('T',' ');pintarEstrategias();
+  est.textContent='Cuadros recalculados con las sociedades, socios, cuentas, inmuebles, riesgos y documentos recibidos de hoy.';
+  if(!sample){zona.replaceChildren(h('p',{class:'nota',text:SIN_IA}));return}
+  const b=h('button',{class:'btn pri'},'Revisar también los textos con IA');zona.replaceChildren(h('p',{class:'nota',text:'La IA puede revisar cómo está hoy cada estrategia con la documentación nueva y proponer estrategias que falten. Usted aprueba los cambios.'}),b);
+  b.onclick=async()=>{b.disabled=true;est.textContent='La IA está revisando las estrategias…';
+    try{const ctx={estrategias:ST.est,cuadros:resumen,sociedades:ST.soc.filter(c=>c.documentada).map(c=>({id:c.id,nombre:c.nombre,socios:c.socios,capital:c.capital})),cuentas:ST.cue||[],inmuebles:ST.inm||[],riesgos_abiertos:ST.rie.filter(r=>r.estado!=='resuelto').map(r=>({titulo:r.titulo,soc:r.soc,peso:pesoR(r)})),documentos_recibidos:ST.fal.filter(f=>f.estado==='recibido').map(f=>f.documento),tributaria:ST.trib||[],normas:(ST.nor||[]).map(n=>n.norma)};
+      const r=await sample.json(`Eres asesor de empresa familiar en España (derecho mercantil y fiscal). Con estos datos actualizados de ${GRP.nombre}, revisa las estrategias de protección y ahorro. Devuelve SOLO JSON: {"actualizaciones":[{"id":"e1","hoy":"cómo está hoy, en dos frases, con los datos nuevos"}],"nuevas":[{"titulo":"","objetivo":"Protección|Ahorro fiscal|Liquidez","que":"","requisitos":[""],"hoy":"","pasos":[""],"ojo":""}]}. Solo propone estrategias nuevas si los datos lo justifican y son legales. Castellano claro, sin alarmismo; lo fiscal, a validar con la asesoría.\n\nDATOS:\n${JSON.stringify(ctx)}`,{modelTier:'complex'});
+      const act=(r&&r.actualizaciones||[]).filter(x=>x&&x.id&&x.hoy), nue=(r&&r.nuevas||[]).filter(x=>x&&x.titulo);
+      est.textContent=`La IA propone ${act.length} actualizaciones y ${nue.length} estrategias nuevas. Revise y aplique lo que quiera.`;
+      const selA=new Set(act.map(x=>x.id)),selN=new Set(nue.map((x,i)=>i));
+      const chk=(set,k)=>h('input',{type:'checkbox',checked:true,onchange:e=>{e.target.checked?set.add(k):set.delete(k)}});
+      const bAp=h('button',{class:'btn oro'},'Aplicar lo marcado');
+      bAp.onclick=async()=>{if(!db)return;bAp.disabled=true;try{for(const x of act.filter(x=>selA.has(x.id)))await db.doc('estrategias/'+x.id).update({hoy:x.hoy});for(const [i,x] of nue.entries()){if(!selN.has(i))continue;const id='e'+Date.now().toString(36)+i;await db.doc('estrategias/'+id).set(Object.assign({id},x))}await log('Estrategias revisadas con IA');toast('Estrategias actualizadas');$('#dlg').close()}catch(e){toast('No se ha podido aplicar: '+(e.message||e.code));bAp.disabled=false}};
+      zona.replaceChildren(h('h3',{text:'Cómo está hoy cada estrategia'}),h('div',{class:'lista'},act.map(x=>h('label',{class:'accion'},h('span',{},chk(selA,x.id),' ',h('b',{text:((ST.est||[]).find(e=>e.id===x.id)||{}).titulo||x.id}),h('br'),h('span',{class:'nota',text:x.hoy}))))),
+        h('h3',{text:'Estrategias nuevas'}),nue.length?h('div',{class:'lista'},nue.map((x,i)=>h('label',{class:'accion'},h('span',{},chk(selN,i),' ',h('b',{text:x.titulo+' · '+(x.objetivo||'')}),h('br'),h('span',{class:'nota',text:x.que}))))):h('p',{class:'nota',text:'Ninguna nueva.'}),h('div',{class:'fila',style:'margin-top:10px'},bAp));
+    }catch(e){est.textContent='No se ha podido revisar: '+(e.message||e.code);b.disabled=false}};
+}
+
+const ACTA_CSS=`
+.acta-doc{width:794px;background:#fff;color:#1d1f24;font:13px/1.6 Georgia,'Times New Roman',serif;padding:56px 64px;margin:0 auto;outline:none}
+.acta-doc .ad-cab{display:flex;flex-direction:column;align-items:center;text-align:center;font:11px/1.5 'Libre Franklin',system-ui,sans-serif;color:#555;border-bottom:1px solid #bbb;padding-bottom:10px;margin-bottom:18px}
+.acta-doc .ad-cab b{font:700 13px 'Libre Franklin',system-ui,sans-serif;color:#1d1f24;letter-spacing:.06em}
+.acta-doc h1{font:700 15px 'Libre Franklin',system-ui,sans-serif;text-align:center;letter-spacing:.04em;margin:8px 0 18px}
+.acta-doc h2{font:700 12px 'Libre Franklin',system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase;margin:20px 0 8px;color:#1d1f24}
+.acta-doc h3{font:700 13px Georgia,serif;margin:14px 0 4px;color:#1d1f24;text-transform:none;letter-spacing:0}
+.acta-doc p{margin:0 0 8px;text-align:justify}.acta-doc p.vot{font-style:italic;color:#333}.acta-doc p.nota-ad{font-size:11.5px;color:#555}
+.acta-doc ol,.acta-doc ul{margin:0 0 8px 22px;padding:0}
+.acta-doc .ad-tab{width:100%;border-collapse:collapse;margin:6px 0 10px;font-size:12px}.acta-doc .ad-tab td{border:1px solid #bbb;padding:5px 8px;vertical-align:top}.acta-doc .ad-tab td.n{text-align:right;white-space:nowrap}
+.acta-doc .ad-firmas{display:flex;gap:40px;justify-content:space-around;margin-top:50px;page-break-inside:avoid}.acta-doc .ad-firmas>div{display:flex;flex-direction:column;align-items:center;min-width:220px;font-size:12px}.acta-doc .ad-firmas .linea{width:220px;border-bottom:1px solid #333;height:60px;margin-bottom:6px}
+.acta-doc .ad-despues{margin-top:28px;padding:10px 12px;border:1px dashed #b98a1b;background:#fbf6e9;font:12px/1.5 'Libre Franklin',system-ui,sans-serif;color:#6b5312}
+`;
+try{document.head.append(Object.assign(document.createElement('style'),{textContent:ACTA_CSS}))}catch(e){}
+/* ---------- generador de actas ---------- */
+
+const URL_FIRMA='https://valide.redsara.es/valide/firmar/ejecutar.html',URL_VALIDAR='https://valide.redsara.es/valide/validarFirma/ejecutar.html',URL_AUTOFIRMA='https://firmaelectronica.gob.es/Home/Descargas.html';
+const hoyISO=()=>new Date().toISOString().slice(0,10);
+const fLarga=iso=>{try{return new Date(iso+'T12:00:00').toLocaleDateString('es-ES',{day:'numeric',month:'long',year:'numeric'})}catch(e){return iso}};
+const eurT=n=>(+n||0).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' euros';
+const lineas=t=>String(t||'').split('\n').map(x=>x.trim()).filter(Boolean);
+/* Cada plantilla: órgano, riesgos que cierra, finalidad, campos y acuerdos. Ninguna acta se antedata: se fecha el día real y lo anterior se ratifica con efectos desde su fecha. */
+/* ---------- actas: datos de la sociedad activa (salen del mapa, que manda la escritura) ---------- */
+let SOCX={id:null,nombre:'[SOCIEDAD]',cif:'[CIF]',domicilio:'[domicilio social]',registro:'[datos registrales]',capital:'[capital social]',totalPart:'',socias:[{id:'s1',nombre:'[Socio 1]',corto:'Socio 1',pct:100,part:''}],admin:'[administrador]',adminCargo:'administrador único'};
+const slug=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,30)||'x';
+function socxDe(c){
+  if(!c)return SOCX;
+  const part=+c.participaciones||null, nom=+c.nominal||null;
+  const socs=(c.socios||[]).filter(s=>s.tipo!=='sin_papel').map((s,i)=>({id:s.ref||slug(s.nombre)||('s'+i),nombre:s.nombre,corto:String(s.nombre||'').replace(/^(don|doña|d\.|dña\.)\s+/i,'').split(/[ ,]/)[0]||('Socio '+(i+1)),pct:+s.pct||0,part:s.part?(+s.part).toLocaleString('es-ES')+' participaciones':(s.numeracion||'')}));
+  return {id:c.id,nombre:String(c.nombre||'').toUpperCase(),cif:c.cif||'[CIF]',domicilio:c.domicilio||'[domicilio social]',registro:c.registro||'[datos registrales]',
+    capital:c.capital?`${eurT(c.capital)}${part?`, dividido en ${part.toLocaleString('es-ES')} participaciones${nom?' de '+eurT(nom)+' de valor nominal cada una':''}`:''}`:'[capital social]',
+    totalPart:part?part.toLocaleString('es-ES')+' participaciones':'',
+    socias:socs.length?socs:[{id:'s1',nombre:'[Socio]',corto:'Socio',pct:100,part:''}],
+    admin:c.admin||'[administrador]',adminCargo:c.admin_cargo||'administrador único'};
+}
+// Riesgos abiertos de la sociedad activa que tocan los temas de una plantilla (por su campo «tema» o por palabras)
+const TEMAS={cuentas:/cuenta|dep[oó]sito|reserva legal|aplicaci[oó]n del resultado|junta ordinaria/i,vinculadas:/vinculad|conflicto|pr[eé]stamo.*socio|cuenta con socios|lealtad/i,
+  retribucion:/retribu|sueldo|n[oó]mina del administrador|cargo gratuito/i,administracion:/administrador|cargo|nombramiento|cese|poder/i,caja:/caja|efectivo|cobro|pago en met[aá]lico/i,
+  gastos:/gasto|dieta|veh[ií]culo|kilometr/i,libros:/libro|legaliz|registro de socios|acta/i,domicilio:/domicilio/i,transmision:/transmisi|compraventa de participaciones|titularidad|socio externo/i};
+function riesgosTema(t){return ST.rie.filter(r=>r.soc===SOCX.id&&(r.tema===t||(!r.tema&&TEMAS[t]&&TEMAS[t].test((r.titulo||'')+' '+(r.que||''))))).map(r=>r.id)}
+const selSocios=()=>SOCX.socias.map(s=>[s.id,s.corto]);
+/* Catálogo común de actas para sociedades limitadas. Ninguna acta se antedata: se fecha el día real y lo anterior se ratifica con efectos desde su fecha. */
+const PLANT=[
+ {id:'cuentas',titulo:'Junta ordinaria: cuentas anuales, aplicación del resultado y depósito',organo:'junta',tipoJunta:'ordinaria',tema:'cuentas',get riesgos(){return riesgosTema('cuentas')},fin:'Cumplimiento y ahorro',base:'Arts. 164, 253, 272–274 y 279 LSC; arts. 25 y 105 LIS',docs:[],
+  get campos(){return [['ej','Ejercicio','num',String(new Date().getFullYear()-1)],['res','Resultado del ejercicio (€)','num',''],['legal','Dotación a reserva legal (€)','num','0'],['capit','Reserva de capitalización (€)','num','0'],['divid','Dividendo (€)','num','0']]},
+  orden:v=>[`Examen y, en su caso, aprobación de las cuentas anuales del ejercicio ${v.ej}.`,'Aplicación del resultado.','Aprobación de la gestión social.','Depósito de las cuentas y declaración de titularidad real.'],
+  acuerdos:v=>{const r=+v.res||0,l=+v.legal||0,c=+v.capit||0,d=+v.divid||0,rem=r-l-c-d,tit=SOCX.socias.filter(s=>s.pct>=25);
+    return [{t:'Aprobación de las cuentas',x:`Se aprueban las cuentas anuales del ejercicio ${v.ej}, formuladas por el órgano de administración, con un resultado de ${eurT(r)}.`,vot:'Aprobado por unanimidad.'},
+      {t:'Aplicación del resultado',x:r>0?`Se aplica así: reserva legal, ${eurT(l)} (art. 274 LSC); reserva de capitalización, indisponible durante cinco años (art. 25 LIS), ${eurT(c)}; dividendo, ${eurT(d)}; reservas voluntarias, ${eurT(rem)}.`:`Se aplica el resultado negativo a resultados negativos de ejercicios anteriores, para su compensación con beneficios futuros.`,vot:'Aprobado por unanimidad.'},
+      {t:'Gestión social',x:'Se aprueba la gestión del órgano de administración durante el ejercicio.',vot:'Aprobado; el administrador que sea socio se abstiene en lo que a él se refiere.'},
+      {t:'Depósito y titularidad real',x:`Se faculta al órgano de administración para depositar las cuentas en el Registro Mercantil en el mes siguiente a su aprobación (art. 279 LSC), con la declaración de titularidad real${tit.length?': '+tit.map(s=>`${s.nombre} (${s.pct.toLocaleString('es-ES')} %)`).join(', '):' que corresponda'}.`,vot:'Aprobado por unanimidad.'}]},
+  despues:['Depositar las cuentas en el Registro Mercantil en un mes','Reflejar las reservas en el balance','Comprobar con la asesoría la reserva de capitalización en el modelo 200']},
+ {id:'vinculadas',titulo:'Dispensa y ratificación de operaciones con personas vinculadas',organo:'junta',tema:'vinculadas',get riesgos(){return riesgosTema('vinculadas')},fin:'Protección',base:'Arts. 190 y 228–231 LSC; art. 18 LIS',docs:[],
+  get campos(){return [['ops','Operaciones a dispensar (una por línea)','area',''],['mercado','Cómo se acredita el valor de mercado','text','con referencia a precios de mercado de operaciones comparables, que quedan unidas al expediente']]},
+  orden:v=>['Dispensa, conforme a los artículos 230 y 231 de la Ley de Sociedades de Capital, de operaciones realizadas con personas vinculadas y ratificación de su formalización.','Medidas para las operaciones vinculadas futuras.'],
+  acuerdos:v=>[...(lineas(v.ops).length?lineas(v.ops):['[describir la operación]']).map(op=>({t:`Dispensa y ratificación: ${op}`,x:`La junta, informada de que la otra parte de la operación es persona vinculada (art. 231 LSC), y valorada ${v.mercado}, acuerda dispensarla conforme al art. 230.2 LSC y ratificarla con efectos desde su fecha.`,vot:'Aprobado. El socio afectado se abstiene (art. 190 LSC).'})),
+    {t:'Medidas para el futuro',x:'Toda operación entre la sociedad y sus socios, sus administradores o personas vinculadas a ellos se someterá a la junta antes de realizarse, se documentará por escrito a valor de mercado (art. 18 LIS) y se incluirá, cuando proceda, en la declaración informativa de operaciones vinculadas.',vot:'Aprobado por unanimidad.'}],
+  despues:['Unir al expediente los soportes del valor de mercado','Revisar con la asesoría si procede el modelo 232']},
+ {id:'retribucion',titulo:'Retribución del cargo de administrador',organo:'junta',tema:'retribucion',get riesgos(){return riesgosTema('retribucion')},fin:'Ahorro y protección',base:'Arts. 217–220 y 285–290 LSC; art. 15.e LIS',docs:[],
+  get campos(){return [['art','Artículo de los estatutos que se modifica','text','[artículo]'],['importe','Importe máximo anual (€)','num','']]},
+  orden:v=>[`Modificación del ${v.art} de los estatutos: retribución del cargo de administrador.`,'Fijación del importe máximo anual de la retribución.'],
+  acuerdos:v=>[{t:'Modificación estatutaria',x:`Se modifica el ${v.art} de los estatutos, que queda redactado así: «El cargo de administrador será retribuido. La retribución consistirá en una asignación fija en metálico. El importe máximo anual de la remuneración del conjunto de los administradores lo aprobará la junta general y permanecerá vigente mientras no se apruebe su modificación».`,vot:'Aprobado por unanimidad.'},
+    {t:'Importe máximo anual',x:`Se fija un importe máximo anual de ${v.importe?eurT(v.importe):'[importe]'} para el conjunto de los administradores, con efectos desde la inscripción de la modificación estatutaria. No tiene efectos retroactivos.`,vot:'Aprobado; el administrador que sea socio se abstiene.'},
+    {t:'Elevación a público',x:'Se faculta al órgano de administración para elevar a público estos acuerdos e inscribirlos en el Registro Mercantil.',vot:'Aprobado por unanimidad.'}],
+  despues:['Elevar a escritura pública la modificación estatutaria','Inscribir en el Registro Mercantil','Desde la inscripción, retribución con retención']},
+ {id:'administracion',titulo:'Cese y nombramiento de administrador',organo:'junta',tema:'administracion',get riesgos(){return riesgosTema('administracion')},fin:'Protección',base:'Arts. 214–215 y 223 LSC; arts. 94 y 192 RRM',docs:[],
+  get campos(){return [['cesa','Administrador que cesa (si lo hay)','text',''],['nombra','Persona que se nombra','text',''],['cargo','Cargo','text','administrador único'],['plazo','Plazo','text','por tiempo indefinido']]},
+  orden:v=>[...(v.cesa?[`Cese de ${v.cesa} como administrador.`]:[]),`Nombramiento de ${v.nombra||'[persona]'} como ${v.cargo}.`],
+  acuerdos:v=>[...(v.cesa?[{t:'Cese',x:`Se acuerda el cese de ${v.cesa} en su cargo, agradeciéndole los servicios prestados.`,vot:'Aprobado por unanimidad.'}]:[]),
+    {t:'Nombramiento',x:`Se nombra ${v.cargo} a ${v.nombra||'[persona]'}, ${v.plazo}, quien, presente, acepta el cargo y declara no estar incurso en ninguna prohibición o incompatibilidad legal.`,vot:'Aprobado por unanimidad.'},
+    {t:'Inscripción',x:'Se faculta a la persona nombrada para elevar a público estos acuerdos e inscribirlos en el Registro Mercantil.',vot:'Aprobado por unanimidad.'}],
+  despues:['Elevar a escritura e inscribir en el Registro Mercantil','Actualizar firmas en bancos y en Hacienda']},
+ {id:'caja',titulo:'Arqueo de caja y política de cobros y pagos',organo:'admin',tema:'caja',get riesgos(){return riesgosTema('caja')},fin:'Protección',base:'Art. 7 de la Ley 7/2012 (límite de pagos en efectivo); arts. 25 y 29 CCom',docs:[],
+  get campos(){return [['fecha','Fecha del arqueo','date',''],['contado','Saldo contado (€)','num',''],['contable','Saldo contable (€)','num',''],['fija','Caja fija máxima (€)','num','300']]},
+  orden:v=>[],
+  acuerdos:v=>{const dif=(+v.contado||0)-(+v.contable||0);return [{t:'Arqueo de caja',x:`Se practica el arqueo de caja a ${v.fecha?fLarga(v.fecha):'[fecha]'}: saldo contado ${v.contado?eurT(v.contado):'[importe]'}, saldo contable ${v.contable?eurT(v.contable):'[importe]'}${v.contado&&v.contable?', diferencia '+eurT(dif):''}. Las diferencias se analizarán con la asesoría.`},
+    {t:'Política de cobros y pagos',x:`Desde hoy, los cobros de clientes se harán por transferencia o domiciliación. No se aceptarán ni harán pagos en efectivo de 1.000 euros o más con empresarios o profesionales. El efectivo que exceda de una caja fija de ${eurT(v.fija)} se ingresará en el banco.`}]},
+  despues:['Ingresar en el banco el exceso de caja','Pasar el acta de arqueo a la asesoría']},
+ {id:'gastos',titulo:'Política de gastos, dietas y uso de vehículos',organo:'junta',tema:'gastos',get riesgos(){return riesgosTema('gastos')},fin:'Ahorro y protección',base:'Art. 15 LIS; art. 9 RIRPF',docs:[],
+  get campos(){return [['km','Importe por kilómetro (€)','num','0.26'],['limite','Gasto que requiere autorización previa (€)','num','300']]},
+  orden:v=>['Aprobación de la política de gastos, dietas y vehículos.'],
+  acuerdos:v=>[{t:'Principios',x:'Solo se pagan gastos necesarios para la actividad, razonables y justificados con factura completa a nombre de la sociedad, indicando el motivo y, en comidas, los asistentes y el cliente o proyecto.',vot:'Aprobado por unanimidad.'},
+    {t:'Dietas y desplazamientos',x:`Las dietas siguen los límites exentos del art. 9 del Reglamento del IRPF. El kilometraje con vehículo particular se abona a ${(+v.km).toLocaleString('es-ES')} euros por kilómetro, con un registro de fecha, trayecto, kilómetros y motivo.`,vot:'Aprobado por unanimidad.'},
+    {t:'Autorización',x:`Los gastos de más de ${eurT(v.limite)} necesitan autorización previa del órgano de administración.`,vot:'Aprobado por unanimidad.'}],
+  despues:['Repartir la política al equipo','Crear el registro de kilómetros y de uso de vehículos']},
+ {id:'libros',titulo:'Libros obligatorios y expediente ante inspección',organo:'admin',tema:'libros',get riesgos(){return riesgosTema('libros')},fin:'Protección',base:'Arts. 25–27 y 30 CCom; art. 104 LSC',docs:[],
+  get campos(){return [['resp','Responsable del expediente','text','El órgano de administración']]},
+  orden:v=>[],
+  acuerdos:v=>[{t:'Libro registro de socios',x:'Se completa el libro registro de socios con todas las anotaciones que resultan de las escrituras incorporadas al mapa, en orden de fecha.'},
+    {t:'Libro de actas y legalización',x:'Se trasladan al libro de actas las juntas y decisiones pendientes y se legalizan telemáticamente los libros de cada ejercicio en los cuatro meses siguientes a su cierre.'},
+    {t:'Expediente de inspección',x:`${v.resp} mantendrá un expediente con escrituras, actas, cuentas y depósitos, modelos presentados, contratos con personas vinculadas y sus soportes, conservado durante seis años (art. 30 CCom).`}],
+  despues:['Legalizar los libros en el Registro Mercantil','Pedir una nota simple actualizada']},
+ {id:'domicilio',titulo:'Traslado del domicilio social dentro del mismo término municipal',organo:'admin',tema:'domicilio',get riesgos(){return riesgosTema('domicilio')},fin:'Cumplimiento',base:'Art. 285.2 LSC',docs:[],
+  get campos(){return [['nuevo','Nuevo domicilio','text','']]},
+  orden:v=>[],
+  acuerdos:v=>[{t:'Traslado del domicilio',x:`Se traslada el domicilio social a ${v.nuevo||'[nuevo domicilio]'}, dentro del mismo término municipal, modificando el artículo de los estatutos que lo recoge, conforme al art. 285.2 LSC.`},{t:'Inscripción',x:'Se elevará a público y se inscribirá en el Registro Mercantil; se comunicará el cambio a Hacienda (modelo 036).'}],
+  despues:['Elevar a escritura e inscribir','Presentar el modelo 036']},
+ {id:'transmision',titulo:'Toma de razón de una transmisión de participaciones',organo:'admin',tema:'transmision',get riesgos(){return riesgosTema('transmision')},fin:'Protección',base:'Arts. 104–108 LSC',docs:[],
+  get campos(){return [['detalle','Transmisión (quién transmite, a quién, cuántas participaciones y escritura)','area','']]},
+  orden:v=>[],
+  acuerdos:v=>[{t:'Toma de razón',x:`El órgano de administración toma razón de la siguiente transmisión: ${lineas(v.detalle).join('; ')||'[detalle]'}, comprobado que se ha seguido el régimen de transmisión de los estatutos.`},{t:'Libro registro de socios',x:'Se inscribe la transmisión en el libro registro de socios (art. 104 LSC) y se actualiza la declaración de titularidad real si cambia.'}],
+  despues:['Anotar en el libro registro de socios','Actualizar el mapa societario con la escritura']}
+];
+
+
+/* Chat «Explícamelo fácil»: qué se firma y qué consecuencias tiene, antes de aprobar */
+function chatActa(getTexto,titulo){
+  const log=h('div',{class:'chat-log',role:'log','aria-live':'polite'}),ta=h('textarea',{rows:2,placeholder:'Escriba su pregunta sobre esta acta…','aria-label':'Pregunta sobre el acta'}),bE=h('button',{class:'btn oro'},'Preguntar');
+  const hist=[];let ocupado=false;
+  const msg=(quien,t)=>{const m=h('div',{class:'chat-msg '+quien,text:t});log.append(m);log.scrollTop=log.scrollHeight;return m};
+  const SYS=()=>`Eres el asistente del Mapa societario de Atalaya 360° y explicas un acta societaria de ${SOCX.nombre} a sus socios, que no son juristas.
+Reglas: castellano de España, frases cortas, sin tecnicismos (si usas uno, explícalo entre paréntesis); di qué se firma, por qué conviene, qué obliga a hacer después, qué pasa si no se firma y qué riesgos tiene para cada persona; usa ejemplos sencillos; no inventes nada que no esté en el acta o en el contexto; si algo depende de la asesoría o del notario, dilo; no des el visto bueno por la asesoría. Máximo 180 palabras salvo que pidan más.
+ACTA «${titulo}»:
+${getTexto()}
+DOCUMENTACIÓN DE LA SOCIEDAD (manda sobre lo demás):
+${docsTexto()}
+RIESGOS QUE CIERRA: ${JSON.stringify((ACT.pl?ACT.pl.riesgos:[]).map(id=>ST.rie.find(r=>r.id===id)).filter(Boolean).map(r=>r.titulo))}`;
+  async function preguntar(q){q=String(q||'').trim();if(!q||ocupado)return;if(!sample){msg('sys',SIN_IA);return}
+    ocupado=true;bE.disabled=true;msg('yo',q);hist.push({role:'user',content:q});const m=msg('ia','Pensando…');
+    try{const msgs=hist.map((x,i)=>i===0?{role:'user',content:SYS()+'\n\nPREGUNTA: '+x.content}:x);
+      const r=await sample(msgs,{cache:false,onText:({text})=>{m.textContent=text;log.scrollTop=log.scrollHeight}});
+      m.textContent=r.text;hist.push({role:'assistant',content:r.text})}
+    catch(e){m.textContent='No he podido responder: '+(e.message||e.code);hist.pop()}
+    finally{ocupado=false;bE.disabled=false}}
+  bE.onclick=()=>{const q=ta.value;ta.value='';preguntar(q)};
+  ta.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();bE.click()}};
+  const chips=['¿Qué se firma, en pocas palabras?','¿Qué consecuencias tiene para cada socio?','¿Qué pasa si no se firma?','¿Qué hay que hacer después de firmar?','¿Qué riesgos tiene?'].map(t=>h('button',{class:'chip-q',type:'button',onclick:()=>preguntar(t)},t));
+  return h('div',{class:'chat-acta'},h('div',{class:'eyebrow',text:'Explicación sencilla'}),h('p',{class:'nota',text:'Pregunte antes de aprobar. La respuesta, en lenguaje sencillo y a partir del texto del acta, no sustituye a la asesoría.'}),h('div',{class:'fila',style:'flex-wrap:wrap;gap:6px'},chips),log,h('div',{class:'chat-in'},ta,bE))}
+const txtDe=el=>{try{const c=el.cloneNode(true);const d=c.querySelector('.ad-despues');return (c.innerText||c.textContent||'').replace(/\n{3,}/g,'\n\n').slice(0,14000)+(d?'\n'+d.textContent:'')}catch(e){return ''}};
+/* Aplicaciones de firma digital */
+const APPS_FIRMA=[
+ ['VALIDE · firmar en la web','https://valide.redsara.es/valide/firmar/ejecutar.html','Del Gobierno de España. Se firma el PDF desde el navegador con el certificado o el DNIe. Gratuito.',true],
+ ['AutoFirma · en el ordenador','https://firmaelectronica.gob.es/Home/Descargas.html','Aplicación oficial para Mac y Windows. Se instala una vez y se firma el PDF con el certificado (PAdES).',false],
+ ['Cliente @firma móvil · en el móvil','https://firmaelectronica.gob.es/Home/Descargas.html','Para firmar desde el teléfono con el certificado instalado en el móvil.',false],
+ ['Comprobar una firma','https://valide.redsara.es/valide/validarFirma/ejecutar.html','Se sube el PDF firmado y dice quién lo ha firmado y si la firma es válida.',false],
+ ['Pedir el certificado de la FNMT','https://www.sede.fnmt.gob.es/certificados/persona-fisica','Si algún socio aún no tiene certificado electrónico.',false]];
+function bloqueAppsFirma(){return h('div',{class:'apps-firma'},APPS_FIRMA.map(([n,u,d,pri])=>h('a',{class:'app-firma'+(pri?' pri':''),href:u,target:'_blank',rel:'noopener'},h('b',{text:n+' ↗'}),h('span',{text:d}))))}
+
+/* Toda acta se redacta y se revisa con TODAS las escrituras, actas y contratos de la sociedad: mandan los documentos */
+const ordFecha=f=>{const m=String(f||'').match(/(\d{2})\/(\d{2})\/(\d{4})/);return m?m[3]+m[2]+m[1]:String(f||'')};
+const docsSoc=()=>(ST.dso||[]).slice().sort((a,b)=>ordFecha(a.fecha).localeCompare(ordFecha(b.fecha)));
+const docsTexto=()=>docsSoc().map(d=>`- ${d.fecha} · ${d.tipo}${d.ref?' '+d.ref:''}: ${d.resumen}${d.nota?' [Nota: '+d.nota+']':''}`).join('\n');
+function docsDePlantilla(p){const refs=p.docs||[];return docsSoc().filter(d=>refs.some(r=>(d.ref&&d.ref===r)||(r.startsWith('acta ')&&String(d.tipo).startsWith('acta')&&String(d.fecha).startsWith(r.slice(5)))))}
+function cajaDocs(p){const rel=docsDePlantilla(p),n=docsSoc().length;
+  return h('details',{class:'caja docs-acta',open:rel.length>0},h('summary',{style:'cursor:pointer;font-weight:600',text:`Documentos que tiene en cuenta (${n} de la sociedad)`}),
+    h('p',{class:'nota',text:'Al redactar y al revisar se leen todas las escrituras, actas y contratos de la sociedad, en orden de fecha. Estos son los que más afectan a esta acta:'}),
+    rel.length?h('ul',{},rel.map(d=>h('li',{},h('b',{text:`${d.fecha} · ${d.tipo}${d.ref?' '+d.ref:''}`}),' ',h('span',{text:d.resumen}),d.nota?h('div',{class:'nota',text:d.nota}):null))):h('p',{class:'nota',text:'Ninguno en particular; se revisan todos.'}))}
+async function revisarContraEscrituras(out){if(!sample){out.textContent=SIN_IA;return}out.textContent='Revisando el acta contra todas las escrituras, actas y contratos…';
+  try{const r=await sample.json(`Eres abogado mercantilista. Comprueba si este borrador de acta de ${SOCX.nombre} es coherente con TODA la documentación de la sociedad. Mandan las escrituras y los documentos firmados, por orden de fecha: si una escritura posterior extinguió, modificó o sustituyó algo, el acta no puede tratarlo como vigente (por ejemplo, deudas canceladas por una dación en pago o cuentas ya aprobadas). No inventes nada.
+Devuelve SOLO JSON: {"coherente":true|false,"incoherencias":[{"acuerdo":"","documento":"fecha y referencia","explicacion":"","propuesta":""}],"faltan_por_tener_en_cuenta":[""]}.
+DOCUMENTACIÓN:
+${docsTexto()}
+BORRADOR:
+${txtDe(ACT.el)}`,{modelTier:'complex'});
+    const L=(r&&r.incoherencias)||[];out.replaceChildren(h('b',{text:r&&r.coherente&&!L.length?'Coherente con la documentación.':`${L.length} punto${L.length===1?'':'s'} a corregir`}),
+      L.length?h('ul',{},L.map(x=>h('li',{},h('b',{text:x.acuerdo+': '}),x.explicacion+' ('+x.documento+'). ',h('i',{text:'Propuesta: '+x.propuesta})))):null,
+      (r&&r.faltan_por_tener_en_cuenta||[]).length?h('div',{class:'nota',text:'También: '+r.faltan_por_tener_en_cuenta.join(' · ')}):null)}
+  catch(e){out.textContent='No se ha podido revisar: '+(e.message||e.code)}}
+let ACT={pl:null,val:{},el:null,id:null};
+const ESTADOS_ACTA=[['borrador','Borrador'],['para firmar','Para firmar'],['firmada','Firmada'],['elevada','Elevada a público'],['inscrita','Inscrita']];
+const actaFirmada=a=>['firmada','elevada','inscrita'].includes(a.estado);
+const tituloActa=a=>`Acta · ${(socById(a.soc)||{}).corto||GRP.corto} · ${a.titulo} (${a.fecha})`.replace(/[\/\\:]/g,'-');
+function estadoActas(){const L=(ST.act||[]).filter(a=>!a.soc||a.soc===SOCX.id).slice().sort((a,b)=>String(b.creada).localeCompare(String(a.creada)));const hechas=new Set(L.map(a=>a.plantilla));
+  return {L,porGenerar:PLANT.filter(p=>!hechas.has(p.id)),pendFirma:L.filter(a=>!actaFirmada(a)),firmadas:L.filter(actaFirmada)}}
+function pintarActas(){
+  const box=$('#actasCat');if(!box)return;const af=$('#appsFirma');if(af&&!af.children.length)af.append(bloqueAppsFirma());
+  const E=estadoActas();
+  const bar=$('#actasBarra');if(bar){const bAct=h('button',{class:'btn oro',type:'button'},'↻ Actualizar'),bDes=h('button',{class:'btn',type:'button',disabled:!E.pendFirma.length},'Descargar las pendientes de firma'),bSub=h('button',{class:'btn',type:'button'},'Registrar un acta firmada');
+    bAct.onclick=actualizarActas;bDes.onclick=()=>descargarVarias(E.pendFirma,bDes);bSub.onclick=()=>subirActa(null);
+    bar.replaceChildren(h('div',{class:'fila',style:'gap:8px;flex-wrap:wrap'},selSocActas(),bAct,bDes,bSub),h('div',{class:'fila resumen-actas'},
+      h('span',{class:'chip neutro',text:`${E.porGenerar.length} por generar`}),h('span',{class:'chip',style:'background:var(--t3);color:#fff',text:`${E.pendFirma.length} pendiente${E.pendFirma.length===1?'':'s'} de firma`}),h('span',{class:'chip',style:'background:var(--t5);color:#fff',text:`${E.firmadas.length} firmada${E.firmadas.length===1?'':'s'}`}),
+      ST.actasAct?h('span',{class:'nota',text:'Actualizado '+fechaHora(ST.actasAct)}):null))}
+  $('#actasCatTit').textContent=`Por generar (${E.porGenerar.length})`;
+  box.replaceChildren(...(E.porGenerar.length?E.porGenerar.map(p=>{const rs=p.riesgos.map(id=>ST.rie.find(r=>r.id===id)).filter(Boolean),pmax=rs.length?Math.max(...rs.map(pesoR)):0,ab=rs.filter(r=>r.estado!=='resuelto').length;
+    return h('div',{class:'caja',style:'display:flex;flex-direction:column;gap:6px'},h('div',{class:'fila'},h('span',{class:'chip neutro',text:p.organo==='junta'?(p.tipoJunta==='ordinaria'?'Junta ordinaria':'Junta universal'):'Decisión del órgano de administración'}),h('span',{class:'chip neutro',text:p.fin}),pmax?h('span',{class:'chip',style:`background:${colT(pmax)};color:#fff`,text:`Cierra hasta ${pmax} %`}):null),
+      h('b',{style:'font-size:15px',text:p.titulo}),h('span',{class:'nota',text:p.base}),h('span',{class:'nota',text:`${ab} riesgo${ab===1?'':'s'} abierto${ab===1?'':'s'}: `+rs.map(r=>r.id).join(', ')}),h('div',{},h('button',{class:'btn oro',onclick:()=>abrirActa(p.id)},'Preparar acta')))}):[h('p',{class:'nota',text:'Todas las actas del catálogo están generadas.'})]));
+  const fila=a=>{const sel=h('select',{'aria-label':'Estado'},ESTADOS_ACTA.map(([v,t])=>h('option',{value:v,selected:a.estado===v,text:t})));
+    sel.onchange=async()=>{await guardarActa(a.id,{estado:sel.value});if(actaFirmada({estado:sel.value}))await riesgosEnCurso(Object.assign({},a,{estado:sel.value}))};
+    const firm=a.firmas||{},falta=SOCX.socias.filter(s=>!firm[s.id]).map(s=>s.corto);
+    return h('tr',{},h('td',{text:a.fecha||''}),h('td',{},h('b',{text:a.titulo}),!actaFirmada(a)&&falta.length?h('div',{class:'nota',text:'Falta la firma de '+falta.join(' y ')}):null),h('td',{},sel),
+      h('td',{},a.archivo_firmado?h('span',{class:'nota',text:'Firmada: '+a.archivo_firmado.nombre}):a.archivo?h('span',{class:'nota',text:'Revisada: '+a.archivo.nombre}):h('span',{class:'nota',text:'—'})),
+      h('td',{class:'acc-acta'},actaFirmada(a)?null:h('button',{class:'btn oro',onclick:()=>panelFirma(a)},'Firmar'),h('button',{class:'btn',onclick:()=>reabrirActa(a)},'Abrir'),h('button',{class:'btn',onclick:e=>descargarActa(a,e.currentTarget)},'Descargar'),h('button',{class:'btn',onclick:()=>subirActa(a)},'Registrar PDF')))};
+  const tabla=L=>h('div',{class:'tabla-wrap'},h('table',{},h('thead',{},h('tr',{},['Fecha','Acta','Estado','Documento',''].map(t=>h('th',{text:t})))),h('tbody',{},L.map(fila))));
+  $('#actasReg').replaceChildren(
+    h('h3',{text:`Pendientes de firma (${E.pendFirma.length})`}),E.pendFirma.length?tabla(E.pendFirma):h('p',{class:'nota',text:'Ninguna acta pendiente de firma.'}),
+    h('h3',{text:`Firmadas (${E.firmadas.length})`}),E.firmadas.length?tabla(E.firmadas):h('p',{class:'nota',text:'Aún no hay actas firmadas.'}))}
+function actualizarActas(){ST.actasAct=new Date().toISOString();pintarActas();const E=estadoActas();
+  toast(`${E.porGenerar.length} por generar · ${E.pendFirma.length} pendiente${E.pendFirma.length===1?'':'s'} de firma · ${E.firmadas.length} firmada${E.firmadas.length===1?'':'s'}`);
+  log(`Actas actualizadas: ${E.porGenerar.length} por generar, ${E.pendFirma.length} pendientes de firma, ${E.firmadas.length} firmadas`)}
+async function descargarActa(a,btn){const t0=btn?btn.textContent:'';if(btn){btn.disabled=true;btn.textContent='Generando…'}
+  try{const blob=await pdfActa(elActa(a),tituloActa(a));await window.A360.descargas.save({filename:tituloActa(a)+'.pdf',data:blob})}
+  catch(e){toast('No se ha podido descargar: '+(e.message||e.code))}finally{if(btn){btn.disabled=false;btn.textContent=t0}}}
+async function descargarVarias(L,btn){if(!L.length)return;const t0=btn.textContent;btn.disabled=true;
+  try{const dl=window.A360.descargas;
+    for(const [i,a] of L.entries()){btn.textContent=`Generando ${i+1} de ${L.length}…`;const blob=await pdfActa(elActa(a),tituloActa(a));await dl.save({filename:tituloActa(a)+'.pdf',data:blob})}
+    toast(`${L.length} acta${L.length===1?'':'s'} descargada${L.length===1?'':'s'}`)}
+  catch(e){toast('No se ha podido descargar: '+(e.message||e.code))}finally{btn.disabled=false;btn.textContent=t0}}
+function subirActa(a){const L=(ST.act||[]).slice().sort((x,y)=>String(y.creada).localeCompare(String(x.creada)));
+  const selA=h('select',{},L.map(x=>h('option',{value:x.id,selected:a&&x.id===a.id,text:`${x.fecha} · ${x.titulo}`})));
+  const tipo=h('select',{},[['firmada','El PDF firmado (marca el acta como firmada)'],['revisada','Una versión revisada, sin firmar (queda para firmar)']].map(([v,t])=>h('option',{value:v,selected:a&&actaFirmada(a)?v==='firmada':v==='revisada',text:t})));
+  const inF=h('input',{type:'file',accept:'application/pdf'}),est=h('div',{class:'respuesta',text:'Elija el acta, qué registra y el archivo PDF. Atalaya anota el nombre, el tamaño y la fecha del archivo; guarde el PDF en el archivo de la sociedad.'}),bOk=h('button',{class:'btn oro'},'Registrar');
+  bOk.onclick=async()=>{const f=inF.files[0],x=L.find(y=>y.id===selA.value);if(!x){est.textContent='Primero genere el acta en el catálogo.';return}if(!f){est.textContent='Elija el archivo PDF.';return}
+    bOk.disabled=true;est.textContent='Registrando…';const firmada=tipo.value==='firmada';const meta={nombre:f.name,bytes:f.size,fecha:new Date().toISOString()};
+    try{if(firmada){const all=Object.fromEntries(SOCX.socias.map(s=>[s.id,(x.firmas||{})[s.id]||hoyISO()]));await guardarActa(x.id,{archivo_firmado:meta,estado:'firmada',firmas:all});await riesgosEnCurso(Object.assign({},x,{estado:'firmada'}));await log('Acta firmada registrada: '+x.titulo);est.textContent='Registrada como firmada. Pasa a «Firmadas» y los riesgos que cierra quedan «en curso».'}
+      else{await guardarActa(x.id,{archivo:meta,estado:x.estado==='borrador'?'para firmar':x.estado});await log('Versión revisada registrada: '+x.titulo);est.textContent='Registrada. El acta queda para firmar.'}}
+    catch(e){est.textContent='No se ha podido registrar: '+(e.message||e.code)}finally{bOk.disabled=false}};
+  $('#dlgCuerpo').replaceChildren(h('div',{class:'modal-txt'},h('div',{class:'eyebrow',text:'Registrar un acta'}),h('h2',{style:'font-family:var(--f-display);font-size:26px;margin:4px 0',text:'Registrar un PDF del acta'}),
+    L.length?h('div',{class:'acta-form'},h('label',{class:'campo'},h('span',{class:'nota',text:'Acta'}),selA),h('label',{class:'campo'},h('span',{class:'nota',text:'Qué registra'}),tipo),h('label',{class:'campo'},h('span',{class:'nota',text:'Archivo'}),inF),h('div',{class:'fila'},bOk),est):h('p',{class:'nota',text:'Todavía no hay actas generadas. Prepare una en el catálogo y guárdela en el registro.'})));
+  if(!$('#dlg').open)$('#dlg').showModal()}
+function abrirActa(id,val){const p=PLANT.find(x=>x.id===id);ACT={pl:p,val:Object.assign({},...p.campos.map(c=>({[c[0]]:c[3]})),{fecha:hoyISO(),hora:'10:00',lugar:'el domicilio social, '+SOCX.domicilio,pres:(SOCX.socias[0]||{}).id,secr:(SOCX.socias[1]||SOCX.socias[0]||{}).id},val||{}),el:null,id:null,ia:null};
+  const est=h('div',{class:'respuesta',hidden:true}),vista=h('div',{class:'acta-vista'});
+  const inp=(k,l,t,opts)=>{const v=ACT.val[k]??'';const e=t==='area'?h('textarea',{rows:4,style:'width:100%'},v):t==='sel'?h('select',{},opts.map(([a,b])=>h('option',{value:a,selected:v===a,text:b}))):h('input',{type:t==='num'?'number':t==='date'?'date':'text',step:'any',value:v,style:'width:100%'});e.oninput=e.onchange=()=>{ACT.val[k]=e.value;ACT.ia=null;render()};return h('label',{class:'campo'},h('span',{class:'nota',text:l}),e)};
+  const comunes=ACT.pl.organo==='junta'?[inp('fecha','Fecha de la junta (la real)','date'),inp('hora','Hora','text'),inp('lugar','Lugar','text'),inp('pres','Presidente','sel',SOCX.socias.map(s=>[s.id,s.corto])),inp('secr','Secretario','sel',SOCX.socias.map(s=>[s.id,s.corto]))]:[inp('fecha','Fecha de la decisión (la real)','date'),inp('lugar','Lugar','text')];
+  const instr=h('textarea',{rows:2,style:'width:100%',placeholder:'Instrucciones para la IA (opcional): por ejemplo, «añadir un acuerdo sobre…» o «más breve»'});
+  const revOut=h('div',{class:'respuesta'}),bRev=h('button',{class:'btn'},'Comprobar contra todas las escrituras');bRev.onclick=async()=>{bRev.disabled=true;await revisarContraEscrituras(revOut);bRev.disabled=false};
+  const bIA=h('button',{class:'btn pri'},'Redactar a medida con IA'),bG=h('button',{class:'btn oro'},'Guardar en el registro'),bPdf=h('button',{class:'btn'},'Descargar PDF');
+  function render(){ACT.el=documentoActa();vista.replaceChildren(ACT.el)}
+  bIA.onclick=async()=>{if(!sample){est.hidden=false;est.textContent=SIN_IA;return}bIA.disabled=true;est.hidden=false;est.textContent='La IA está redactando el acta…';
+    try{const base=textoActa();const r=await sample.json(`Eres un abogado mercantilista español. Revisa y mejora este borrador de acta de ${SOCX.nombre} (S.L.) para que proteja a la sociedad y a la familia ante una inspección, dentro de la ley vigente (LSC, Código de Comercio, Reglamento del Registro Mercantil, LIS, LIRPF, LGT). Reglas: no antedates nada (la fecha es la real; lo anterior se ratifica con efectos desde su fecha); respeta el régimen de abstención del art. 190 LSC; no inventes datos que no estén en el borrador o en el contexto; escribe en castellano jurídico claro; lo fiscal, a validar con la asesoría. ${instr.value?'Instrucciones de quien prepara el acta: '+instr.value:''}
+Mandan las escrituras y los documentos firmados, por orden de fecha: no trates como vigente nada que una escritura posterior haya extinguido o modificado (por ejemplo, deudas ya canceladas o cuentas ya aprobadas).
+DOCUMENTACIÓN DE LA SOCIEDAD:
+${docsTexto()}
+Devuelve SOLO JSON: {"orden":["punto del orden del día"],"acuerdos":[{"t":"título","x":"texto del acuerdo","vot":"votación"}],"despues":["paso posterior"],"avisos":["riesgo o cosa a revisar"]}.
+BORRADOR: ${JSON.stringify(base)}
+CONTEXTO (riesgos que debe cerrar): ${JSON.stringify(ACT.pl.riesgos.map(id=>ST.rie.find(r=>r.id===id)).filter(Boolean).map(r=>({titulo:r.titulo,que:r.que,norma:r.porque,accion:r.accion})))}`,{modelTier:'complex'});
+      if(!r||!Array.isArray(r.acuerdos)||!r.acuerdos.length)throw new Error('La IA no ha devuelto acuerdos');ACT.ia={orden:r.orden||base.orden,acuerdos:r.acuerdos,despues:r.despues||base.despues,avisos:r.avisos||[]};render();
+      est.textContent='Redactada. Revise el texto: puede corregirlo directamente sobre el acta antes de guardarla.'+((r.avisos||[]).length?' Avisos: '+r.avisos.join(' · '):'')}
+    catch(e){est.textContent='No se ha podido redactar: '+(e.message||e.code)}finally{bIA.disabled=false}};
+  bG.onclick=async()=>{bG.disabled=true;try{const id=await guardarNueva();est.hidden=false;est.textContent='Guardada en el registro de actas. Ahora puede preparar la firma.';const a=(ST.act||[]).find(x=>x.id===id)||{id,titulo:ACT.pl.titulo,html:ACT.el.outerHTML,fecha:ACT.val.fecha,estado:'borrador',firmas:{}};panelFirma(a)}catch(e){est.hidden=false;est.textContent='No se ha podido guardar: '+(e.message||e.code)}finally{bG.disabled=false}};
+  bPdf.onclick=async()=>{est.hidden=false;est.textContent='Generando el PDF…';try{const blob=await pdfActa(ACT.el,nombreActa());await window.A360.descargas.save({filename:nombreActa()+'.pdf',data:blob});est.textContent='Descargado.'}catch(e){est.textContent='No se ha podido: '+(e.message||e.code)}};
+  render();
+  $('#dlgCuerpo').replaceChildren(h('div',{class:'modal-txt',style:'max-width:1100px'},h('div',{class:'eyebrow',text:'Generador de actas · '+(p.organo==='junta'?'junta':'decisión del órgano de administración')}),h('h2',{style:'font-family:var(--f-display);font-size:26px;margin:4px 0 2px',text:p.titulo}),h('p',{class:'nota',text:'Base: '+p.base+'. Borrador a validar con la asesoría antes de firmar.'}),
+    h('div',{class:'acta-grid'},h('div',{class:'acta-form'},...comunes,...p.campos.map(c=>inp(c[0],c[1],c[2],c[4])),instr,h('div',{class:'fila'},bIA,bRev),revOut,h('div',{class:'fila'},bG,bPdf),est),h('div',{},cajaDocs(p),vista,chatActa(()=>txtDe(ACT.el),p.titulo)))));
+  $('#dlg').showModal()}
+function textoActa(){const p=ACT.pl,v=ACT.val;return ACT.ia||{orden:p.orden(v),acuerdos:p.acuerdos(v),despues:p.despues}}
+function nombreActa(){return `Acta · ${GRP.corto} · ${ACT.pl.titulo} (${ACT.val.fecha||hoyISO()})`.replace(/[\/\\:]/g,'-')}
+function documentoActa(){const p=ACT.pl,v=ACT.val,T=textoActa(),pres=SOCX.socias.find(s=>s.id===v.pres)||SOCX.socias[0],secr=SOCX.socias.find(s=>s.id===v.secr)||SOCX.socias[1]||SOCX.socias[0];
+  const d=h('div',{class:'acta-doc'}),P=(t,c)=>h('p',c?{class:c}:{},t);
+  if(p.organo==='junta'){const ord=p.tipoJunta==='ordinaria';
+    d.append(h('div',{class:'ad-cab'},h('b',{text:SOCX.nombre}),h('span',{text:`CIF ${SOCX.cif} · ${SOCX.domicilio}`}),h('span',{text:SOCX.registro})),
+      h('h1',{text:`ACTA DE LA JUNTA GENERAL ${ord?'ORDINARIA':'EXTRAORDINARIA'} Y UNIVERSAL DE SOCIOS`}),
+      P(`En ${v.lugar}, a las ${v.hora} horas del día ${fLarga(v.fecha)}, se reúnen los socios que se relacionan a continuación, presentes o representadas, titulares de la totalidad del capital social de ${SOCX.capital}:`),
+      h('table',{class:'ad-tab'},h('tbody',{},SOCX.socias.map(s=>h('tr',{},h('td',{text:s.nombre.replace(/^d/,'D')}),h('td',{text:s.part}),h('td',{class:'n',text:s.pct.toLocaleString('es-ES')+' %'}))),h('tr',{},h('td',{},h('b',{text:'Total'})),h('td',{text:SOCX.totalPart}),h('td',{class:'n',text:'100 %'})))),
+      P(`Hallándose presente la totalidad del capital social, los asistentes aceptan por unanimidad la celebración de la junta con el carácter de universal (art. 178 LSC) y el siguiente orden del día. Actúa como presidente ${pres.nombre} y como secretario ${secr.nombre}.`),
+      h('h2',{text:'Orden del día'}),h('ol',{},T.orden.map(o=>h('li',{text:o}))),
+      h('h2',{text:'Deliberación y acuerdos'}),...T.acuerdos.flatMap((a,i)=>[h('h3',{text:`${i+1}. ${a.t}`}),P(a.x),a.vot?P('Votación: '+a.vot,'vot'):null]),
+      h('h2',{text:'Aprobación del acta'}),P('No habiendo más asuntos que tratar, se redacta la presente acta, que es leída y aprobada por unanimidad al final de la reunión (art. 202 LSC), y la firma el secretario con el visto bueno del presidente. Las operaciones anteriores a esta fecha se ratifican con efectos desde su fecha; ningún acuerdo se antedata.'),
+      h('div',{class:'ad-firmas'},h('div',{},h('div',{class:'linea'}),h('b',{text:'El secretario'}),h('span',{text:secr.nombre.replace(/^d/,'D')})),h('div',{},h('div',{class:'linea'}),h('b',{text:'V.º B.º El presidente'}),h('span',{text:pres.nombre.replace(/^d/,'D')}))))}
+  else{d.append(h('div',{class:'ad-cab'},h('b',{text:SOCX.nombre}),h('span',{text:`CIF ${SOCX.cif} · ${SOCX.domicilio}`}),h('span',{text:SOCX.registro})),
+      h('h1',{text:'DECISIONES DEL '+String(SOCX.adminCargo).toUpperCase()}),
+      P(`En ${v.lugar}, a ${fLarga(v.fecha)}, ${SOCX.admin.replace(/^d/,'D')}, ${SOCX.adminCargo} de la sociedad, en ejercicio de las facultades que le corresponden, adopta las siguientes decisiones:`),
+      ...T.acuerdos.flatMap((a,i)=>[h('h3',{text:`${i+1}. ${a.t}`}),P(a.x)]),
+      P('Y para que conste, firma la presente en el lugar y la fecha indicados. Ninguna decisión se antedata.'),
+      h('div',{class:'ad-firmas'},h('div',{},h('div',{class:'linea'}),h('b',{text:SOCX.adminCargo.charAt(0).toUpperCase()+SOCX.adminCargo.slice(1)}),h('span',{text:SOCX.admin.replace(/^d/,'D')}))))}
+  d.append(h('div',{class:'ad-despues'},h('b',{text:'Después de firmar (no forma parte del acta):'}),h('ul',{},T.despues.map(x=>h('li',{text:x})))));
+  d.setAttribute('contenteditable','true');d.setAttribute('spellcheck','true');return d}
+async function pdfActa(el,titulo,o){const c=el.cloneNode(true);c.removeAttribute('contenteditable');c.style.width='794px';c.style.maxWidth='none';c.style.padding='56px 64px';const ds=c.querySelector('.ad-despues');if(ds)ds.remove();
+  const wrap=h('div',{style:'position:fixed;left:-10000px;top:0'});wrap.append(h('style',{},ACTA_CSS),c);document.body.append(wrap);
+  try{return await pdfDeInforme(c,titulo,o)}finally{wrap.remove()}}
+async function guardarNueva(){if(!db)throw new Error('La base de datos no está disponible en esta vista');const id='acta-'+Date.now().toString(36);
+  const d={soc:SOCX.id,plantilla:ACT.pl.id,titulo:ACT.pl.titulo,fecha:ACT.val.fecha,organo:ACT.pl.organo,estado:'borrador',firmas:{},riesgos:ACT.pl.riesgos,valores:ACT.val,html:ACT.el.innerHTML,creada:new Date().toISOString()};
+  await db.doc('actas/'+id).set(d);await log('Acta generada: '+ACT.pl.titulo);ST.act=[...(ST.act||[]).filter(x=>x.id!==id),Object.assign({id},d)];pintarActas();return id}
+async function guardarActa(id,up){if(!db)return;try{await db.doc('actas/'+id).update(up)}catch(e){toast('No se ha podido guardar: '+(e.message||e.code))}}
+async function riesgosEnCurso(a){if(!db)return;for(const rid of (a.riesgos||[])){const r=ST.rie.find(x=>x.id===rid);if(r&&r.estado==='abierto')try{await db.doc('riesgos/'+rid).update({estado:'en curso',nota:((r.nota||'')+' · Acta «'+a.titulo+'» '+a.estado).trim()})}catch(e){}}await log('Riesgos en curso por el acta: '+a.titulo)}
+function reabrirActa(a){const p=PLANT.find(x=>x.id===a.plantilla);if(!p)return;abrirActa(p.id,a.valores);if(a.html){const d=$('.acta-doc');if(d)d.innerHTML=a.html}}
+function elActa(a){const d=h('div',{class:'acta-doc'});d.innerHTML=a.html||'';return d}
+/* Firma digital: con certificado electrónico (FNMT o DNIe) en VALIDE o AutoFirma, formato PAdES, como las actas firmadas de 2026 */
+function panelFirma(a){const est=h('div',{class:'respuesta',text:'Siga los pasos. Cada socio firma con su propio certificado.'});
+  const titulo=`Acta · ${GRP.corto} · ${a.titulo} (${a.fecha})`.replace(/[\/\\:]/g,'-');
+  const bSub=h('button',{class:'btn oro'},'1 · Descargar el PDF para firmar');
+  bSub.onclick=async()=>{bSub.disabled=true;est.textContent='Generando el PDF…';
+    try{const blob=await pdfActa(elActa(a),titulo);await window.A360.descargas.save({filename:titulo+' · para firmar.pdf',data:blob});if(a.estado==='borrador'){await guardarActa(a.id,{estado:'para firmar'});a.estado='para firmar'}await log('Acta descargada para firmar: '+a.titulo);
+      est.textContent='Descargada. Envíela a los socios por el canal habitual: Atalaya no envía nada por su cuenta.'}catch(e){est.textContent='No se ha podido generar: '+(e.message||e.code)}finally{bSub.disabled=false}};
+  const firm=Object.assign({},a.firmas||{});
+  const checks=SOCX.socias.map(s=>{const c=h('input',{type:'checkbox',checked:!!firm[s.id]});c.onchange=async()=>{firm[s.id]=c.checked?hoyISO():null;await guardarActa(a.id,{firmas:firm})};return h('label',{class:'fila',style:'gap:8px'},c,h('span',{text:`${s.nombre.replace(/^d/,'D')} ha firmado`}))});
+  const bFirm=h('button',{class:'btn oro'},'4 · Registrar el PDF firmado');const inF=h('input',{type:'file',accept:'application/pdf',hidden:true});
+  bFirm.onclick=()=>{inF.value='';inF.click()};
+  inF.onchange=async()=>{const f=inF.files[0];if(!f)return;est.textContent='Registrando el acta firmada…';
+    try{const all=Object.fromEntries(SOCX.socias.map(s=>[s.id,firm[s.id]||hoyISO()]));
+      await guardarActa(a.id,{archivo_firmado:{nombre:f.name,bytes:f.size,fecha:new Date().toISOString()},estado:'firmada',firmas:all});a.estado='firmada';await riesgosEnCurso(a);await log('Acta firmada registrada: '+a.titulo);
+      est.textContent='Registrada como firmada. Los riesgos que cierra pasan a «en curso». Guarde el PDF firmado en el libro de actas de la sociedad y compruebe las firmas en VALIDE.'}catch(e){est.textContent='No se ha podido registrar: '+(e.message||e.code)}};
+  $('#dlgCuerpo').replaceChildren(h('div',{class:'modal-txt'},h('div',{class:'eyebrow',text:'Firma digital'}),h('h2',{style:'font-family:var(--f-display);font-size:26px;margin:4px 0',text:a.titulo}),
+    h('ol',{class:'pasos-firma'},
+      h('li',{},bSub,h('div',{class:'nota',text:'Genera el PDF del acta en su ordenador, listo para firmar.'})),
+      h('li',{},h('b',{text:'2 · Cada socio firma con su certificado electrónico'}),bloqueAppsFirma(),h('div',{class:'nota',text:'Con el certificado de la FNMT o el DNIe, en formato PAdES (firma dentro del PDF). El segundo socio firma sobre el PDF ya firmado por el primero, para que queden todas las firmas. Nadie firma por otra persona.'})),
+      h('li',{},h('b',{text:'3 · Quién ha firmado'}),...checks),
+      h('li',{},bFirm,inF,h('div',{class:'nota',text:'Atalaya anota el nombre, el tamaño y la fecha del PDF firmado; el archivo se queda en su ordenador.'})),
+      h('li',{},h('a',{class:'btn',href:URL_VALIDAR,target:'_blank',rel:'noopener'},'5 · Comprobar las firmas en VALIDE ↗'),h('div',{class:'nota',text:'Si el acta modifica estatutos u otorga un poder, después hay que elevarla a público ante notario e inscribirla.'}))),est,(()=>{const el=elActa(a);ACT.pl=PLANT.find(x=>x.id===a.plantilla)||ACT.pl;return chatActa(()=>txtDe(el),a.titulo)})()));
+  if(!$('#dlg').open)$('#dlg').showModal()}
+
+/* ---------- actualización general: todas las pestañas a la vez ---------- */
+function fechaHora(iso){try{return new Date(iso).toLocaleString('es-ES',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}catch(e){return ''}}
+function pintarUltAct(){const e=$('#actTodoFecha');if(e)e.textContent=ST.ultAct?'Última actualización general: '+fechaHora(ST.ultAct):'Sin actualización general todavía'}
+async function actualizarTodo(){
+  const pasos=[['datos','Datos de todas las pestañas al día'],['faltan','Documentación que falta según el tamaño del mapa'],['estr','Foto de las estrategias y su cuadro de mando'],['rev','Revisión con IA contra todas las escrituras, actas y contratos'],['prop','Propuestas para aprobar']];
+  const est={},lista=h('ol',{class:'pasos-act'},pasos.map(([k,t])=>{const li=h('li',{},h('span',{class:'pa-ico',text:'·'}),h('span',{text:t}),h('span',{class:'nota pa-det'}));est[k]=li;return li}));
+  const marca=(k,ok,det)=>{const li=est[k];li.className=ok===true?'ok':ok===false?'ko':'run';li.querySelector('.pa-ico').textContent=ok===true?'✓':ok===false?'!':'…';if(det!=null)li.querySelector('.pa-det').textContent=det};
+  const zona=h('div');
+  $('#dlgCuerpo').replaceChildren(h('div',{class:'modal-txt',style:'max-width:980px'},h('div',{class:'eyebrow',text:'Actualización general'}),h('h2',{style:'font-family:var(--f-display);font-size:26px;margin:4px 0',text:'Actualizar todas las pestañas'}),
+    h('p',{class:'nota',text:'Recalcula el mapa, los riesgos, la documentación, las cuentas, la inspección tributaria, el marco legal, las estrategias, los informes y las actas con lo que hay hoy. Lo que cambie datos se le propone y solo se aplica lo que usted marque. Mandan las escrituras.'}),lista,zona));
+  if(!$('#dlg').open)$('#dlg').showModal();
+  const P={riesgos:[],faltNuevos:[],faltRecib:[],trib:[],estr:[],actas:[],alertas:[],resumen:''};
+  // 1 · datos
+  marca('datos');try{repintar();pintarEstrategias&&pintarEstrategias();pintarActas&&pintarActas();marca('datos',true,`${ST.soc.length} sociedades · ${ST.rie.length} riesgos · ${(ST.fal||[]).length} documentos · ${(ST.dso||[]).length} escrituras, actas y contratos`)}catch(e){marca('datos',false,e.message)}
+  // 2 · documentación que falta (regla fija del mapa)
+  marca('faltan');try{const ya=new Set((ST.fal||[]).map(f=>f.id));const pal=t=>new Set(String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').split(/[^a-z0-9]+/).filter(w=>w.length>3));const exist=(ST.fal||[]).map(f=>pal(f.documento));const repe=d=>{const a=pal(d);return exist.some(b=>{let c=0;a.forEach(w=>{if(b.has(w))c++});return a.size&&c/a.size>=0.5})};
+  const nuevos=(typeof deberiaFaltar==='function'?deberiaFaltar():[]).filter(f=>!ya.has(f.id)&&!repe(f.documento)&&!/^Justificante o ratificación/.test(f.documento));P.faltNuevos.push(...nuevos.map(f=>({...f,origen:'regla'})));marca('faltan',true,nuevos.length?`${nuevos.length} documento${nuevos.length===1?'':'s'} nuevo${nuevos.length===1?'':'s'} a pedir`:'Nada nuevo')}catch(e){marca('faltan',false,e.message)}
+  // 3 · estrategias
+  marca('estr');try{const resumen=(ST.est||[]).map(e=>({id:e.id,titulo:e.titulo,cuadro:cuadroEstrategia(e.id).filas}));if(db)await db.collection('estrategias_hist').add({fecha:new Date().toISOString(),resumen,origen:'actualización general'});marca('estr',true,`${resumen.length} estrategias guardadas en el histórico`)}catch(e){marca('estr',false,e.message)}
+  // 4 · revisión con Claude
+  marca('rev');
+  if(!sample){marca('rev',false,'La IA no está disponible')}
+  else{try{const ult=ST.soc.map(c=>({soc:c.corto,cuentas:(typeof ultima==='function'&&ultima(c.id))?(({ejercicio,cifra_negocios,resultado,patrimonio_neto})=>({ejercicio,cifra_negocios,resultado,patrimonio_neto}))(ultima(c.id)):null}));
+    const datos={hoy:new Date().toISOString().slice(0,10),sociedades:ST.soc.map(c=>({id:c.id,nombre:c.nombre,socios:c.socios,admin:c.admin})),cuentas:ult,
+      riesgos:ST.rie.map(r=>({id:r.id,titulo:r.titulo,que:r.que,accion:r.accion,peso:pesoR(r),estado:r.estado,nota:r.nota||''})),
+      faltantes:(ST.fal||[]).map(f=>({id:f.id,documento:f.documento,estado:f.estado})),
+      tributaria:(ST.trib||[]).map(t=>({id:t.id,titulo:t.titulo,calificacion:t.calificacion,estado:t.estado,situacion:t.situacion})),
+      estrategias:(ST.est||[]).map(e=>({id:e.id,titulo:e.titulo,hoy:e.hoy})),
+      actas:(ST.act||[]).map(a=>({id:a.id,titulo:a.titulo,fecha:a.fecha,estado:a.estado}))};
+    const r=await sample.json(`Eres abogado mercantilista y asesor fiscal de empresa familiar en España. Revisa el mapa societario de ${GRP.nombre} contra TODA su documentación y propón solo los cambios que la documentación justifique. Mandan las escrituras y los documentos firmados, por orden de fecha: lo que una escritura posterior extinguió o cambió ya no está vigente. No inventes nada; si dudas, no lo propongas. Lo fiscal, a validar con la asesoría. Castellano de España, frases cortas.
+Devuelve SOLO JSON:
+{"resumen":"3 frases sobre cómo está la sociedad hoy",
+ "riesgos":[{"id":"","estado":"abierto|en curso|resuelto","peso":0-100,"motivo":"documento que lo justifica"}],
+ "faltantes_recibidos":[{"id":"","motivo":"documento que ya está"}],
+ "faltantes_nuevos":[{"documento":"","para":"","prioridad":"alta|media","motivo":""}],
+ "tributaria":[{"id":"","estado":"pendiente|en marcha|resuelto","situacion":"texto nuevo si cambia","motivo":""}],
+ "estrategias":[{"id":"","hoy":"cómo está hoy, con dato","motivo":""}],
+ "actas":[{"id":"","aviso":"qué revisar de esa acta frente a la documentación"}],
+ "alertas":["plazo legal o fiscal que vence pronto"]}
+Incluye en cada lista solo lo que cambia.
+DOCUMENTACIÓN DE LA SOCIEDAD:
+${docsTexto()}
+DATOS DEL MAPA:
+${JSON.stringify(datos)}`,{modelTier:'complex'});
+    const okId=(L,id)=>L.some(x=>x.id===id);
+    P.resumen=String(r.resumen||'');
+    P.riesgos=(r.riesgos||[]).filter(x=>okId(ST.rie,x.id));
+    P.faltRecib=(r.faltantes_recibidos||[]).filter(x=>okId(ST.fal||[],x.id));
+    P.faltNuevos.push(...(r.faltantes_nuevos||[]).filter(x=>x&&x.documento).map(x=>({id:claveF(GRP.dom,x.documento),soc:GRP.dom,documento:x.documento,para:x.para||'',prioridad:x.prioridad==='alta'?'alta':'media',motivo:x.motivo||'',origen:'claude'})));
+    P.trib=(r.tributaria||[]).filter(x=>okId(ST.trib||[],x.id));
+    P.estr=(r.estrategias||[]).filter(x=>okId(ST.est||[],x.id)&&x.hoy);
+    P.actas=(r.actas||[]).filter(x=>okId(ST.act||[],x.id)&&x.aviso);
+    P.alertas=(r.alertas||[]).map(String);
+    marca('rev',true,`${P.riesgos.length+P.faltRecib.length+P.trib.length+P.estr.length} cambios propuestos`)}
+  catch(e){marca('rev',false,(e.message||e.code))}}
+  // 5 · propuestas
+  marca('prop');const sel=new Set();let n=0;
+  const item=(grupo,key,texto,detalle,marcado=true)=>{const k=grupo+'|'+key;if(marcado)sel.add(k);n++;const c=h('input',{type:'checkbox',checked:marcado});c.onchange=()=>c.checked?sel.add(k):sel.delete(k);return h('label',{class:'prop-it'},c,h('span',{},h('b',{text:texto}),detalle?h('span',{class:'nota',text:' · '+detalle}):null))};
+  const grupo=(t,items)=>items.length?h('div',{class:'prop-gr'},h('h3',{text:t}),...items):null;
+  const nomR=id=>(ST.rie.find(x=>x.id===id)||{}).titulo||id,nomT=id=>((ST.trib||[]).find(x=>x.id===id)||{}).titulo||id,nomE=id=>((ST.est||[]).find(x=>x.id===id)||{}).titulo||id,nomF=id=>((ST.fal||[]).find(x=>x.id===id)||{}).documento||id,nomA=id=>((ST.act||[]).find(x=>x.id===id)||{}).titulo||id;
+  const bloques=[
+    grupo('Riesgos',P.riesgos.map(x=>item('rie',x.id,`${nomR(x.id)} → ${x.estado||''}${x.peso!=null?' · '+x.peso+' %':''}`,x.motivo))),
+    grupo('Documentación recibida',P.faltRecib.map(x=>item('frec',x.id,nomF(x.id)+' → recibido',x.motivo))),
+    grupo('Documentación que falta (nueva)',P.faltNuevos.filter(x=>x.origen!=='regla').map(x=>item('fnew',x.id,x.documento,x.motivo||x.para))),
+    grupo('Sugerencias de la regla del mapa (sin marcar: revíselas)',P.faltNuevos.filter(x=>x.origen==='regla').map(x=>item('fnew',x.id,x.documento,x.motivo||x.para,false))),
+    grupo('Inspección tributaria',P.trib.map(x=>item('trib',x.id,`${nomT(x.id)}${x.estado?' → '+x.estado:''}`,x.situacion||x.motivo))),
+    grupo('Estrategias',P.estr.map(x=>item('estr',x.id,nomE(x.id),x.hoy)))].filter(Boolean);
+  const avisos=[P.actas.length?h('div',{class:'prop-gr'},h('h3',{text:'Actas a revisar'}),h('ul',{},P.actas.map(x=>h('li',{},h('b',{text:nomA(x.id)+': '}),x.aviso)))):null,
+    P.alertas.length?h('div',{class:'prop-gr'},h('h3',{text:'Plazos y alertas'}),h('ul',{},P.alertas.map(x=>h('li',{text:x})))):null].filter(Boolean);
+  const bAp=h('button',{class:'btn oro'},'Aplicar lo marcado'),res=h('div',{class:'respuesta',hidden:true});
+  bAp.onclick=async()=>{if(!db){res.hidden=false;res.textContent='La base de datos no está disponible en esta vista.';return}bAp.disabled=true;let k=0;const hoy=new Date().toISOString();
+    try{for(const x of P.riesgos)if(sel.has('rie|'+x.id)){const r0=ST.rie.find(y=>y.id===x.id)||{};const up={nota:((r0.nota||'')+' · Actualización general '+hoy.slice(0,10)+': '+(x.motivo||'')).trim()};if(x.estado)up.estado=x.estado;if(x.peso!=null&&!isNaN(+x.peso))up.peso=+x.peso;await db.doc('riesgos/'+x.id).update(up);k++}
+      for(const x of P.faltRecib)if(sel.has('frec|'+x.id)){await db.doc('faltantes/'+x.id).update({estado:'recibido',nota:x.motivo||'',fecha:hoy});k++}
+      for(const x of P.faltNuevos)if(sel.has('fnew|'+x.id)){await db.doc('faltantes/'+x.id).set({soc:x.soc,documento:x.documento,para:x.para||'',prioridad:x.prioridad||'media',estado:'falta',motivo:x.motivo||'',creado:hoy});k++}
+      for(const x of P.trib)if(sel.has('trib|'+x.id)){const up={};if(x.estado)up.estado=x.estado;if(x.situacion)up.situacion=x.situacion;if(Object.keys(up).length){await db.doc('tributaria/'+x.id).update(up);k++}}
+      for(const x of P.estr)if(sel.has('estr|'+x.id)){await db.doc('estrategias/'+x.id).update({hoy:x.hoy});k++}
+      await cerrarActualizacion(k,P);res.hidden=false;res.textContent=`Aplicado: ${k} cambio${k===1?'':'s'}. Todas las pestañas están al día.`}
+    catch(e){res.hidden=false;res.textContent='No se ha podido aplicar todo: '+(e.message||e.code);bAp.disabled=false}};
+  const bNo=h('button',{class:'btn'},'Cerrar sin cambios');bNo.onclick=async()=>{await cerrarActualizacion(0,P);$('#dlg').close()};
+  zona.replaceChildren(...[P.resumen?h('div',{class:'caja',style:'margin:10px 0'},h('b',{text:'Cómo está hoy: '}),P.resumen):null].filter(Boolean),...bloques,...avisos,
+    n?h('div',{class:'fila',style:'margin-top:12px'},bAp,bNo):h('div',{class:'fila',style:'margin-top:12px'},h('p',{class:'nota',text:'No hay cambios que proponer: todo coincide con la documentación.'}),bNo),res);
+  marca('prop',true,n?`${n} cambio${n===1?'':'s'} para aprobar`:'Nada que cambiar');
+  if(!n)await cerrarActualizacion(0,P)}
+async function cerrarActualizacion(k,P){const iso=new Date().toISOString();ST.ultAct=iso;pintarUltAct();
+  try{if(db){await db.doc('config/general').update({ultima_actualizacion:iso,ultima_actualizacion_resumen:P.resumen||''});await log(`Actualización general: ${k} cambio${k===1?'':'s'} aplicado${k===1?'':'s'}`)}}catch(e){try{await db.doc('config/general').set({carpetaGrupo:ST.carpetaGrupo||'',ultima_actualizacion:iso})}catch(e2){}}}
+
+/* ---------- informe para la asesoría: cierre, aprobación de cuentas, riesgo y ahorro ---------- */
+function calendarioCierre(ej){const n=ej+1;return [
+  ['Cierre del ejercicio',`31/12/${ej}`,'Inventario, arqueo de caja y conciliaciones'],
+  ['Modelos 303, 111 y 115 del 4.º trimestre',`20/01/${n} (303: 30/01/${n})`,'IVA, retenciones de profesionales y de alquiler'],
+  ['Resúmenes anuales 390, 190 y 180',`30–31/01/${n}`,''],
+  ['Declaración de operaciones con terceros (347)',`28/02/${n}`,''],
+  ['Formulación de las cuentas anuales',`31/03/${n}`,'Firma de la administradora (art. 253 LSC)'],
+  ['Legalización de libros',`30/04/${n}`,'Diario, inventarios y cuentas, actas y registro de socios'],
+  ['Junta ordinaria: aprobación de cuentas',`30/06/${n}`,'Aplicación del resultado, reserva legal y reservas fiscales'],
+  ['Depósito de cuentas en el Registro',`un mes tras la junta (como tarde, 30/07/${n})`,'Con la declaración de titularidad real'],
+  ['Impuesto sobre sociedades (200)',`25/07/${n} o siguiente hábil`,'Reservas de capitalización y nivelación'],
+  ['Operaciones vinculadas (232)',`noviembre de ${n}, si procede`,'Según importes con personas vinculadas']]}
+function preguntaDe(r){return r.pregunta||(r.accion?`Planteamos: ${String(r.accion).replace(/\s*·\s*Plazo:.*$/,'')}. ¿Lo ven así o proponen otro tratamiento?`:'¿Cómo lo ven?')}
+async function construirInformeAsesoria(o){
+  const ej=+o.ej||new Date().getFullYear(),interna=o.version==='interna',c=socById(GRP.dom)||ST.soc[0];
+  const rs=ST.rie.filter(r=>r.estado!=='resuelto').sort((a,b)=>pesoR(b)-pesoR(a));
+  const trib=(ST.trib||[]).filter(t=>t.estado!=='resuelto').sort((a,b)=>(a.dias||999)-(b.dias||999));
+  const est=(ST.est||[]),fal=(ST.fal||[]).filter(f=>f.estado!=='recibido'),actas=(ST.act||[]);
+  const cue=(ST.cue||[]).filter(x=>x.soc===GRP.dom).sort((a,b)=>a.ejercicio-b.ejercicio);
+  let preg={};
+  if(o.claude&&sample){try{const r=await sample.json(`Eres el consultor de la empresa y escribes a la asesoría contable y fiscal de ${GRP.nombre}. Convierte cada punto en UNA pregunta breve, concreta y respetuosa para la asesoría, en tono de colaboradores (no dirigimos su trabajo), sin obviedades y sin dar lecciones. Castellano de España. Devuelve SOLO JSON {"preguntas":[{"id":"","pregunta":""}]}.
+PUNTOS: ${JSON.stringify([...rs.map(r=>({id:r.id,titulo:r.titulo,que:r.que,propuesta:r.accion})),...trib.map(t=>({id:'trib_'+t.id,titulo:t.titulo,que:t.situacion,propuesta:t.solucion})),...est.map(e=>({id:'est_'+e.id,titulo:e.titulo,que:e.hoy,propuesta:e.que}))])}
+DOCUMENTACIÓN (manda): ${docsTexto()}`,{modelTier:'complex'});(r.preguntas||[]).forEach(x=>{if(x&&x.id)preg[x.id]=x.pregunta})}catch(e){}}
+  const el=h('div',{class:'inf'});el.append(h('style',{text:INF_CSS}));
+  el.append(portadaInf({tipo:interna?'Informe interno para la asesoría':'Informe para la asesoría',titulo:`Cierre de ${ej} y aprobación de cuentas · ${GRP.nombre}`,sub:'Situación de la sociedad según las escrituras, lo que hay que registrar, el calendario y los puntos que queremos revisar con ustedes para reducir riesgos y ahorrar.'}));
+  const pag=h('div',{class:'pag'});el.append(pag);let n=1;const sec=(t,pb)=>h('h1',{class:'sec'+(pb?' pb':'')},h('span',{class:'n',text:String(n++).padStart(2,'0')}),t);
+  pag.append(h('div',{class:'runhead'},h('span',{},h('b',{text:'Atalaya 360°'}),' · '+(interna?'Informe interno para la asesoría':'Informe para la asesoría')),h('span',{text:GRP.nombre})));
+  pag.append(h('div',{class:'idea keep',text:`Les enviamos la situación de la sociedad y los puntos que nos gustaría revisar con ustedes de cara al cierre de ${ej} y a la aprobación de las cuentas. Mandan las escrituras y los documentos firmados. Son propuestas: el tratamiento contable y fiscal lo deciden ustedes.`}));
+  // 1 · situación
+  pag.append(sec('La sociedad hoy'),h('div',{class:'ficha keep'},[['Sociedad',`${c.nombre} · CIF ${c.cif||''}`],['Capital',c.capital?eur(c.capital):'No consta'],['Socias',(c.socios||[]).filter(s=>s.tipo==='familia').map(s=>`${s.nombre.split(' ')[0]} ${pc(s.pct)}`).join(' · ')],['Administración',c.admin||'No consta'],['Participadas',ST.soc.filter(x=>x.id!==c.id).map(x=>`${x.corto} (${pc(((x.socios||[]).find(s=>s.ref===c.id)||{}).pct||0)})`).join(', ')||'Ninguna']].map(([k,v])=>h('div',{},h('b',{text:k}),h('span',{text:v})))));
+  if(cue.length)pag.append(juntos(h('h3',{text:'Cifras por ejercicio'}),tablaInf(['Ejercicio','Cifra de negocios','Resultado','Patrimonio neto','Fuente'],cue.map(x=>[String(x.ejercicio),eur(x.cifra_negocios),eur(x.resultado),eur(x.patrimonio_neto),x.fuente||'Cuentas']),[1,2,3])));
+  // 2 · hechos de este ejercicio a registrar
+  const hechos=docsSoc().filter(d=>String(d.fecha).includes('/'+ej)||String(d.fecha).startsWith(String(ej)));
+  pag.append(sec(`Lo que hay que reflejar en ${ej}`,true));
+  const notaExt=t=>!t?'':interna?t+' ':String(t).replace(/; la asesoría lo tiene que registrar\.?/,'.')+' ';
+  pag.append(tablaInf(['Fecha','Documento','Qué supone para la contabilidad'],hechos.map(d=>{const r=String(d.resumen);return [String(d.fecha).slice(0,10),`${d.tipo}${d.ref?' '+d.ref:''}`,notaExt(d.nota)+(r.length>640?r.slice(0,r.lastIndexOf(' ',640))+'…':r)]})));
+  // 3 · calendario
+  pag.append(sec(`Calendario de cierre y aprobación (${ej})`,true),tablaInf(['Trámite','Plazo','Nota'],calendarioCierre(ej)),h('p',{class:'nota-inf',text:'Plazos generales; confírmenlos con su calendario.'}));
+  // 4 · puntos a revisar
+  pag.append(sec('Puntos que queremos revisar con ustedes',true));
+  rs.forEach((r,i)=>pag.append(h('div',{class:'riesgo-b keep'},h('h2',{},h('span',{text:`${i+1}. ${r.titulo}`}),interna?h('span',{class:'pr',text:`${pesoR(r)} % · ${tramo(pesoR(r))[3]}`}):null),
+    h('span',{class:'lbl',text:'Qué consta'}),h('p',{text:r.que}),interna&&r.peso_motivo?[h('span',{class:'lbl',text:'Por qué pesa'}),h('p',{text:r.peso_motivo})]:null,
+    h('span',{class:'lbl',text:'Norma'}),h('p',{text:r.porque}),h('span',{class:'lbl',text:'Pregunta'}),h('p',{class:'preg',text:preg[r.id]||preguntaDe(r)}))));
+  // 5 · ahorro y protección
+  pag.append(sec('Ahorro fiscal y protección: lo que proponemos para este cierre',true));
+  est.forEach(e=>pag.append(h('div',{class:'riesgo-b keep'},h('h2',{},h('span',{text:e.titulo}),h('span',{class:'pr',text:e.objetivo||''})),h('span',{class:'lbl',text:'Cómo está hoy'}),h('p',{text:e.hoy}),
+    (e.cuadro||[]).length?tablaInf(['Indicador','Hoy','Con la medida'],e.cuadro.map(r=>[r.indicador,r.hoy,r.con])):null,
+    h('span',{class:'lbl',text:'Pregunta'}),h('p',{class:'preg',text:preg['est_'+e.id]||`¿Lo aplicamos en el cierre de ${ej}? ${e.ojo?'Lo que nos preocupa: '+e.ojo:''}`}))));
+  // 6 · revisión tributaria
+  if(trib.length)pag.append(sec('Revisión tributaria preventiva',true),tablaInf(['Punto','Situación','Propuesta','Plazo'],trib.map(t=>[t.titulo,t.situacion||'',preg['trib_'+t.id]||t.solucion||'',t.plazo||''])));
+  // 7 · actas
+  if(actas.length)pag.append(sec('Actas preparadas para revisar antes de firmar'),tablaInf(['Fecha','Acta','Estado'],actas.map(a=>[a.fecha,a.titulo,a.estado])),h('p',{class:'nota-inf',text:'¿Pueden revisarlas antes de que las firmen los socios? Las que modifican estatutos u otorgan poderes irán al notario.'}));
+  // 8 · documentación
+  const paraAse=fal.filter(f=>/200|303|390|111|115|190|180|347|232|dep[oó]sito|libro|cuentas|legaliz|Seguridad Social|extracto|contable/i.test(f.documento));
+  pag.append(sec('Documentación que les pedimos',true),tablaInf(['Documento','Para qué'],(paraAse.length?paraAse:fal).map(f=>[f.documento,f.para||''])));
+  pag.append(h('div',{class:'idea keep',text:'Gracias. Quedamos a su disposición para verlo juntos cuando les venga bien.'}));
+  return el}
+async function generarInformeAsesoria(){
+  const ejS=h('input',{type:'number',value:new Date().getFullYear(),style:'width:110px'}),verS=h('select',{},[['externa','Versión para la asesoría (en tono de pregunta)'],['interna','Versión interna (con pesos y motivos)']].map(([v,t])=>h('option',{value:v,text:t}))),
+    cl=h('input',{type:'checkbox',checked:true}),est=h('div',{class:'respuesta',text:'Elija el ejercicio y la versión.'}),prev=h('div',{class:'inf-prev'}),bGen=h('button',{class:'btn oro'},'Generar el informe'),bPdf=h('button',{class:'btn',disabled:true},'Descargar PDF');
+  let el=null;const titulo=()=>`Asesoría · ${GRP.corto} · Cierre de ${ejS.value} y aprobación de cuentas (${verS.value==='interna'?'interno':'versión externa'} v1 ${new Date().toISOString().slice(0,10)})`;
+  bGen.onclick=async()=>{bGen.disabled=true;est.textContent=cl.checked&&sample?'La IA está redactando las preguntas…':'Generando…';try{el=await construirInformeAsesoria({ej:ejS.value,version:verS.value,claude:cl.checked});prev.replaceChildren(el);bPdf.disabled=false;est.textContent='Listo. Revíselo y descárguelo en PDF.';await log('Informe para la asesoría generado ('+verS.value+')')}catch(e){est.textContent='No se ha podido generar: '+(e.message||e.code)}finally{bGen.disabled=false}};
+  bPdf.onclick=async()=>{if(!el)return;est.textContent='Generando el PDF…';try{const blob=await pdfDeInforme(el,titulo());await window.A360.descargas.save({filename:titulo()+'.pdf',data:blob});est.textContent='Descargado.'}catch(e){est.textContent='No se ha podido: '+(e.message||e.code)}};
+  $('#dlgCuerpo').replaceChildren(h('div',{class:'modal-txt',style:'max-width:1000px'},h('div',{class:'eyebrow',text:'Informe para la asesoría'}),h('h2',{style:'font-family:var(--f-display);font-size:26px;margin:4px 0',text:'Cierre, aprobación de cuentas, riesgos y ahorro'}),
+    h('div',{class:'fila',style:'gap:12px;flex-wrap:wrap;align-items:end'},h('label',{class:'campo'},h('span',{class:'nota',text:'Ejercicio que se cierra'}),ejS),h('label',{class:'campo'},h('span',{class:'nota',text:'Versión'}),verS),h('label',{class:'fila',style:'gap:6px'},cl,h('span',{text:'Redactar las preguntas con IA'}))),
+    h('div',{class:'fila',style:'margin:10px 0'},bGen,bPdf),est,prev));
+  if(!$('#dlg').open)$('#dlg').showModal()}
+
+/* ---------- marco legal ---------- */
+function marca(ok,parcial){return h('span',{class:'chip '+(ok?'verde':parcial?'ambar':'neutro'),text:ok?'Cumple':parcial?'Cerca':'No'})}
+function pintarLegal(){
+  const S2=aplicarSupuesto(ST.soc,supuesto).S;
+  const hoy=participacionDe(ST.soc,[GRP.dom]), des=participacionDe(S2,[GRP.dom]);
+  const iva=grupoFiscal(S2,GRP.dom,50.0001), is=grupoFiscal(S2,GRP.dom,75);
+  $('#testTabla').replaceChildren(...ST.soc.filter(c=>c.documentada&&c.id!==GRP.dom).map(c=>{const a=hoy[c.id]||0,b=des[c.id]||0,vi=iva.pct[c.id]||0,vs=is.pct[c.id]||0;
+    return h('tr',{},h('td',{text:c.corto}),h('td',{class:'num',text:pc(a)}),h('td',{class:'num '+(b-a>0.005?'sube':b-a<-0.005?'baja':''),text:pc(b)}),
+      h('td',{},marca(b>=5,b>=3)),h('td',{},marca(iva.dentro.has(c.id),vi>=45),h('span',{class:'nota',text:' '+pc(vi)})),h('td',{},marca(is.dentro.has(c.id),vs>=65),h('span',{class:'nota',text:' '+pc(vs)})))}));
+  pintarEstrategias();
+  $('#listaNormas').replaceChildren(...(ST.nor||[]).map(n=>h('details',{class:'caja'},h('summary',{style:'cursor:pointer'},h('b',{style:'font-size:15.5px',text:n.norma}),' ',h('span',{class:'nota',text:n.ref})),
+    h('div',{class:'tabla-wrap',style:'margin-top:10px'},h('table',{},h('thead',{},h('tr',{},h('th',{text:'Artículos'}),h('th',{text:'Qué dice'}),h('th',{text:'Cómo nos afecta'}))),h('tbody',{},(n.articulos||[]).map(a=>h('tr',{},h('td',{style:'white-space:nowrap;font-weight:600',text:a.art}),h('td',{text:a.que}),h('td',{text:a.efecto||''})))))))));
+}
+
+/* ---------- movimientos ---------- */
+function pintarMovs(){
+  const tot=ST.mov.length, hechos=ST.mov.filter(m=>m.estado==='hecho').length;
+  $('#progMov').style.width=(tot?hechos/tot*100:0)+'%';$('#movResumen').textContent=`${hechos} de ${tot} hechos`;
+  $('#listaMovs').replaceChildren(...ST.mov.map(m=>{const sel=h('select',{'aria-label':'Estado'},['pendiente','en marcha','hecho'].map(o=>h('option',{value:o,selected:m.estado===o,text:o})));
+    sel.onchange=async()=>{if(!db)return;try{await db.doc('movimientos/'+m.id).update({estado:sel.value});await log(`Movimiento «${m.titulo}»: ${sel.value}`)}catch(e){toast('No se ha podido guardar')}};
+    return h('div',{class:'caja mov'},h('div',{},h('div',{class:'eyebrow',text:`${nombreSoc(m.soc)} · ${m.plazo}`}),h('b',{style:'font-size:16px',text:m.titulo}),h('p',{class:'nota',style:'margin:4px 0 8px',text:m.detalle}),
+      h('div',{class:'fila'},(m.riesgos||[]).map(rid=>{const r=ST.rie.find(x=>x.id===rid);return r?h('button',{class:'chip '+(r.estado==='resuelto'?'verde':r.nivel),style:'border:0;cursor:pointer',onclick:()=>abrirRiesgo(rid),text:r.titulo}):null}))),sel)}));
+}
+
+/* ---------- Atalaya · multiempresa y empezar en cero ---------- */
+// La cabecera del grupo y la familia salen de los datos de la empresa, no del código
+function actualizarGRP(){
+  const E=window.A360.empresa||{};
+  GRP.nombre=E.nombre||'Empresa';GRP.corto=E.corto||GRP.nombre;GRP.contexto=E.contexto||'empresa familiar que usa el Mapa societario de Atalaya 360°';
+  const fam=ST.per.filter(p=>p.familia!==false).map(p=>p.id);GRP.familia.splice(0,GRP.familia.length,...fam);
+  const esSocioDeOtra=new Set(ST.soc.flatMap(c=>(c.socios||[]).map(s=>s.ref)).filter(Boolean));
+  const cab=(E.cabecera&&socById(E.cabecera))||ST.soc.filter(c=>c.documentada).sort((a,b)=>ST.soc.filter(x=>(x.socios||[]).some(s=>s.ref===b.id)).length-ST.soc.filter(x=>(x.socios||[]).some(s=>s.ref===a.id)).length)[0]||ST.soc[0];
+  GRP.dom=cab?cab.id:'';GRP.domCorto=cab?cab.corto:'';GRP.prefijo=(GRP.corto||'').slice(0,10);
+  GRP.compradores=[[GRP.dom,'La propia sociedad cabecera'],...ST.per.filter(p=>p.familia!==false).map(p=>[p.id,p.nombre]),['inversor','Un inversor externo']];
+  if(!sel||(!socById(sel)&&!ST.per.find(p=>p.id===sel)))sel=GRP.dom;
+  if(!SOCX.id||!socById(SOCX.id))SOCX=socxDe(socById(GRP.dom)||ST.soc.find(c=>c.documentada)||ST.soc[0]);else SOCX=socxDe(socById(SOCX.id));
+  const t=$('#titMapa');if(t)t.replaceChildren('Mapa societario ',h('em',{text:GRP.corto}));
+  const sv=$('#red');if(sv)sv.setAttribute('aria-label','Mapa de '+GRP.nombre);
+}
+// Colocación automática: personas arriba, sociedades por niveles según quién es dueño de quién
+function autoPos(){
+  const falta=ST.soc.some(c=>c.x==null||c.y==null)||ST.per.some(p=>p.x==null||p.y==null);if(!falta)return;
+  const nivel={},visit=new Set();
+  const niv=id=>{if(nivel[id]!=null)return nivel[id];if(visit.has(id))return 1;visit.add(id);const c=socById(id);const padres=(c&&c.socios||[]).map(s=>s.ref).filter(r=>socById(r));nivel[id]=padres.length?1+Math.max(...padres.map(niv)):1;return nivel[id]};
+  ST.soc.forEach(c=>niv(c.id));
+  const filas={};ST.soc.forEach(c=>{(filas[nivel[c.id]]=filas[nivel[c.id]]||[]).push(c)});
+  const colocar=(lista,y)=>{const n=lista.length,paso=Math.min(220,940/Math.max(n,1));lista.forEach((o,i)=>{if(o.x==null||o.y==null){o.x=Math.round(500+(i-(n-1)/2)*paso);o.y=y}})};
+  colocar(ST.per,60);Object.keys(filas).sort((a,b)=>a-b).forEach((k,i)=>colocar(filas[k],180+i*150));
+}
+function altoMapa(){const ys=[...ST.soc.map(c=>c.y||0),...ST.per.map(p=>p.y||0),600];return Math.max(...ys)+80}
+// Estado vacío: la empresa recién creada se construye con sus documentos
+function pintarVacio(){
+  $('#carga').hidden=true;$$('.vista').forEach(x=>x.hidden=true);$('#tabs').hidden=true;
+  let v=$('#vacio');if(!v){v=h('section',{id:'vacio',class:'vacio-empresa'});$('main .wrap').prepend(v)}
+  v.hidden=false;
+  const otras=h('div',{class:'fila',style:'gap:8px;flex-wrap:wrap'});
+  v.replaceChildren(h('div',{class:'eyebrow',text:'Empezar en cero'}),h('h2',{text:'Construya el mapa con sus escrituras'}),
+    h('p',{class:'nota',text:'El mapa se dibuja solo con lo que dicen los documentos: mandan las escrituras. Empiece por la escritura de constitución de cada sociedad y siga con las compraventas, ampliaciones y nombramientos, por orden de fecha. Cada lectura se le propone y solo se aplica lo que usted confirme.'}),
+    h('ol',{class:'pasos-vacio'},h('li',{},h('b',{text:'Suba las escrituras'}),' (PDF con texto o escaneado, o fotos de las páginas). Los PDF con texto se leen en su navegador y gastan mucha menos IA.'),h('li',{},h('b',{text:'Revise la propuesta'}),': sociedad, socios, cargos y riesgos con su página.'),h('li',{},h('b',{text:'Siga con las cuentas'}),' y el resto de pestañas, que se llenan con lo que suba.')),
+    h('div',{class:'fila',style:'gap:10px;flex-wrap:wrap;margin-top:12px'},
+      h('button',{class:'btn oro',id:'vacioSubir',onclick:()=>elegirFichero({soc:'nueva'})},'Subir escrituras'),
+      h('button',{class:'btn',onclick:nuevaSociedadManual},'Crear una sociedad a mano')),
+    sample?'':h('p',{class:'aviso-modo',text:SIN_IA}),
+    h('p',{class:'nota',text:'Los archivos se leen en su navegador. En Atalaya se guarda el texto extraído y los datos que usted confirme, no el archivo.'}),otras);
+  if(window.A360.otrasConMapa)window.A360.otrasConMapa().then(L=>{if(L.length)otras.replaceChildren(h('span',{class:'nota',text:'Otras empresas de su cuenta con mapa:'}),...L.map(x=>h('button',{class:'btn',onclick:()=>window.Atalaya.platform.empresas.cambiar(x.id)},'Ver el mapa de '+x.nombre)))});
+}
+function nuevaSociedadManual(){
+  const f={nombre:h('input',{type:'text',placeholder:'Denominación social'}),cif:h('input',{type:'text',placeholder:'CIF'}),capital:h('input',{type:'number',placeholder:'Capital (€)'}),part:h('input',{type:'number',placeholder:'Número de participaciones'}),admin:h('input',{type:'text',placeholder:'Administración'})};
+  const b=h('button',{class:'btn oro'},'Crear');
+  b.onclick=async()=>{const n=f.nombre.value.trim();if(!n){toast('Escriba la denominación');return}const id='s'+Date.now().toString(36);
+    try{await db.doc('sociedades/'+id).set({id,nombre:n,corto:n.replace(/,?\s*S\.?[LA]\.?U?\.?$/i,'').slice(0,22),cif:f.cif.value.trim(),capital:+f.capital.value||null,participaciones:+f.part.value||null,nominal:null,admin:f.admin.value.trim(),papel:'Creada a mano: pendiente de escrituras',socios:[],documentada:false,valor:null});
+    await log('Sociedad creada a mano: '+n);$('#dlg').close();toast('Sociedad creada. Suba su escritura de constitución para completarla.')}catch(e){toast('No se ha podido crear: '+(e.message||e.code))}};
+  $('#dlgCuerpo').replaceChildren(h('div',{class:'modal-txt'},h('div',{class:'eyebrow',text:'Nueva sociedad'}),h('h2',{style:'font-family:var(--f-display);font-size:26px;margin:4px 0',text:'Crear una sociedad a mano'}),
+    h('p',{class:'nota',text:'Queda marcada «sin escrituras» hasta que suba su constitución: el mapa no da por buenos datos sin documento.'}),
+    h('div',{class:'form-g'},...Object.values(f),b)));$('#dlg').showModal();
+}
+/* Lectura barata: texto del PDF convertido a Markdown en el navegador (sin IA); solo los escaneos van como imagen */
+async function pdfAMarkdown(file){
+  if(!/pdf/i.test(file.type||file.name))return null;await window.A360.lib('pdf');
+  try{pdfjsLib.GlobalWorkerOptions.workerSrc=URL.createObjectURL(new Blob(["importScripts('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js')"],{type:'text/javascript'}))}catch(e){}
+  const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;let md=`# ${file.name}\n`,chars=0;
+  for(let i=1;i<=pdf.numPages;i++){const tc=await (await pdf.getPage(i)).getTextContent();const t=tc.items.map(x=>x.str+(x.hasEOL?'\n':' ')).join('').replace(/[ \t]+/g,' ').trim();chars+=t.length;md+=`\n## Página ${i}\n\n${t}\n`}
+  return {md,paginas:pdf.numPages,conTexto:chars/pdf.numPages>300};
+}
+let ultimasPaginas=[];
+async function miniPagina(n){const b=ultimasPaginas[(+n||1)-1];if(!b)return null;
+  try{const bmp=await createImageBitmap(b);const w=Math.min(900,bmp.width),cv=document.createElement('canvas');cv.width=w;cv.height=Math.round(bmp.height*w/bmp.width);cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height);return cv.toDataURL('image/jpeg',0.55)}catch(e){return null}}
+/* Cola de documentos: varios a la vez se leen uno detrás de otro */
+let COLA=[];
+function encolar(files){COLA.push(...files);if(!$('#dlg').open)procesarSiguiente()}
+function procesarSiguiente(){const x=COLA.shift();if(!x)return;const ant=subidaCtx||{};subidaCtx={soc:ant.soc||(ST.soc.length?'':'nueva'),faltante:ant.faltante||null};trasFichero(x.file||x,{auto:!!sample,quedan:COLA.length})}
+/* Barra de Atalaya: empresa activa y contador de créditos */
+function pintarBarraAtalaya(){
+  const C=window.A360.contador;const bc=$('#btnCreditos');if(!C||!bc)return;
+  if(!sample){bc.hidden=false;$('#credTxt').textContent='IA no disponible';bc.title=SIN_IA;bc.onclick=()=>toast(SIN_IA);return}
+  C.onCambio(r=>{$('#credTxt').textContent=r.texto;const bar=$('#credBar');bar.style.width=Math.min(100,r.pct)+'%';bar.style.background=r.pct>=90?'var(--rojo)':r.pct>=70?'var(--ambar)':'var(--gold)';bc.title=r.detalle});
+  bc.onclick=()=>{const r=C.resumen();
+    $('#dlgCuerpo').replaceChildren(h('div',{class:'modal-txt'},h('div',{class:'eyebrow',text:'Uso de IA · '+GRP.nombre}),h('h2',{style:'font-family:var(--f-display);font-size:26px;margin:4px 0',text:`${Math.round(r.pct)} % de la IA disponible`}),
+      h('div',{class:'progreso',style:'margin:10px 0'},h('i',{style:`width:${Math.min(100,r.pct)}%`})),
+      h('p',{class:'nota',text:r.detalle}),
+      h('p',{class:'nota',text:'Es la misma cuota de IA que el resto de Atalaya. En el mapa, una pregunta cuenta como una consulta; leer una escritura o redactar un acta a fondo, como dos; cada cuatro páginas escaneadas que se leen como imagen suman una más, y un documento muy largo, otra (como mucho, seis por lectura). Los PDF con texto se leen sin imágenes y gastan menos.'}),
+      h('p',{class:'nota',text:'Al llegar al límite se paran las lecturas con IA; el resto del mapa sigue funcionando.'})));$('#dlg').showModal()};
+}
+let ultimoMd=null;
+function selSocActas(){const L=ST.soc.filter(c=>c.documentada);if(L.length<2)return null;return h('select',{'aria-label':'Sociedad del acta',style:'width:auto',onchange:e=>{SOCX=socxDe(socById(e.target.value));pintarActas()}},L.map(c=>h('option',{value:c.id,selected:c.id===SOCX.id,text:c.corto})))}
+// Cada socio leído de una escritura se enlaza con su nodo: sociedad del mapa o persona
+async function refSocio(x){const n=String(x.nombre||'').trim(),nn=slug(n);
+  const soc=ST.soc.find(c=>slug(c.nombre)===nn||slug(c.corto)===nn);if(soc)return {ref:soc.id,tipo:'grupo'};
+  if(x.es_sociedad)return {ref:null,tipo:'tercero'};
+  const id='p-'+nn;if(!ST.per.find(p=>p.id===id)){const corto=n.replace(/^(don|doña|d\.|dña\.)\s+/i,'').split(/\s+/)[0];await db.doc('personas/'+id).set({id,nombre:corto,completo:n,familia:true})}
+  return {ref:id,tipo:'familia'}}
+async function sociosConRef(L,nombre){const out=[];for(const x of L){const r=await refSocio(x);out.push({nombre:x.nombre,pct:x.pct==null?null:+x.pct,part:x.participaciones??null,tipo:r.tipo,ref:r.ref,nota:'Leído de '+nombre})}return out}
+
+/* ---------- navegación y arranque ---------- */
+const VISTAS=['mapa','riesgos','supuestos','docs','cta','inm','movs','trib','legal','inf','actas'];
+function vista(v){if(!VISTAS.includes(v))v='mapa';$$('#tabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.v===v)));$$('.vista').forEach(x=>x.hidden=x.id!=='v-'+v);try{localStorage.setItem('mapa_vista',v)}catch(e){}if(location.hash.slice(1)!==v){try{history.replaceState(null,'','#'+v)}catch(e){}}if(v==='inf')pintarInformes()}
+addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(VISTAS.includes(v)&&ST.soc.length)vista(v)});
+function repintar(){actualizarGRP();if(!ST.soc.length){if(ST._cargado)pintarVacio();return}if($('#vacio'))$('#vacio').hidden=true;$('#carga').hidden=true;$('#tabs').hidden=false;if($$('.vista').every(x=>x.hidden)){let v=location.hash.slice(1);if(!VISTAS.includes(v)){try{v=localStorage.getItem('mapa_vista')||'mapa'}catch(e){v='mapa'}}vista(v)}
+  const fs=$('#fSoc'),prev=fs.value;fs.replaceChildren(h('option',{value:'',text:'Todas las sociedades'}),...ST.soc.filter(c=>c.documentada).map(c=>h('option',{value:c.id,text:c.corto})));fs.value=prev;
+  const ss=$('#sSoc'),pv=ss.value;ss.replaceChildren(...ST.soc.filter(c=>c.documentada).map(c=>h('option',{value:c.id,text:c.corto})));ss.value=pv||GRP.dom;if(!$('#sCampos').children.length||pv!==ss.value)camposSupuesto();
+  pintarKpis();pintarMapa();pintarPanel();pintarRiesgos();pintarSupuesto();pintarGuardados();pintarDocs();pintarMovs();pintarLegal();pintarInmuebles();pintarCuentas();pintarInformes();pintarTributaria();pintarActas();pintarUltAct()}
+$$('#tabs button').forEach(b=>b.onclick=()=>vista(b.dataset.v));
+$('#verFam').onchange=e=>{verFam=e.target.checked;pintarMapa()};
+['#fNivel','#fEstado','#fSoc'].forEach(s=>$(s).onchange=pintarRiesgos);
+$('#sTipo').onchange=camposSupuesto;$('#sSoc').onchange=camposSupuesto;$('#sAnadir').onclick=anadirAccion;$('#sGuardar').onclick=guardarSupuesto;$('#sLimpiar').onclick=()=>{supuesto=[];pintarSupuesto()};
+$('#dlgCerrar').onclick=()=>$('#dlg').close();
+$('#subirNueva').onclick=()=>elegirFichero({});
+$('#falActualizar').onclick=actualizarFaltantes;$('#estActualizar').onclick=actualizarEstrategias;$('#estActualizar2').onclick=actualizarEstrategias;$('#falDocumento').onclick=documentoFaltantes;
+$('#inmNuevo').onclick=()=>nuevoInmueble(sel);
+$('#ctaSoc').onchange=e=>{ctaSoc=e.target.value;pintarCuentas()};$('#ctaSubir').onclick=()=>subirCuentas(ctaSoc==='__todas'?'':ctaSoc);
+$('#ficheroCuentas').onchange=e=>{const f=e.target.files[0];if(f)leerCuentas(f)};
+$('#fichero').onchange=e=>{const L=[...e.target.files];if(L.length)encolar(L)};
+
+$('#btnActTodo').onclick=actualizarTodo;$('#btnInfAse').onclick=generarInformeAsesoria;
+const COLS={docsoc:'dso',actas:'act',tributaria:'trib',cuentas:'cue',fiscal:'fis',inmuebles:'inm',normas:'nor',estrategias:'est',sociedades:'soc',personas:'per',riesgos:'rie',faltantes:'fal',movimientos:'mov',escrituras:'esc',supuestos:'sup',historial:'his'};
+let pend=null;function programar(){if(pend)return;pend=requestAnimationFrame(()=>{pend=null;repintar()})}
+async function arrancar(){
+  const PL=window.Atalaya&&window.Atalaya.platform;
+  if(PL){const ok=await PL.guard();if(!ok)return;PL.mountAccount($('#account'));}
+  if(window.Atalaya&&window.Atalaya.sky)window.Atalaya.sky();
+  let P;try{P=await window.A360.iniciar(t=>toast(t))}catch(e){$('#carga').textContent='No se ha podido abrir el mapa: '+(e.message||e.code);return}
+  db=P.db;sample=P.sample;pintarBarraAtalaya();actualizarGRP();
+  if(window.A360.empresa&&window.A360.empresa.modelo){const ej=$('#avisoEjemplo');if(ej){ej.hidden=false;ej.replaceChildren(h('span',{text:'Empresa modelo: el mapa es un grupo de ejemplo con datos inventados, guardado solo en este navegador. '}),h('button',{class:'btn',type:'button',onclick:()=>{if(confirm('¿Volver al grupo de ejemplo de partida? Se pierde lo que haya cambiado en el mapa de la empresa modelo.'))window.A360.restablecerEjemplo()}},'Volver al ejemplo de partida'))}}
+  db.doc('config/general').onSnapshot(s=>{const d=(s&&s.data&&s.data())||{};ST.carpetaGrupo='';ST.ultAct=d.ultima_actualizacion||null;pintarUltAct()});
+  db.doc('config/estrategia').onSnapshot(s=>{const d=s&&s.data&&s.data();if(d){ST.cfgEst=d;ST.estAct=d.actualizado?String(d.actualizado).slice(0,16).replace('T',' '):null;programar()}});
+  for(const [col,k] of Object.entries(COLS)){db.collection(col).onSnapshot(snap=>{ST[k]=snap.docs.map(d=>({id:d.id,...d.data()}));if(k==='soc')ST._cargado=true;programar()},err=>{toast('Error al leer '+col+': '+(err.message||err.code))})}
+  const AT=window.Atalaya;if(AT&&AT.assistant&&window.top===window.self)AT.assistant.init({page:'mapa'});
+  window.A360.listo=true;
+}
+window.A360.vista=v=>vista(v);
+window.A360.estado=()=>ST;
+arrancar();
+})();

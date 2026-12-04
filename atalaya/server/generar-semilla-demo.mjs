@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 const AQUI = path.dirname(fileURLToPath(import.meta.url)), WEB = path.resolve(AQUI, '..');
 const ctx = { window: {}, console };
 ctx.window.window = ctx.window; vm.createContext(ctx);
-['js/sectors.js', 'js/engine.js'].forEach((f) => vm.runInContext(fs.readFileSync(path.join(WEB, f), 'utf8'), ctx, { filename: f }));
+['js/sectors.js', 'js/engine.js', 'js/mapa/ejemplo.js'].forEach((f) => vm.runInContext(fs.readFileSync(path.join(WEB, f), 'utf8'), ctx, { filename: f }));
 const A = ctx.window.Atalaya;
 const r0 = (x) => Math.round(x);
 
@@ -136,6 +136,13 @@ const semilla = {
     esencial: plan([CLIENTES[0]].map((c) => Object.assign({}, c, { id: 'principal' })), false)
   }
 };
+/* Mapa societario de ejemplo (js/mapa/ejemplo.js): un grupo familiar inventado por plan, en la empresa que se enseña.
+   Cada documento va en su propia clave «mapa/<empresa>/<colección>/<id>», como los guarda el servidor (/api/mapa). */
+const conMapa = (datos, emp, variante) => { for (const [ruta, d] of Object.entries(ctx.window.A360.ejemploMapa(variante))) datos[`mapa/${emp}/${ruta}`] = d; };
+conMapa(semilla.planes.consultora, 'dc1', 'brezovia');
+conMapa(semilla.planes.grupos, 'principal', 'teralba');
+conMapa(semilla.planes.profesional, 'principal', 'brezovia');
+conMapa(semilla.planes.esencial, 'principal', 'brezovia');
 // Comprobación: el veredicto del simulador de cada empresa (para que la cartera tenga verdes, ámbar y rojos)
 for (const [p, datos] of Object.entries(semilla.planes)) {
   const v = Object.entries(datos).filter(([k]) => k.startsWith('simulador')).map(([k, s]) => { const st = Object.assign(A.defaultState(), JSON.parse(JSON.stringify(s))); let r = null; try { r = A.analyze(st, A.scenarioMods(st, 'base')); } catch (e) { return `${k}: error ${e.message}`; } return `${s.empresaNombre}: ${r.verdict.titulo}`; });

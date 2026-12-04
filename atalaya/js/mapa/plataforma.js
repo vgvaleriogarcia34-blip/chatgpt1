@@ -1,0 +1,214 @@
+/* Atalaya 360° · Mapa societario · conexión con la plataforma de Atalaya
+ *
+ * Da al mapa (js/mapa/mapa.js) la misma interfaz que tenía como artefacto, pero sobre Atalaya:
+ *  · Empresa activa: la de Atalaya (Atalaya.platform.empresas), con su selector de la barra superior.
+ *  · db (colecciones y documentos «colección/id», con get, set, update, add, delete y onSnapshot): en el servidor de
+ *    Atalaya, por cuenta y por empresa (/api/mapa/<empresa>). El servidor solo deja tocar las empresas de la cuenta de
+ *    la sesión. La empresa modelo (Valdenorte) y el modo sin servidor guardan en este navegador, con un grupo de ejemplo.
+ *  · sample (IA): /api/mapa/<empresa>/ia, con la cuota de IA de Atalaya; las páginas escaneadas van como imágenes JPEG.
+ *  · Los documentos se eligen desde el ordenador (PDF, imágenes, Excel) y se leen en el navegador: se guarda el texto
+ *    extraído y los datos del mapa, no el archivo.
+ *  · Descargas normales del navegador.
+ *  · Contador: el uso de IA real de la cuenta (y de la empresa en Consultora y Grupos), no créditos propios.
+ */
+(function () {
+  'use strict';
+  const A = (window.A360 = window.A360 || {});
+  const AT = window.Atalaya || {};
+  const P = () => AT.platform;
+  const hoy = () => new Date().toISOString();
+  const clon = (x) => (x == null ? x : JSON.parse(JSON.stringify(x)));
+  const partes = (p) => String(p).split('/').filter(Boolean);
+  const nuevoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const fechaCorta = (iso) => { const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]}` : iso; };
+
+  /* ---------- Base de documentos con caché en memoria ----------
+     almacen: { cargar() → {ruta: datos}, guardar(ruta, datos|null), leer(ruta) (opcional, para lo que no viene en la carga) }
+     Los documentos de partida (base normativa y fiscal) están «de serie»: se ven sin guardarse y se guardan al cambiarlos. */
+  function crearDb(almacen, deSerie) {
+    let datos = {};
+    const virtual = new Set();
+    const oyentes = new Set();
+    const avisar = () => Promise.resolve().then(() => oyentes.forEach((f) => { try { f(); } catch (e) { console.error(e); } }));
+    const ruta2 = (p) => { const q = partes(p); if (q.length !== 2 || q.some((x) => x === '..' || x === '.')) throw Object.assign(new Error('Ruta no permitida'), { code: 'aislamiento' }); return q.join('/'); };
+    const comprobar = (v) => { if (v && typeof v === 'object' && v.empresa_id && A.empresa && v.empresa_id !== A.empresa.id) throw Object.assign(new Error('El dato pertenece a otra empresa: no se guarda'), { code: 'aislamiento' }); };
+    async function escribir(ruta, v) {
+      comprobar(v);
+      await almacen.guardar(ruta, v);
+      if (v == null) delete datos[ruta]; else datos[ruta] = clon(v);
+      virtual.delete(ruta);
+      avisar();
+    }
+    function doc(p) {
+      const ruta = ruta2(p), id = partes(ruta).pop();
+      const snap = () => ({ id, exists: ruta in datos, data: () => clon(datos[ruta]) });
+      return {
+        id, path: ruta,
+        async get() { if (!(ruta in datos) && almacen.leer) { const v = await almacen.leer(ruta); if (v != null) return { id, exists: true, data: () => clon(v) }; } return snap(); },
+        set: (v, o) => escribir(ruta, o && o.merge ? Object.assign({}, datos[ruta] || {}, clon(v)) : clon(v)),
+        async update(v) { if (!(ruta in datos)) throw Object.assign(new Error('No existe ' + ruta), { code: 'not_found' }); return escribir(ruta, Object.assign({}, datos[ruta], clon(v))); },
+        delete: () => escribir(ruta, null),
+        onSnapshot(cb) { const f = () => cb(snap()); oyentes.add(f); f(); return () => oyentes.delete(f); }
+      };
+    }
+    function collection(col) {
+      col = partes(col).join('/'); if (!/^[\w-]+$/.test(col)) throw Object.assign(new Error('Colección no permitida'), { code: 'aislamiento' });
+      const lista = () => Object.keys(datos).filter((k) => k.startsWith(col + '/')).sort().map((k) => ({ id: k.slice(col.length + 1), data: () => clon(datos[k]) }));
+      return {
+        path: col,
+        doc: (id) => doc(col + '/' + (id || nuevoId())),
+        async add(v) { const d = doc(col + '/' + nuevoId()); await d.set(v); return d; },
+        async get() { const docs = lista(); return { docs, size: docs.length, empty: !docs.length }; },
+        onSnapshot(cb) { const f = () => { const docs = lista(); cb({ docs, size: docs.length, empty: !docs.length }); }; oyentes.add(f); f(); return () => oyentes.delete(f); }
+      };
+    }
+    return {
+      doc, collection,
+      async cargar() {
+        datos = Object.assign({}, await almacen.cargar());
+        const hay = new Set(Object.keys(datos).map((k) => k.split('/')[0]));
+        for (const [ruta, v] of Object.entries(deSerie || {})) if (!hay.has(ruta.split('/')[0])) { datos[ruta] = clon(v); virtual.add(ruta); }
+        // Un dato de serie que se cambia se guarda entero (update sobre un documento que aún no está guardado)
+        return datos;
+      },
+      vacia: () => !Object.keys(datos).some((k) => !virtual.has(k)),
+      _datos: () => datos
+    };
+  }
+
+  // Base normativa y fiscal de partida (js/mapa/conocimiento.js)
+  function deSerie() {
+    const C = window.A360_CONOCIMIENTO, out = {}; if (!C) return out;
+    C.NORMAS.forEach((n) => { out['normas/' + n.id] = n; });
+    C.FISCAL.forEach((f) => { out['fiscal/' + f.ano] = f; });
+    return out;
+  }
+
+  /* ---------- Almacenes ---------- */
+  function almacenServidor(emp) {
+    const base = '/mapa/' + encodeURIComponent(emp);
+    return {
+      tipo: 'servidor',
+      async cargar() { const r = await P().api(base); A.cuotaInicial = r.cuota; A.espacio = { bytes: r.bytes, limite: r.limite }; return r.docs || {}; },
+      async guardar(ruta, v) { if (v == null) await P().api(base + '/d/' + ruta, { method: 'DELETE', body: '{}' }); else await P().api(base + '/d/' + ruta, { method: 'PUT', body: JSON.stringify({ v }) }); },
+      async leer(ruta) { const r = await P().api(base + '/d/' + ruta); return r ? r.v : null; }
+    };
+  }
+  function almacenLocal(clave, ejemplo) {
+    const LS = { get() { try { return JSON.parse(localStorage.getItem(clave) || 'null'); } catch (e) { return null; } }, set(v) { try { localStorage.setItem(clave, JSON.stringify(v)); return true; } catch (e) { return false; } } };
+    return {
+      tipo: 'local',
+      async cargar() { let d = LS.get(); if (!d && ejemplo && A.ejemploMapa) { d = A.ejemploMapa(ejemplo); LS.set(d); } return d || {}; },
+      async guardar(ruta, v) { const d = LS.get() || {}; if (v == null) delete d[ruta]; else d[ruta] = v; if (!LS.set(d)) throw new Error('No queda sitio en este navegador para guardar el mapa.'); },
+      reiniciar() { try { localStorage.removeItem(clave); } catch (e) { /* nada */ } }
+    };
+  }
+
+  /* ---------- Contador de IA: la cuota real de Atalaya ---------- */
+  function contador() {
+    let cuota = null; const oyentes = new Set();
+    const resumen = () => {
+      if (!cuota) return { pct: 0, texto: 'IA', detalle: 'Uso de IA de su cuenta.', cuota: null };
+      const e = cuota.empresa, c = cuota.cuenta;
+      const pe = e ? Math.max(e.mes / e.limMes, e.dia / e.limDia) : 0, pc = c.limite ? c.usado / c.limite : 0, pct = Math.min(100, Math.max(pe, pc) * 100);
+      const n = (x) => (Math.round(x * 100) / 100).toLocaleString('es-ES');
+      const d = new Date(), reinicio = new Date(d.getFullYear(), d.getMonth() + 1, 1).toISOString().slice(0, 10);
+      const detalle = (e ? `Esta empresa: ${n(e.mes)} de ${e.limMes} consultas este mes (se renueva el ${fechaCorta(reinicio)}) y ${n(e.dia)} de ${e.limDia} hoy. ` : '') + `Su cuenta: ${n(c.usado)} de ${c.limite} consultas hoy (se renueva mañana).` + (cuota.demo ? ' Cuenta de demostración: con un tope diario de uso de IA compartido por quienes la usan.' : '');
+      return { pct, texto: `IA ${Math.round(pct)} %`, detalle, cuota };
+    };
+    return {
+      poner(q) { if (!q) return; const antes = resumen().pct; cuota = q; const r = resumen(); oyentes.forEach((f) => f(r)); for (const u of [70, 90]) if (antes < u && r.pct >= u && A._aviso) A._aviso(`Ha usado el ${u} % de la IA disponible. ${r.detalle}`); },
+      resumen, onCambio: (f) => { oyentes.add(f); f(resumen()); return () => oyentes.delete(f); },
+      async refrescar() { if (A.modo !== 'atalaya' || !A.empresa) return; try { const r = await P().api('/mapa/' + encodeURIComponent(A.empresaServidor) + '/ia'); this.poner(r.cuota); } catch (e) { /* se queda como estaba */ } }
+    };
+  }
+
+  /* ---------- IA ---------- */
+  // Cada imagen se reduce a JPEG de 1.600 píxeles de lado como mucho (las páginas escaneadas ya llegan así de pdf.js)
+  async function aJpeg(blob, lado, calidad) {
+    const bmp = await createImageBitmap(blob);
+    const f = Math.min(1, lado / Math.max(bmp.width, bmp.height)), cv = document.createElement('canvas');
+    cv.width = Math.round(bmp.width * f); cv.height = Math.round(bmp.height * f);
+    const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(bmp, 0, 0, cv.width, cv.height);
+    return cv.toDataURL('image/jpeg', calidad).split(',')[1];
+  }
+  async function imagenes(lista) {
+    for (const [lado, cal] of [[1600, 0.72], [1300, 0.6], [1000, 0.5]]) {
+      const out = [];
+      for (const b of lista) out.push({ media_type: 'image/jpeg', data: await aJpeg(b, lado, cal) });
+      if (out.reduce((a, x) => a + x.data.length, 0) < 10 * 1024 * 1024) return out;
+    }
+    throw new Error('Las páginas pesan demasiado para leerlas de una vez. Suba el documento en varias partes.');
+  }
+  function crearSample(empServidor, cnt) {
+    async function llamar(entrada, opts, json) {
+      opts = opts || {};
+      const body = { tier: opts.modelTier === 'complex' ? 'complex' : '', json, tarea: opts.tarea || '' };
+      if (Array.isArray(entrada)) body.messages = entrada.map((m) => ({ role: m.role, content: typeof m.content === 'string' ? m.content : (m.content || []).map((x) => x.text || '').join('\n') }));
+      else body.prompt = String(entrada || '');
+      if (opts.images && opts.images.length) body.images = await imagenes(opts.images);
+      const r = await P().api('/mapa/' + encodeURIComponent(empServidor) + '/ia', { method: 'POST', body: JSON.stringify(body) });
+      cnt.poner(r.cuota);
+      return r;
+    }
+    const f = async (entrada, opts) => { const r = await llamar(entrada, opts, false); if (opts && opts.onText) { try { opts.onText({ text: r.text }); } catch (e) { /* nada */ } } return { text: r.text }; };
+    f.json = async (entrada, opts) => (await llamar(entrada, opts, true)).datos;
+    f.limits = async () => ({ images: { maxCount: 14 } });
+    return f;
+  }
+
+  /* ---------- Descargas normales del navegador ---------- */
+  const descargas = {
+    async save({ filename, data }) {
+      const blob = data instanceof Blob ? data : new Blob([data]);
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename || 'archivo'; a.rel = 'noopener';
+      document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+    }
+  };
+  A.descargas = descargas;
+
+  /* ---------- Lectores y generador de PDF, a demanda desde cdnjs (como js/docs.js) ---------- */
+  const CDN = 'https://cdnjs.cloudflare.com/ajax/libs/';
+  const LIBS = { pdf: ['pdf.js/3.11.174/pdf.min.js', () => window.pdfjsLib], xlsx: ['xlsx/0.18.5/xlsx.full.min.js', () => window.XLSX], html2pdf: ['html2pdf.js/0.10.1/html2pdf.bundle.min.js', () => window.html2pdf] };
+  const cargando = {};
+  A.lib = function (k) {
+    const [src, ok] = LIBS[k]; if (ok()) return Promise.resolve(ok());
+    if (!cargando[k]) cargando[k] = new Promise((res, rej) => { const s = document.createElement('script'); s.src = CDN + src; s.onload = () => res(ok()); s.onerror = () => { delete cargando[k]; rej(new Error('No se ha podido cargar el lector necesario. Compruebe la conexión y vuelva a intentarlo.')); }; document.head.appendChild(s); });
+    return cargando[k];
+  };
+  A.fechaCorta = fechaCorta;
+
+  /* ---------- Arranque: la empresa activa de Atalaya ---------- */
+  A.modo = 'local';
+  A.iniciar = async function (aviso) {
+    A._aviso = aviso || ((t) => console.log(t));
+    const pl = P();
+    const e = pl && pl.empresas && pl.empresas.activa ? pl.empresas.activa() : null;
+    const emp = (e && e.id) || 'principal';
+    const servidor = pl && pl.mode === 'server' && emp !== 'modelo';
+    const u = (pl && pl.user) || {};
+    const almacen = servidor ? almacenServidor(emp) : almacenLocal(`atalaya.mapa.${u.id || 'anon'}.${emp}`, emp === 'modelo' ? 'modelo' : null);
+    A.modo = servidor ? 'atalaya' : 'local';
+    A.empresaServidor = emp === 'modelo' ? 'principal' : emp; // la IA de la empresa modelo cuenta como la principal
+    A.almacen = almacen;
+    const db = crearDb(almacen, deSerie());
+    const datos = await db.cargar();
+    const cfg = datos['config/general'] || {};
+    const nombre = (e && e.nombre) || u.empresa || 'Mi empresa';
+    A.empresa = { id: emp, nombre, corto: nombre.replace(/,?\s*S\.?[LA]\.?U?\.?$/i, '').slice(0, 28), contexto: cfg.contexto || (e && e.actividad ? 'empresa de ' + String(e.actividad).toLowerCase() : 'empresa familiar que usa el Mapa societario de Atalaya 360°'), cabecera: cfg.cabecera || null, modelo: emp === 'modelo', ejemplo: !!cfg.ejemplo };
+    A.db = db;
+    A.contador = contador();
+    if (A.cuotaInicial) A.contador.poner(A.cuotaInicial);
+    const conIA = !!(pl && pl.mode === 'server' && pl.serverInfo && pl.serverInfo.ia);
+    A.sample = conIA ? crearSample(A.empresaServidor, A.contador) : null;
+    if (conIA && !A.cuotaInicial) A.contador.refrescar();
+    return { empresa: A.empresa, db, sample: A.sample, mcp: null };
+  };
+  // Otras empresas de la cuenta que ya tienen mapa (para ofrecerlas en el mapa vacío)
+  A.otrasConMapa = async function () {
+    const pl = P(); if (!pl || pl.mode !== 'server') return [];
+    try { const r = await pl.api('/mapa'); const lista = pl.empresas.lista(); return Object.entries(r.empresas || {}).filter(([id, n]) => n && id !== (A.empresa && A.empresa.id)).map(([id, n]) => ({ id, n, nombre: (lista.find((x) => x.id === id) || {}).nombre || id })).filter((x) => lista.some((y) => y.id === x.id)); } catch (e) { return []; }
+  };
+  // La empresa modelo vuelve a su grupo de ejemplo
+  A.restablecerEjemplo = function () { if (A.almacen && A.almacen.reiniciar) { A.almacen.reiniciar(); location.reload(); } };
+})();

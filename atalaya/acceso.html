@@ -101,6 +101,13 @@
   if (resetToken) { h = ''; try { history.replaceState(null, '', location.pathname); } catch (e) { /* sin historial */ } }
   // Código de prueba en el enlace (acceso.html?codigo=…): abre el alta con el código escrito
   const codigoUrl = (new URLSearchParams(location.search).get('codigo') || '').trim().slice(0, 40);
+  // Entrada desde una página de producto (acceso.html?destino=mapa): al entrar se va a ese mundo y no al puesto de mando.
+  // Se recuerda un día en el navegador para cuando el alta pasa por la pasarela de pago y vuelve al puesto de mando.
+  const DESTINOS = { mapa: 'mapa.html' };
+  const destino = DESTINOS[(new URLSearchParams(location.search).get('destino') || '').toLowerCase()] || 'portal.html';
+  if (destino !== 'portal.html') { try { localStorage.setItem('atalaya.destino', JSON.stringify({ p: destino, t: Date.now() })); } catch (e) { /* sin almacenamiento */ } }
+  if (destino === 'mapa.html' && $('#notice')) $('#notice').insertAdjacentHTML('beforeend', '<div class="alert info" id="avisoDestino">Al entrar irá directamente al Mapa societario, con la misma cuenta que el resto de Atalaya 360°.</div>');
+  const entrar = () => { if (destino !== 'portal.html') { try { localStorage.removeItem('atalaya.destino'); } catch (e) { /* nada */ } } location.href = destino; };
   const planSel = (h.match(/^alta-(esencial|profesional|consultora|grupos)/) || [])[1] || 'profesional';
   const planIni = planSel === 'grupos' ? 'profesional' : planSel;
   // Sectores de la ficha de la empresa (los mismos que en el simulador)
@@ -146,7 +153,7 @@
     const u = await P.me();
     const acc = P.accessOf(u);
     // Con la sesión abierta, «Probar» un plan desde la página comercial lleva a cambiar de plan dentro de la aplicación
-    if (u && acc.ok) { const quiere = (h.match(/^alta-(esencial|profesional|consultora|grupos)/) || [])[1]; location.href = 'portal.html' + (quiere && quiere !== u.plan ? '#plan-' + quiere : ''); return; }
+    if (u && acc.ok) { const quiere = (h.match(/^alta-(esencial|profesional|consultora|grupos)/) || [])[1]; if (quiere && quiere !== u.plan) location.href = 'portal.html#plan-' + quiere; else entrar(); return; }
     if (u && !acc.ok) payScreen(u, acc.motivo);
     else if (h === 'pago' || h === 'bloqueado' || h === 'tarjeta') $('#notice').insertAdjacentHTML('beforeend', '<div class="alert warn">Entre con su cuenta para continuar: verá su plan y cómo activarlo, y podrá descargar sus datos.</div>');
   });
@@ -181,7 +188,7 @@
       // Con la verificación en dos pasos no se entra solo con el enlace: hay que entrar con la contraseña nueva y el código
       if (!u) { show('in'); $('#inMsg').textContent = 'Contraseña cambiada. Entre con ella y con el código de su aplicación.'; $('#inCodeL').hidden = false; return; }
       const acc = P.accessOf(u);
-      if (acc.ok) location.href = 'portal.html'; else { $('#rsMsg').textContent = ''; payScreen(u, acc.motivo); }
+      if (acc.ok) entrar(); else { $('#rsMsg').textContent = ''; payScreen(u, acc.motivo); }
     } catch (err) { $('#rsMsg').textContent = err.message; }
   };
   $('#fIn').onsubmit = async (e) => {
@@ -189,7 +196,7 @@
     try {
       const u = await P.login($('#inEmail').value, $('#inPass').value, $('#inCodeL').hidden ? '' : $('#inCode').value.trim());
       const acc = P.accessOf(u);
-      if (acc.ok) location.href = 'portal.html'; else { $('#inMsg').textContent = ''; payScreen(u, acc.motivo); }
+      if (acc.ok) entrar(); else { $('#inMsg').textContent = ''; payScreen(u, acc.motivo); }
     } catch (err) {
       $('#inMsg').textContent = err.message;
       // La cuenta tiene verificación en dos pasos: se pide el código y se vuelve a enviar con él
@@ -227,7 +234,7 @@
       }
       // El nombre y el sector van a la ficha de la empresa principal
       try { await P.fichaInicial(ficha); } catch (x) { /* se completa en la ficha */ }
-      location.href = 'portal.html';
+      entrar();
     } catch (err) {
       // Código de prueba no válido: el aviso va debajo del campo (el mismo para cualquier motivo)
       if ((err.body && err.body.codigo) || (err.status === 429 && $('#upCod').value.trim())) { $('#upMsg').textContent = ''; marcar('#upCod', err.message); $('#upCod').focus(); return; }

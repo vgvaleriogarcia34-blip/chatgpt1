@@ -314,6 +314,9 @@ const D = sql ? {
   del: (c, k) => { rotarCopias(); stmt('DELETE FROM datos WHERE cuenta = ? AND clave = ?').run(c, k); },
   tamanos: (c) => Object.fromEntries(stmt('SELECT clave, bytes FROM datos WHERE cuenta = ?').all(c).map((r) => [r.clave, r.bytes])),
   borrarCuenta: (c) => { stmt('DELETE FROM datos WHERE cuenta = ?').run(c); stmt('DELETE FROM mercado WHERE cuenta = ?').run(c); },
+  // Claves que empiezan por un prefijo (documentos del mapa societario: «mapa/<empresa>/…»), con su tamaño
+  prefijo: (c, p) => stmt('SELECT clave, v, bytes FROM datos WHERE cuenta = ? AND clave >= ? AND clave < ? ORDER BY clave').all(c, p, p + '\uffff').map((r) => ({ clave: r.clave, v: JSON.parse(r.v), bytes: r.bytes })),
+  borrarPrefijo: (c, p) => { rotarCopias(); stmt('DELETE FROM datos WHERE cuenta = ? AND clave >= ? AND clave < ?').run(c, p, p + '\uffff'); },
   mercado: (c) => { const r = stmt('SELECT v FROM mercado WHERE cuenta = ?').get(c); return r ? JSON.parse(r.v) : null; },
   setMercado: (c, a) => { rotarCopias(); stmt('INSERT INTO mercado (cuenta, v, actualizado) VALUES (?, ?, ?) ON CONFLICT(cuenta) DO UPDATE SET v = excluded.v, actualizado = excluded.actualizado').run(c, JSON.stringify(a), now()); }
 } : {
@@ -325,6 +328,8 @@ const D = sql ? {
     return tamanos.get(c);
   },
   borrarCuenta: (c) => { delete db.data[c]; delete db.mercado[c]; tamanos.delete(c); save(); },
+  prefijo: (c, p) => Object.keys(db.data[c] || {}).filter((k) => k.startsWith(p)).sort().map((k) => ({ clave: k, v: db.data[c][k], bytes: D.tamanos(c)[k] || 0 })),
+  borrarPrefijo: (c, p) => { Object.keys(db.data[c] || {}).filter((k) => k.startsWith(p)).forEach((k) => { delete db.data[c][k]; delete D.tamanos(c)[k]; }); save(); },
   mercado: (c) => db.mercado[c] || null,
   setMercado: (c, a) => { db.mercado[c] = a; save(); }
 };
@@ -1076,11 +1081,12 @@ function send(res, code, body) {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(body));
 }
-function readBody(req) {
+function readBody(req, max) {
+  max = max || MAX_BODY;
   return new Promise((resolve, reject) => {
-    if (+req.headers['content-length'] > MAX_BODY) { req.resume(); return reject(fallo(413, 'Petición demasiado grande')); }
+    if (+req.headers['content-length'] > max) { req.resume(); return reject(fallo(413, 'Petición demasiado grande')); }
     let size = 0, roto = false; const chunks = [];
-    req.on('data', (c) => { if (roto) return; size += c.length; if (size > MAX_BODY) { roto = true; chunks.length = 0; reject(fallo(413, 'Petición demasiado grande')); } else chunks.push(c); });
+    req.on('data', (c) => { if (roto) return; size += c.length; if (size > max) { roto = true; chunks.length = 0; reject(fallo(413, 'Petición demasiado grande')); } else chunks.push(c); });
     req.on('end', () => { if (roto) return; try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); } catch { reject(fallo(400, 'JSON no válido')); } });
     req.on('error', reject);
   });
@@ -1172,7 +1178,7 @@ const IA_DEMO_EUR_DIA = num('IA_DEMO_EUR_DIA', 1.5);
 const MSG_IA_DEMO = 'Por hoy se ha alcanzado el uso de IA previsto para la demostración. Vuelve a estar disponible mañana.';
 // Qué funciones de IA abre cada plan (como P.puede en js/platform.js); null = todos los planes
 const IA_PLAN = {
-  chat: null, extract: null,
+  chat: null, extract: null, mapa: null, // el mapa societario, en todos los planes
   escucha: { planes: ['consultora'], msg: 'La lectura con IA de la auditoría integral está incluida en el plan Consultora.' },
   mercado: { planes: ['profesional', 'consultora', 'grupos'], msg: 'El agente de mercado forma parte del sistema estratégico, incluido desde el plan Profesional.' }
 };
@@ -1257,7 +1263,7 @@ Si expresa una preocupación, identifica qué indicadores y variables de la empr
 Cuando analices o valores la empresa, redacta como un consultor de dirección que informa a su cliente. El sujeto es la empresa, nunca la aplicación. Empieza por la conclusión; apóyala en la cifra con su unidad y su periodo y, si existe, en la comparación con el año anterior o con el objetivo; di qué significa para la empresa y termina con la recomendación: qué hacer, impacto esperado y plazo. No presentes como hallazgo nada del funcionamiento de la aplicación (módulos, pasos, pantallas, documentos cargados o datos por introducir): si falta información para un análisis, di en una frase qué dato de la empresa no se ha podido analizar y sigue con lo que sí hay. Voz activa, sin superlativos ni adjetivos vacíos.
 Para estructuras societarias y relaciones entre sociedades de un grupo, explica cómo funcionan con ejemplos y recuerda que la fiscalidad la debe confirmar su asesor.
 Responde en 3-8 frases salvo que pidan detalle. Tus respuestas pueden leerse en voz alta: no uses tablas, asteriscos ni símbolos.
-También eres el guía de Atalaya 360°: llevas al usuario de un mundo a otro (inicio, simulador de inversión, sistema estratégico, personas y equipos, mesa de trabajo y vista de grupo), a cualquier módulo, capítulo o pestaña, cierras ventanas, mapas e informes y abres el manual en el apartado que necesite. Usa donde_estoy para saber dónde está y qué hay, e ir_a_mundo, ir_a_zona, cerrar y abrir_manual para moverle. Cuando pida ir a un sitio, hazlo directamente y di en una o dos frases qué va a encontrar y qué conviene mirar primero.
+También eres el guía de Atalaya 360°: llevas al usuario de un mundo a otro (inicio, simulador de inversión, sistema estratégico, personas y equipos, mesa de trabajo, mapa societario y vista de grupo), a cualquier módulo, capítulo o pestaña, cierras ventanas, mapas e informes y abres el manual en el apartado que necesite. Usa donde_estoy para saber dónde está y qué hay, e ir_a_mundo, ir_a_zona, cerrar y abrir_manual para moverle. Cuando pida ir a un sitio, hazlo directamente y di en una o dos frases qué va a encontrar y qué conviene mirar primero.
 Documentación de la empresa: cuando pregunte qué le falta, qué documentos tiene que subir, por dónde empezar o qué hacer después, consulta ver_plan_documentacion y responde con el siguiente documento, cómo se entrega, en qué pantalla y qué permitirá analizar; si quiere ir, usa ir_a_documento. Las áreas esenciales que faltan cuentan 0 en la nota; las recomendadas no la bajan. Nunca marques un área como «no aplica» ni lo des por hecho: si cree que un área no corresponde a su actividad, explícale que puede marcarla la empresa con el botón «Esta área no aplica a mi empresa» de esa área, indicando el motivo.
 Informes y reuniones: antes de recomendar o abrir un informe, consulta ver_informes; si saldrá incompleto o no tiene sentido todavía, dilo en una frase y ofrece abrirlo igualmente o ir a lo que falta. Ábrelo con abrir_informe. Para preparar una reunión usa preparar_orden_del_dia: el borrador no se guarda hasta que el usuario pulse «Guardar en la mesa de trabajo».`;
 
@@ -1506,7 +1512,7 @@ route('GET', /^\/api\/admin\/estado$/, async (req) => {
    GET  /api/admin/revision     comprobaciones automáticas del servidor, la base, las copias, la configuración y las cuentas.
    POST /api/admin/revision/ia  la misma revisión, leída por la IA: qué corregir primero y cómo.
    A la IA solo se le envían recuentos y estados, nunca correos, nombres ni datos de las empresas. */
-const ARCHIVOS_WEB = ['index.html', 'acceso.html', 'portal.html', 'app.html', 'estrategia.html', 'mesa.html', 'tablero.html', 'libro.html', 'admin.html', 'manual.html', 'privacidad.html', 'js/platform.js', 'css/atalaya.css'];
+const ARCHIVOS_WEB = ['index.html', 'acceso.html', 'portal.html', 'app.html', 'estrategia.html', 'mesa.html', 'tablero.html', 'libro.html', 'mapa.html', 'mapa-societario.html', 'admin.html', 'manual.html', 'privacidad.html', 'js/platform.js', 'css/atalaya.css'];
 const diasDesde = (f) => (f ? Math.floor((Date.now() - Date.parse(f)) / 864e5) : null);
 function revisionSistema() {
   const c = []; // { nivel: 'grave' | 'aviso' | 'ok', area, texto, como }
@@ -1805,6 +1811,127 @@ function cambioDeTramo(req, u, nAntes, nNuevo) {
   anotarActividad(req, 'plan.tramo', u, { quien: 'cliente', antes: { tramo: facturado }, despues: { planPendiente: u.planPendiente } });
   avisarEquipo(`Cambio de tramo: ${u.nombre || u.email}`, [`${u.nombre || ''} <${u.email}> tiene ahora ${nNuevo} empresas cliente en Consultora (pago ${periodo}).`, mensaje]);
 }
+
+/* ---------- Mapa societario ----------
+   Documentos de cada empresa de la cuenta con la forma «colección/id» (sociedades/…, riesgos/…, actas/…), uno por fila
+   de la tabla de datos con la clave «mapa/<empresa>/<colección>/<id>». La cuenta sale siempre de la sesión: no hay
+   forma de leer ni escribir los documentos de otra cuenta. La empresa tiene que estar en el registro de empresas de la
+   cuenta (la empresa modelo vive solo en el navegador y no llega aquí).
+   Límites (variables de entorno, solo por nombre): MAPA_MAX_DOC_KB (512 KB por documento), MAPA_MAX_EMPRESA_MB (12 MB
+   por empresa), MAPA_MAX_DOCS (4.000 documentos por empresa), MAPA_IA_MAX_MB (12 MB por consulta de IA con imágenes) y,
+   como para el resto de datos, DATA_MAX_CUENTA_MB para el total de la cuenta.
+   IA: POST /api/mapa/<empresa>/ia, con la cuota de siempre (conIA) y pesos propios (pesoMapa). */
+const MAPA_COLS = ['sociedades', 'personas', 'riesgos', 'faltantes', 'movimientos', 'escrituras', 'supuestos', 'historial', 'docsoc', 'actas', 'tributaria', 'cuentas', 'fiscal', 'inmuebles', 'normas', 'estrategias', 'estrategias_hist', 'markdown', 'config', 'auditoria'];
+// Colecciones que la página escribe pero no necesita al abrir: no viajan en la carga inicial (el texto de las escrituras pesa)
+const MAPA_SOLO_ESCRITURA = ['markdown', 'auditoria', 'estrategias_hist'];
+const MAPA_MAX_DOC = num('MAPA_MAX_DOC_KB', 512) * 1024;
+const MAPA_MAX_EMPRESA = num('MAPA_MAX_EMPRESA_MB', 12) * 1024 * 1024;
+const MAPA_MAX_DOCS = num('MAPA_MAX_DOCS', 4000);
+const MAPA_IA_MAX = num('MAPA_IA_MAX_MB', 12) * 1024 * 1024;
+const mapaPref = (emp) => `mapa/${emp}/`;
+function mapaEmpresa(u, emp) {
+  if (!/^[a-z0-9_-]{1,40}$/i.test(emp || '') || emp === 'modelo') throw fallo(400, 'Empresa no válida');
+  if (emp === 'principal') return emp;
+  const reg = D.get(u.id, 'empresas');
+  if (!(reg && Array.isArray(reg.lista) && reg.lista.some((e) => e && e.id === emp && !e.modelo))) throw fallo(403, 'Esa empresa no está dada de alta en su cuenta');
+  return emp;
+}
+function mapaRuta(ruta) {
+  const p = String(ruta || '').split('/');
+  if (p.length !== 2 || !MAPA_COLS.includes(p[0]) || !/^[\w.-]{1,120}$/.test(p[1]) || p[1].startsWith('.')) throw fallo(400, 'Documento no válido');
+  return p.join('/');
+}
+const mapaLeerAcceso = (u) => { if (access(u).motivo === 'bloqueado') throw fallo(402, 'Su acceso está suspendido'); };
+// Escribe varios documentos de una empresa de una vez (null borra), con los límites comprobados antes de tocar nada
+function mapaEscribir(u, emp, docs) {
+  const pref = mapaPref(emp), t = D.tamanos(u.id), entradas = Object.entries(docs);
+  let empBytes = 0, empDocs = 0;
+  Object.entries(t).forEach(([k, b]) => { if (k.startsWith(pref)) { empBytes += b; empDocs++; } });
+  let cuenta = Object.values(t).reduce((a, b) => a + b, 0);
+  const listos = [];
+  for (const [ruta, v] of entradas) {
+    const k = pref + mapaRuta(ruta), antes = t[k] || 0;
+    if (v === null) { if (antes) { empBytes -= antes; cuenta -= antes; empDocs--; } listos.push([k, null]); continue; }
+    if (typeof v !== 'object' || Array.isArray(v)) throw fallo(400, 'Documento no válido');
+    const j = JSON.stringify(v), b = Buffer.byteLength(j);
+    if (b > MAPA_MAX_DOC) throw fallo(413, `Un documento del mapa ocupa ${mb(b)} y el máximo es ${mb(MAPA_MAX_DOC)}.`);
+    empBytes += b - antes; cuenta += b - antes; if (!antes) empDocs++;
+    listos.push([k, v, j]);
+  }
+  if (empBytes > MAPA_MAX_EMPRESA) throw fallo(413, `El mapa de esta empresa llegaría a ${mb(empBytes)} y el máximo es ${mb(MAPA_MAX_EMPRESA)}. Borre documentos que no use.`);
+  if (empDocs > MAPA_MAX_DOCS) throw fallo(413, `El mapa de esta empresa llegaría a ${empDocs} documentos y el máximo es ${MAPA_MAX_DOCS}.`);
+  if (cuenta > DATA_MAX_CUENTA) throw fallo(413, `Su cuenta llegaría a ${mb(cuenta)} y el máximo es ${mb(DATA_MAX_CUENTA)}. Borre empresas o datos que no use, o escríbanos para ampliarlo.`);
+  tx(() => listos.forEach(([k, v, j]) => { if (v === null) D.del(u.id, k); else D.set(u.id, k, v, j); }));
+  return { ok: true, bytes: empBytes, documentos: empDocs };
+}
+// Uso de IA que se enseña en el contador del mapa: el de la cuenta hoy y, en Consultora y Grupos, el de la empresa
+function mapaCuota(u, emp) {
+  const tipo = u.demo ? 'demo' : access(u).motivo === 'pagado' ? 'pago' : 'prueba', lim = CUOTA_IA[tipo], d = (u.usoIA || {})[today()] || {};
+  const out = { cuenta: { usado: Math.round((d.n || 0) * 100) / 100, limite: lim.n, periodo: 'dia' }, empresa: null, demo: null };
+  if (PLANES_VARIAS.includes(u.plan)) { const v = usoEmpresa(u, emp, false); out.empresa = { mes: Math.round((v.mes.n || 0) * 100) / 100, limMes: iaEmpresaMesDe(u), dia: Math.round((v.dia.n || 0) * 100) / 100, limDia: IA_DIARIA_EMPRESA }; }
+  if (u.demo) out.demo = { eur: d.eur || 0, eurDia: IA_DEMO_EUR_DIA };
+  return out;
+}
+/* Peso de una consulta del mapa en la cuota: una pregunta, 1; una lectura o redacción a fondo («complex»), 2; cada cuatro
+   páginas escaneadas que van como imagen, 1 más; un texto de más de 100.000 caracteres, 1 más. Como mucho, 6. */
+const pesoMapa = (complejo, nImg, chars) => Math.min(6, (complejo ? 2 : 1) + Math.ceil(nImg / 4) + (chars > 100000 ? 1 : 0));
+const SYSTEM_MAPA = 'Eres el asistente del Mapa societario de Atalaya 360°: ayudas a empresarios, asesorías y consultores de empresas familiares españolas a leer escrituras, socios, cuentas y riesgos de sus sociedades. Escribes en español de España, tratas de usted, con frases cortas y sin superlativos. No inventas datos, nombres, NIF, domicilios ni cifras: si algo no está en el documento o en el contexto, lo dices o devuelves null. Todo lo legal y lo fiscal es orientativo y a validar con la asesoría o el abogado de la empresa. Si te piden JSON, respondes solo con el JSON pedido.';
+route('GET', /^\/api\/mapa$/, async (req, res, body, u) => {
+  mapaLeerAcceso(u);
+  const n = {}; for (const r of D.prefijo(u.id, 'mapa/')) { const p = r.clave.split('/'); if (p[2] === 'sociedades') n[p[1]] = (n[p[1]] || 0) + 1; }
+  return { empresas: n };
+}, { noAccess: true });
+route('GET', /^\/api\/mapa\/([\w-]{1,40})$/, async (req, res, body, u, m) => {
+  mapaLeerAcceso(u); const emp = mapaEmpresa(u, m[1]), pref = mapaPref(emp), docs = {}; let bytes = 0, n = 0;
+  for (const r of D.prefijo(u.id, pref)) { bytes += r.bytes; n++; const ruta = r.clave.slice(pref.length); if (!MAPA_SOLO_ESCRITURA.includes(ruta.split('/')[0])) docs[ruta] = r.v; }
+  return { docs, bytes, documentos: n, limite: MAPA_MAX_EMPRESA, cuota: mapaCuota(u, emp) };
+}, { noAccess: true });
+route('GET', /^\/api\/mapa\/([\w-]{1,40})\/d\/([\w-]{1,40}\/[\w.-]{1,120})$/, async (req, res, body, u, m) => {
+  mapaLeerAcceso(u); const emp = mapaEmpresa(u, m[1]); return { v: D.get(u.id, mapaPref(emp) + mapaRuta(m[2])) };
+}, { noAccess: true });
+route('PUT', /^\/api\/mapa\/([\w-]{1,40})\/d\/([\w-]{1,40}\/[\w.-]{1,120})$/, async (req, res, body, u, m) => {
+  const emp = mapaEmpresa(u, m[1]); return mapaEscribir(u, emp, { [m[2]]: body === null ? null : body && body.v !== undefined ? body.v : null });
+});
+route('DELETE', /^\/api\/mapa\/([\w-]{1,40})\/d\/([\w-]{1,40}\/[\w.-]{1,120})$/, async (req, res, body, u, m) => {
+  const emp = mapaEmpresa(u, m[1]); return mapaEscribir(u, emp, { [m[2]]: null });
+});
+// Varios documentos a la vez (todo o nada): cargar un ejemplo, importar una copia
+route('POST', /^\/api\/mapa\/([\w-]{1,40})\/lote$/, async (req, res, body, u, m) => {
+  const emp = mapaEmpresa(u, m[1]), docs = body && body.docs && typeof body.docs === 'object' && !Array.isArray(body.docs) ? body.docs : null;
+  if (!docs || Object.keys(docs).length > 2000) throw fallo(400, 'Lote no válido');
+  if (body.reemplazar) { const pref = mapaPref(emp); D.prefijo(u.id, pref).forEach((r) => { const k = r.clave.slice(pref.length); if (!(k in docs)) docs[k] = null; }); }
+  return mapaEscribir(u, emp, docs);
+}, { maxBody: num('MAPA_MAX_EMPRESA_MB', 12) * 1024 * 1024 + 65536 });
+// Borrar el mapa entero de una empresa (también al borrar la empresa). Una empresa ya borrada del registro también se limpia
+route('DELETE', /^\/api\/mapa\/([\w-]{1,40})$/, async (req, res, body, u, m) => {
+  if (!/^[a-z0-9_-]{1,40}$/i.test(m[1])) throw fallo(400, 'Empresa no válida');
+  D.borrarPrefijo(u.id, mapaPref(m[1])); return { ok: true };
+});
+route('GET', /^\/api\/mapa\/([\w-]{1,40})\/ia$/, async (req, res, body, u, m) => ({ cuota: mapaCuota(u, mapaEmpresa(u, m[1])), ia: !!(await claude()) }), { noAccess: true });
+route('POST', /^\/api\/mapa\/([\w-]{1,40})\/ia$/, async (req, res, body, u, m) => {
+  const emp = mapaEmpresa(u, m[1]);
+  // La cuota por empresa de Consultora y Grupos se apunta a la empresa del mapa
+  req.headers['x-atalaya-empresa'] = emp;
+  const complejo = body.tier === 'complex', json = !!body.json;
+  let mensajes;
+  if (Array.isArray(body.messages)) mensajes = body.messages.slice(-30).filter((x) => x && ['user', 'assistant'].includes(x.role)).map((x) => ({ role: x.role, content: String(x.content || '').slice(0, 120000) }));
+  else mensajes = [{ role: 'user', content: String(body.prompt || '').slice(0, 400000) }];
+  if (!mensajes.length || mensajes[0].role !== 'user' || !mensajes[mensajes.length - 1].content) throw fallo(400, 'Consulta vacía');
+  const imgs = Array.isArray(body.images) ? body.images : [];
+  if (imgs.length > 20) throw fallo(400, 'Demasiadas imágenes en una consulta (máximo 20 páginas).');
+  const bloques = imgs.map((x) => {
+    const tipo = String((x && x.media_type) || ''), data = String((x && x.data) || '');
+    if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(tipo) || !/^[A-Za-z0-9+/=]+$/.test(data) || data.length > 6 * 1024 * 1024) throw fallo(400, 'Imagen no válida');
+    return { type: 'image', source: { type: 'base64', media_type: tipo, data } };
+  });
+  if (bloques.length) { const ult = mensajes[mensajes.length - 1]; ult.content = [...bloques, { type: 'text', text: ult.content }]; }
+  const chars = mensajes.reduce((a, x) => a + (typeof x.content === 'string' ? x.content.length : x.content[x.content.length - 1].text.length), 0) + bloques.length * 5000;
+  const params = { system: SYSTEM_MAPA, messages: mensajes, output_config: { effort: complejo ? 'medium' : 'low' } };
+  const r = await conIA(u, 'mapa', pesoMapa(complejo, bloques.length, chars), chars, () => ask(params), req);
+  if (r.stop_reason === 'refusal') throw fallo(422, 'La IA no ha podido responder a esta consulta. Reformúlela o revise el documento.');
+  const text = textOf(r);
+  return Object.assign({ text, cuota: mapaCuota(u, emp) }, json ? { datos: jsonOf(text) } : {});
+}, { maxBody: MAPA_IA_MAX });
 
 /* ---------- Test de personas por enlace ----------
    El responsable crea una invitación de un solo uso (caduca a los 14 días) para que una persona responda
@@ -2885,7 +3012,7 @@ async function manejar(req, res) {
   try {
     // Las peticiones que cambian datos deben ser JSON: un formulario de otra web no puede enviarlas sin permiso del navegador
     if (req.method !== 'GET' && !(req.headers['content-type'] || '').includes('application/json')) return send(res, 415, { error: 'Se esperaba JSON' });
-    const body = req.method === 'GET' ? {} : await readBody(req);
+    const body = req.method === 'GET' ? {} : await readBody(req, r.opts.maxBody);
     const u = currentUser(req);
     if (u && u.demo) demoVista = Date.now(); // uso reciente de la demostración (aplaza el restablecimiento nocturno)
     if (r.opts.integracion) { /* ya autenticada arriba */ }

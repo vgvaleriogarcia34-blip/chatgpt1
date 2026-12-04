@@ -13,6 +13,8 @@ Plataforma para que una empresa decida si puede afrontar una inversión **sin ro
 | `app.html` | Simulador de inversión y crecimiento. |
 | `estrategia.html` | Sistema estratégico integrado (21 módulos). |
 | `personas.html` | Personas y equipos (plan Consultora): DISC, aportaciones al equipo, eneagrama, puestos, encaje persona-puesto, organigrama, mapa de talento, equipos, liderazgo a medida, test a distancia, tablillas de entrenamiento e informes. |
+| `mapa.html` | Mapa societario (todos los planes): quién es dueño de qué en el grupo, sacado de las escrituras. Mapa, riesgos, supuestos, documentación, cuentas, inmuebles, movimientos, inspección tributaria, marco legal, informes y actas. |
+| `mapa-societario.html` | Página comercial del Mapa societario (segunda puerta a la misma cuenta): sus botones llevan a `acceso.html?destino=mapa`, que al entrar o darse de alta lleva al mapa. |
 | `mesa.html` | Mesa de trabajo común a los tres mundos: hoy, bandeja con fecha de acción, prioridades 20/80, agenda semanal con horas reservadas (exportación .ics), metas SMART con plan de acción, repetitivas, semana ideal, reuniones y delegación. |
 | `intervencion.html` | Auditoría integral (plan Consultora): primera sesión como un triaje, auditoría integral por áreas y plan de intervención con sesiones. |
 | `libro.html` | Libro corporativo: los informes de todos los mundos en un libro de la empresa con índice interactivo por secciones y PDF completo o por sección. |
@@ -61,6 +63,20 @@ Un solo sitio para organizar el trabajo que sale del ecosistema y el que apunta 
 - **Repetitivas y semana ideal**, **reuniones** (orden del día y acta) y **delegación** (beneficios, pasos, seguimiento).
 - Informe del plan de trabajo con membrete y PDF.
 - Envío desde cada mundo con `Atalaya.mesa.enviar(items)` / `Atalaya.mesa.boton(fn)` (`js/mesa-comun.js`, sin duplicados por `oid`): plan de corrección del simulador, plan de acción 360 del sistema estratégico y plan de desarrollo de liderazgo.
+
+## Mapa societario (`mapa.html`)
+
+Mundo de todos los planes, con la misma sesión y el mismo selector de empresa que el resto. Viene del artefacto «Mapa societario» y funciona sobre Atalaya:
+
+- `js/mapa/mapa.js`: las once pestañas, la lectura de escrituras y cuentas con IA (propuesta que solo se aplica al confirmarla), «Actualizar todo», informes en PDF (html2pdf, a demanda desde cdnjs) y actas con firma digital (VALIDE, AutoFirma, @firma). Las pestañas van con `#` (`mapa.html#riesgos`) y la guía las abre («abre las actas»).
+- `js/mapa/plataforma.js`: documentos «colección/id» por empresa en el servidor (`/api/mapa/<empresa>`), IA por `/api/mapa/<empresa>/ia` con la cuota de siempre y el contador del uso real. Los archivos se eligen desde el ordenador y se leen en el navegador: se guarda el texto extraído y los datos confirmados, no el archivo. La empresa modelo usa un grupo de ejemplo guardado solo en el navegador.
+- `js/mapa/conocimiento.js` (base normativa y fiscal de partida, a validar con la asesoría) y `js/mapa/ejemplo.js` (grupos ficticios para la empresa modelo y la demostración).
+- Servidor: documentos en la tabla de datos con la clave `mapa/<empresa>/<colección>/<id>`; la empresa tiene que estar en el registro de la cuenta. Límites `MAPA_MAX_DOC_KB` (512), `MAPA_MAX_EMPRESA_MB` (12), `MAPA_MAX_DOCS` (4.000) y `MAPA_IA_MAX_MB` (12), además de `DATA_MAX_CUENTA_MB`. Pesos de IA: pregunta 1, lectura o redacción a fondo 2, +1 cada cuatro páginas como imagen, +1 si el texto pasa de 100.000 caracteres (máximo 6). Borrar una empresa borra su mapa; «Descargar todos mis datos» lo incluye (`mapa`).
+- Demostración: un grupo ficticio por plan en `server/demo-semilla.json` (`node server/generar-semilla-demo.mjs`).
+
+## Pruebas (`pruebas/`)
+
+`bash pruebas/todo.sh` comprueba la sintaxis de todos los JS y lanza las pruebas del servidor (`node --test pruebas/servidor-mapa.test.mjs`) y las del navegador con Playwright (`pruebas/navegador/humo.mjs`, `mapa.mjs` y `portada.mjs`). Cada una arranca el servidor real con una base temporal y una API de Anthropic simulada (`pruebas/util/anthropic-falso.mjs`): sin claves ni datos reales. `CAPTURAS=<carpeta> bash pruebas/todo.sh` deja además las capturas del mapa (`pruebas/navegador/capturas.mjs`).
 
 ## Manual en el lateral y asistente guía
 
