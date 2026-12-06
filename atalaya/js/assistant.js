@@ -72,8 +72,11 @@ Avisos: cuando pregunte qué avisos tiene o qué tiene pendiente, usa ver_avisos
     grupo: { url: 'grupo.html', n: 'el grupo empresarial', k: ['grupo empresarial', 'vista de grupo', 'sociedades del grupo', 'cartera de clientes', 'cartera', 'consolidado'], d: 'Las empresas o sociedades de la cuenta juntas: consolidado, comparativa, riesgos cruzados y objetivos.', grupo: true }
   };
   const mundoActual = () => ({ 'tablero.html': 'tablero', 'app.html': 'simulador', 'estrategia.html': 'estrategia', 'personas.html': 'personas', 'mesa.html': 'mesa', 'grupo.html': 'grupo', 'portal.html': 'inicio', 'libro.html': 'libro', 'intervencion.html': 'intervencion', 'mapa.html': 'mapa' }[PG()] || 'inicio');
+  // Plan Mapa societario: la guía solo conoce el mapa (no ofrece mundos que la cuenta no puede abrir)
+  const soloMapa = () => { const P = A.platform; return !!(P && P.soloMapa && P.soloMapa()); };
   const disponible = (k) => {
     const P = A.platform, w = MUNDOS[k]; if (!w) return false;
+    if (soloMapa()) return k === 'mapa';
     if (w.plan && P && P.puede && !P.puede(w.plan)) return false;
     if (w.grupo && P && P.esGrupo && !P.esGrupo()) return false;
     return true;
@@ -117,7 +120,7 @@ Avisos: cuando pregunte qué avisos tiene o qué tiene pendiente, usa ver_avisos
   let viajePendiente = null;
   const viajar = (k, zona) => {
     const w = MUNDOS[k]; if (!w) return { ok: false, motivo: 'Ese mundo no existe. Mundos: ' + Object.keys(MUNDOS).join(', ') };
-    if (!disponible(k)) return { ok: false, motivo: w.plan ? `${w.n.charAt(0).toUpperCase() + w.n.slice(1)} está incluido en el plan Consultora.` : 'La cartera de clientes y el grupo empresarial son de los planes con varias empresas (Consultora y Grupos).' };
+    if (!disponible(k)) return { ok: false, motivo: soloMapa() ? `${w.n.charAt(0).toUpperCase() + w.n.slice(1)} no está incluido en su plan Mapa societario: su plan abre solo el mapa. Los planes completos de Atalaya 360° se ven en «Mi plan», en el menú de la cuenta.` : w.plan ? `${w.n.charAt(0).toUpperCase() + w.n.slice(1)} está incluido en los planes Consultora y Grupos.` : 'La cartera de clientes y el grupo empresarial son de los planes con varias empresas (Consultora y Grupos).' };
     if (k === mundoActual()) { if (zona) { const z = buscarZona(norm(zona)); if (z) { irZona(z.d.id); return { ok: true, yaEstaba: true, zona: z.d.n }; } } return { ok: true, yaEstaba: true, mundo: w.n }; }
     SS.set('atalaya.guia.llegada', { mundo: k, zona: zona || '', t: Date.now() });
     viajePendiente = w.url;
@@ -965,13 +968,14 @@ Avisos: cuando pregunte qué avisos tiene o qué tiene pendiente, usa ver_avisos
       $('#asVozBtn').onclick = () => setVoz(!voz);
       $('#asVoz').onclick = () => setVoz(!voz);
       $('#asSpeak').onclick = () => { speak = !speak; if (!speak) { if (window.speechSynthesis) speechSynthesis.cancel(); if (voz) setVoz(false); } marcar(); };
-      const sugs = SUGS[page] || SUGS.estrategia;
+      // Plan Mapa societario: sugerencias y saludo solo del mapa (sin otros mundos)
+      const sugs = soloMapa() && page === 'mapa' ? ['¿Dónde estoy?', 'Abre los riesgos', 'Abre la documentación', 'Abre las cuentas', 'Abre las actas', 'Abre el manual'] : SUGS[page] || SUGS.estrategia;
       $('#asSugs').innerHTML = sugs.map((s) => `<button class="chip" type="button">${s}</button>`).join('');
       $('#asSugs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) send(b.textContent); });
       // Conversación anterior (viene de otro mundo) o saludo
       const prev = SS.get(LOGK) || [];
       if (prev.length) { prev.forEach((m) => { add(m.role === 'user' ? 'user' : 'bot', m.content); history.push(m); }); }
-      else add('bot', HOLA[page] || HOLA.estrategia);
+      else add('bot', soloMapa() && page === 'mapa' ? 'Hola. Soy su guía en el mapa societario: puedo llevarle a los riesgos, la documentación, las cuentas, los informes o las actas, y abrir el manual. Lo legal y lo fiscal, siempre a validar con su asesoría.' : HOLA[page] || HOLA.estrategia);
       if (SS.get('atalaya.asistente.abierto')) { SS.del('atalaya.asistente.abierto'); open(); }
       if (window.speechSynthesis) { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices(); }
       if (lsGet(VOZK) === '1' && SR) { voz = true; speak = true; }

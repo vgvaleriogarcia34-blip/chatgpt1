@@ -108,8 +108,11 @@
   if (destino !== 'portal.html') { try { localStorage.setItem('atalaya.destino', JSON.stringify({ p: destino, t: Date.now() })); } catch (e) { /* sin almacenamiento */ } }
   if (destino === 'mapa.html' && $('#notice')) $('#notice').insertAdjacentHTML('beforeend', '<div class="alert info" id="avisoDestino">Al entrar irá directamente al Mapa societario, con la misma cuenta que el resto de Atalaya 360°.</div>');
   const entrar = () => { if (destino !== 'portal.html') { try { localStorage.removeItem('atalaya.destino'); } catch (e) { /* nada */ } } location.href = destino; };
-  const planSel = (h.match(/^alta-(esencial|profesional|consultora|grupos)/) || [])[1] || 'profesional';
-  const planIni = planSel === 'grupos' ? 'profesional' : planSel;
+  const planSel = (h.match(/^alta-(mapa|esencial|profesional|consultora|grupos)/) || [])[1] || 'profesional';
+  const planIni = planSel === 'grupos' || planSel === 'mapa' ? 'profesional' : planSel;
+  // Alta del plan Mapa societario (desde mapa-societario.html: acceso.html?destino=mapa&plan=mapa#alta). Solo ese plan, con
+  // la prueba de 14 días; su precio no se publica. «Ver los planes completos» vuelve a la elección de siempre.
+  let altaMapa = planSel === 'mapa' || (new URLSearchParams(location.search).get('plan') || '').toLowerCase() === 'mapa';
   // Sectores de la ficha de la empresa (los mismos que en el simulador)
   if (A.SECTORS) $('#upSector').insertAdjacentHTML('beforeend', Object.keys(A.SECTORS).map((k) => `<option value="${k}">${A.SECTORS[k].nombre}</option>`).join(''));
   // Planes y forma de pago: el anual lleva un 30 % de descuento sobre el precio mensual
@@ -119,6 +122,16 @@
   let listo = false;
   const conTarjeta = (k) => (!listo ? true : P.mode === 'server' && !!P.serverInfo && !!P.serverInfo.pruebaTarjeta && Array.isArray(P.serverInfo.stripe) && P.serverInfo.stripe.includes(P.clavePrecio(k, periodo, 0)));
   const drawPlans = () => {
+    if (altaMapa) {
+      const pm = P.PLANES.mapa;
+      $('#planPick').innerHTML = `<label><input type="radio" name="plan" value="mapa" checked><b>${pm.nombre}</b><small>Precio a consultar</small></label>`;
+      $('#perPick').hidden = true; $('#perPick').style.setProperty('display', 'none', 'important'); if ($('#grpNote')) $('#grpNote').hidden = true;
+      $('#planNote').innerHTML = `${pm.para}: solo el Mapa societario, con todas sus funciones. ${P.PRUEBA_DIAS} días de prueba${conTarjeta('mapa') ? '' : ' sin tarjeta'}; para seguir, nuestro equipo le propone la cuota. <button type="button" class="btn ghost small" id="verCompletos">Ver los planes completos de Atalaya 360°</button>`;
+      $('#verCompletos').onclick = () => { altaMapa = false; drawPlans(); };
+      if (!$('#upCod').value.trim()) $('#upLede').textContent = `${P.PRUEBA_DIAS} días con el Mapa societario completo${conTarjeta('mapa') ? '. Le pediremos una tarjeta en nuestra pasarela de pago segura: no se cobra nada hasta el día 15 y puede cancelar antes sin coste.' : '. Sin tarjeta.'}`;
+      return;
+    }
+    $('#perPick').hidden = false; $('#perPick').style.removeProperty('display'); if ($('#grpNote')) $('#grpNote').hidden = false;
     const cur = (document.querySelector('input[name="plan"]:checked') || {}).value || planIni;
     $('#planPick').innerHTML = Object.keys(P.PLANES).filter((k) => !P.PLANES[k].aMedida).map((k) => { const pr = P.precio(k, periodo, 1); return `<label><input type="radio" name="plan" value="${k}" ${k === cur ? 'checked' : ''}><b>${P.PLANES[k].nombre}</b><small>${P.PLANES[k].tramos ? 'desde ' : ''}${P.eur(P.cuota(pr).importe)}${P.cuota(pr).unidad}</small></label>`; }).join('');
     document.querySelectorAll('#perPick button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.per === periodo));
@@ -136,6 +149,7 @@
   // Grupos no se da de alta solo: se prepara con el equipo
   $('#planPick').insertAdjacentHTML('afterend', '<p class="small muted" id="grpNote">¿Holding o grupo familiar? El plan Grupos se prepara a medida. <button type="button" class="btn ghost small" id="grpCont">Contactar con nuestro equipo</button></p>');
   $('#grpCont').onclick = () => P.formContacto({ plan: 'grupos', origen: 'alta' });
+  if (altaMapa) $('#grpNote').hidden = true;
   if (planSel === 'grupos') setTimeout(() => P.formContacto({ plan: 'grupos', origen: 'alta' }), 300);
   // Campo del código de prueba (solo con el servidor): discreto, se abre al pulsar o con el código en el enlace
   const abrirCodigo = () => { $('#upCodL').hidden = false; $('#upCodT').setAttribute('aria-expanded', 'true'); };
@@ -153,7 +167,7 @@
     const u = await P.me();
     const acc = P.accessOf(u);
     // Con la sesión abierta, «Probar» un plan desde la página comercial lleva a cambiar de plan dentro de la aplicación
-    if (u && acc.ok) { const quiere = (h.match(/^alta-(esencial|profesional|consultora|grupos)/) || [])[1]; if (quiere && quiere !== u.plan) location.href = 'portal.html#plan-' + quiere; else entrar(); return; }
+    if (u && acc.ok) { const quiere = altaMapa ? null : (h.match(/^alta-(esencial|profesional|consultora|grupos)/) || [])[1]; if (quiere && quiere !== u.plan) location.href = 'portal.html#plan-' + quiere; else entrar(); return; }
     if (u && !acc.ok) payScreen(u, acc.motivo);
     else if (h === 'pago' || h === 'bloqueado' || h === 'tarjeta') $('#notice').insertAdjacentHTML('beforeend', '<div class="alert warn">Entre con su cuenta para continuar: verá su plan y cómo activarlo, y podrá descargar sus datos.</div>');
   });

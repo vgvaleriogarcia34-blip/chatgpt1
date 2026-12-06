@@ -20,11 +20,12 @@ try {
   });
   await T.paso('los planes salen de la plataforma, sin precios propios', async () => {
     await p.waitForSelector('#mlPlanes .ml-plan');
-    const n = await p.locator('#mlPlanes .ml-plan').count(); afirmar(n === 4, 'planes: ' + n);
+    const n = await p.locator('#mlPlanes .ml-plan').count(); afirmar(n === 5, 'planes: ' + n);
     const t = await p.textContent('#mlPlanes');
     const precios = await p.evaluate(() => Object.keys(Atalaya.platform.PLANES).filter((k) => !Atalaya.platform.PLANES[k].aMedida).map((k) => Atalaya.platform.eur(Atalaya.platform.precio(k, 'mensual', 1).mes)));
     precios.forEach((x) => afirmar(t.includes(x), 'falta el precio ' + x));
     afirmar(t.includes('A medida'), 'Grupos va a medida');
+    afirmar(t.includes('Precio a consultar'), 'el plan Mapa societario no publica precio');
   });
   await T.paso('la llamada a la acción lleva al acceso con ?destino=mapa', async () => {
     const href = await p.getAttribute('#ctaHero', 'href');

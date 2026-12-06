@@ -1438,7 +1438,9 @@ const COLS={docsoc:'dso',actas:'act',tributaria:'trib',cuentas:'cue',fiscal:'fis
 let pend=null;function programar(){if(pend)return;pend=requestAnimationFrame(()=>{pend=null;repintar()})}
 async function arrancar(){
   const PL=window.Atalaya&&window.Atalaya.platform;
-  if(PL){const ok=await PL.guard();if(!ok)return;PL.mountAccount($('#account'));}
+  if(PL){const ok=await PL.guard();if(!ok)return;PL.mountAccount($('#account'));
+    // Plan Mapa societario: el mapa es su casa (la marca no lleva al puesto de mando, que su plan no abre)
+    if(PL.soloMapa&&PL.soloMapa()){const b=document.querySelector('.topbar .brand');if(b){b.href='mapa.html';b.title='Mapa societario'}}}
   if(window.Atalaya&&window.Atalaya.sky)window.Atalaya.sky();
   let P;try{P=await window.A360.iniciar(t=>toast(t))}catch(e){$('#carga').textContent='No se ha podido abrir el mapa: '+(e.message||e.code);return}
   db=P.db;sample=P.sample;pintarBarraAtalaya();actualizarGRP();

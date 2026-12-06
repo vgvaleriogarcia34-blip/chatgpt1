@@ -48,7 +48,7 @@
     // Cifras del negocio sin la cuenta de demostración (cuotas, recuentos, uso)
     const clientes = users.filter((u) => !u.demo), estC = est.filter((x) => !x.u.demo);
     const pagando = estC.filter((x) => x.e.k === 'activo');
-    const mrr = pagando.reduce((a, x) => a + P.precio(x.u.plan, x.u.periodo, P.nPrecio(x.u, x.u.empresas), x.u.cuotaPactada).mes, 0); // ingreso mensual equivalente (los anuales, a su precio con descuento)
+    const mrr = pagando.reduce((a, x) => a + (P.precio(x.u.plan, x.u.periodo, P.nPrecio(x.u, x.u.empresas), x.u.cuotaPactada).mes || 0), 0); // ingreso mensual equivalente (los anuales, a su precio con descuento)
     // Cobrado de verdad: pagos registrados (a mano o por Stripe) de los últimos 30 días, sin los anulados
     const cobrado30 = clientes.reduce((a, u) => a + (u.pagos || []).filter((p) => !p.anulado && now - new Date(p.fecha).getTime() < 30 * 864e5).reduce((s, p) => s + (+p.importe || 0), 0), 0);
     const uso30 = clientes.reduce((a, u) => a + P.usageMinutes(u, 30), 0);
@@ -84,12 +84,12 @@
     // Cambios de plan pedidos por clientes con el acceso pagado: se confirman eligiendo el plan
     users.filter((u) => u.planPendiente).forEach((u) => pend.push(u.planPendiente.tramo && u.planPendiente.plan === u.plan ? `<li><b>${esc(u.nombre || u.email)}</b> ha pasado al tramo <b>${esc(((P.tramoDe(u.plan, u.planPendiente.tramo) || {}).n || '').toLowerCase())}</b> de ${esc(planN(u.plan))} (${esc(cuotaTxt(u.plan, u.planPendiente.periodo || u.periodo, u, u.planPendiente.tramo))}; ${fdate(u.planPendiente.fecha)}). <button class="btn solid" data-confplan="${u.id}" ${mini}>Confirmar el cambio</button>${cerrarBtn(`data-cierra="${u.id}" data-tipo="plan"`)}</li>` : `<li><b>${esc(u.nombre || u.email)}</b> pide pasar de ${esc(planN(u.plan))} a <b>${esc(planN(u.planPendiente.plan))}</b> (pago ${esc(u.planPendiente.periodo || 'mensual')}, ${fdate(u.planPendiente.fecha)}). <button class="btn solid" data-confplan="${u.id}" ${mini}>Confirmar el cambio</button>${cerrarBtn(`data-cierra="${u.id}" data-tipo="plan"`)}</li>`));
     // Solicitudes de contacto para el plan Grupos (precio a medida) y datos de facturación al pedir la activación
-    abiertos.filter((c) => c.plan !== 'sesion' && c.origen !== 'cambio-plan').slice(0, 20).forEach((c) => { const ya = users.find((u) => u.email === String(c.email).toLowerCase()); const act = c.origen === 'activacion'; pend.push(`<li><b>${esc(c.nombre || c.email)}</b> ${act ? 'pide el enlace de pago del plan' : 'pide el plan'} ${esc(planN(c.plan))} (${fdate(c.fecha)}): ${esc(c.email)}${c.telefono ? ' · ' + esc(c.telefono) : ''}${c.empresa ? ' · ' + esc(c.empresa) : ''}${c.sociedades ? ' · ' + esc(c.sociedades) + ' sociedades' : ''}${c.mensaje ? '<br><span class="muted">«' + esc(c.mensaje) + '»</span>' : ''}${ya ? ' <span class="muted">(ya tiene cuenta)</span>' : ''}${act ? '' : ` <button class="btn solid" data-conceder="${esc(c.id || contactos.indexOf(c))}" ${mini}>Conceder acceso</button>`}${cerrarBtn(`data-ccierra="${esc(c.id)}"`)}</li>`); });
+    abiertos.filter((c) => c.plan !== 'sesion' && c.origen !== 'cambio-plan').slice(0, 20).forEach((c) => { const ya = users.find((u) => u.email === String(c.email).toLowerCase()); const act = c.origen === 'activacion', sinPrecio = !!(P.PLANES[c.plan] || {}).consultar; pend.push(`<li><b>${esc(c.nombre || c.email)}</b> ${act ? (sinPrecio ? 'pide activar el plan' : 'pide el enlace de pago del plan') : 'pide el plan'} ${esc(planN(c.plan))} (${fdate(c.fecha)}): ${esc(c.email)}${c.telefono ? ' · ' + esc(c.telefono) : ''}${c.empresa ? ' · ' + esc(c.empresa) : ''}${c.sociedades ? ' · ' + esc(c.sociedades) + ' sociedades' : ''}${c.mensaje ? '<br><span class="muted">«' + esc(c.mensaje) + '»</span>' : ''}${ya ? ' <span class="muted">(ya tiene cuenta)</span>' : ''}${act && !sinPrecio ? '' : ` <button class="btn solid" data-conceder="${esc(c.id || contactos.indexOf(c))}" ${mini}>Conceder acceso</button>`}${cerrarBtn(`data-ccierra="${esc(c.id)}"`)}</li>`); });
     // Sesiones de 60 minutos pedidas desde la página comercial
     abiertos.filter((c) => c.plan === 'sesion').slice(0, 20).forEach((c) => pend.push(`<li><b>${esc(c.nombre || c.email)}</b> pide una sesión de 60 minutos (${fdate(c.fecha)}): ${esc(c.email)}${c.telefono ? ' · ' + esc(c.telefono) : ''}${c.empresa ? ' · ' + esc(c.empresa) : ''}${c.mensaje ? '<br><span class="muted">«' + esc(c.mensaje) + '»</span>' : ''}${cerrarBtn(`data-ccierra="${esc(c.id)}"`)}</li>`));
     // Cambios de plan hechos por el cliente en el último mes (para ajustar la cuota en el siguiente cobro)
     users.forEach((u) => (u.cambiosPlan || []).filter((c) => c.por !== 'administración' && c.por !== 'stripe' && Date.now() - new Date(c.fecha).getTime() < 31 * 864e5).forEach((c) => pend.push(`<li><b>${esc(u.nombre || u.email)}</b> cambió de ${esc(planN(c.de))} a ${esc(planN(c.a))} el ${fdate(c.fecha)}${u.pagado ? ': ajusta la cuota en el siguiente cobro' : ' (en prueba)'}.</li>`)));
-    users.filter((u) => u.solicitudPago && !u.pagado).forEach((u) => pend.push(`<li><b>${esc(u.nombre || u.email)}</b> pidió activar el plan ${esc(planN(u.plan))} el ${fdate(u.solicitudPago)}. <button class="btn ghost" data-paypend="${u.id}" ${mini}>Registrar pago</button>${cerrarBtn(`data-cierra="${u.id}" data-tipo="pago"`)}</li>`));
+    users.filter((u) => u.solicitudPago && !u.pagado).forEach((u) => pend.push(`<li><b>${esc(u.nombre || u.email)}</b> pidió activar el plan ${esc(planN(u.plan))} el ${fdate(u.solicitudPago)}.${(P.PLANES[u.plan] || {}).consultar && !(u.cuotaPactada > 0) ? ` Plan sin precio público: envíele la propuesta y conceda el acceso con la cuota pactada. <button class="btn solid" data-concu="${u.id}" ${mini}>Conceder acceso</button>` : ''} <button class="btn ghost" data-paypend="${u.id}" ${mini}>Registrar pago</button>${cerrarBtn(`data-cierra="${u.id}" data-tipo="pago"`)}</li>`));
     users.filter((u) => u.pagoFallido).forEach((u) => pend.push(`<li><b>${esc(u.nombre || u.email)}</b>: Stripe no pudo cobrar la cuota (${fdate(u.pagoFallido)}). El acceso vence el ${fdate(u.venceAcceso)} si no se cobra antes.</li>`));
     est.filter((x) => x.e.k === 'prueba' && accesoDe(x.u).diasPrueba <= 3).forEach((x) => pend.push(`<li>La prueba de <b>${esc(x.u.nombre || x.u.email)}</b> termina en ${accesoDe(x.u).diasPrueba} días.</li>`));
     users.filter((u) => u.pagado && u.venceAcceso && new Date(u.venceAcceso).getTime() - now < 7 * 864e5 && new Date(u.venceAcceso).getTime() > now).forEach((u) => pend.push(`<li>El plan de <b>${esc(u.nombre || u.email)}</b> vence el ${fdate(u.venceAcceso)}${u.stripeSuscripcion && u.stripeEstado === 'active' ? ' (se renueva en Stripe)' : ''}.</li>`));
@@ -100,6 +100,7 @@
     $$('#pending [data-paypend]').forEach((b) => b.onclick = () => payDialog(uDe(b.dataset.paypend)));
     $$('#pending [data-confplan]').forEach((b) => b.onclick = () => { const u = uDe(b.dataset.confplan); confirmarPlan(u, { plan: u.planPendiente.plan, periodo: u.planPendiente.periodo || u.periodo, tramo: u.planPendiente.tramo }); });
     $$('#pending [data-conceder]').forEach((b) => b.onclick = () => concederDialog(contactos.find((c) => c.id === b.dataset.conceder) || contactos[+b.dataset.conceder]));
+    $$('#pending [data-concu]').forEach((b) => b.onclick = () => concederDialog(deCuenta(uDe(b.dataset.concu))));
     $$('#pending [data-cierra]').forEach((b) => b.onclick = () => cerrarSolicitud(() => api(`/admin/users/${b.dataset.cierra}/cerrar`, 'POST', { tipo: b.dataset.tipo })));
     $$('#pending [data-ccierra]').forEach((b) => b.onclick = () => cerrarSolicitud((nota) => api(`/admin/contactos/${b.dataset.ccierra}/cerrar`, 'POST', { nota })));
 
@@ -111,10 +112,10 @@
         <td><select data-plan aria-label="Plan" ${u.demo ? 'disabled title="Lo fija DEMO_PLAN en el servidor"' : ''}>${Object.keys(P.PLANES).map((k) => `<option value="${k}" ${k === u.plan ? 'selected' : ''}>${P.PLANES[k].nombre}</option>`).join('')}</select>${u.planPendiente ? `<br><span class="muted">${u.planPendiente.tramo && u.planPendiente.plan === u.plan ? 'tramo pendiente: ' + esc(((P.tramoDe(u.plan, u.planPendiente.tramo) || {}).n || '').toLowerCase()) : 'pide ' + esc(planN(u.planPendiente.plan))}</span>` : ''}</td>
         <td><select data-per aria-label="Periodo de pago" ${u.demo ? 'disabled' : ''}><option value="mensual" ${u.periodo !== 'anual' ? 'selected' : ''}>Mensual</option><option value="anual" ${u.periodo === 'anual' ? 'selected' : ''}>Anual −30 %</option></select></td>
         <td>${(P.PLANES[u.plan] || {}).clientes ? `${P.nCuenta(u.plan, u.empresas || 1)} / ${P.PLANES[u.plan].empresas}<br><span class="muted">clientes y la suya</span>` : `${u.empresas || 1}${isFinite((P.PLANES[u.plan] || {}).empresas) ? ' / ' + P.PLANES[u.plan].empresas : ''}`}</td>
-        <td>${u.demo ? '<span class="muted">sin cuota</span>' : (() => { const pr = P.precio(u.plan, u.periodo, P.nPrecio(u, u.empresas), u.cuotaPactada); return pr.pactada ? `${P.eur(pr.mes)}/mes<br><span class="muted">pactada${pr.periodo === 'anual' ? ' · anual' : ''}</span>` : pr.periodo === 'anual' ? `${P.eur(pr.total)}/año<br><span class="muted">anual, −30 %</span>` : `${P.eur(pr.mes)}/mes`; })()}</td>
+        <td>${u.demo ? '<span class="muted">sin cuota</span>' : (() => { const pr = P.precio(u.plan, u.periodo, P.nPrecio(u, u.empresas), u.cuotaPactada); return pr.pactada ? `${P.eur(pr.mes)}/mes<br><span class="muted">pactada${pr.periodo === 'anual' ? ' · anual' : ''}</span>` : pr.consultar ? '<span class="muted">a consultar<br>sin cuota pactada</span>' : pr.periodo === 'anual' ? `${P.eur(pr.total)}/año<br><span class="muted">anual, −30 %</span>` : `${P.eur(pr.mes)}/mes`; })()}</td>
         <td><span class="state st-${e.st}">${e.t}</span></td><td>${u.pagado ? fdate(u.venceAcceso) : u.pruebaCodigo ? `<span class="muted">prueba hasta</span><br>${fdate(finCodigo(u))}` : u.pruebaHasta ? `<span class="muted">prueba hasta</span><br>${fdate(u.pruebaHasta)}` : '—'}</td><td>${fdate(u.alta)}</td><td>${fdate(u.ultimoAcceso)}</td>
         <td>${hm(P.usageMinutes(u, 7))}</td><td>${hm(P.usageMinutes(u, 30))}</td><td>${hm(P.usageMinutes(u))}</td><td>${u.sesiones || 0}</td>
-        <td><div class="uactions">${u.demo ? '' : '<button class="btn" data-pay>Registrar pago</button>'}${u.estado === 'bloqueado' ? '<button class="btn ghost" data-unblock>Desbloquear</button>' : '<button class="btn ghost" data-block>Bloquear</button>'}${u.demo ? '' : '<button class="btn ghost" data-pwrow>Contraseña</button>'}<button class="btn ghost" data-more>Ficha</button></div></td></tr>`).join('') + '</tbody></table>'
+        <td><div class="uactions">${!u.demo && (P.PLANES[u.plan] || {}).aMedida ? '<button class="btn solid" data-conc>Conceder acceso</button>' : ''}${u.demo ? '' : '<button class="btn" data-pay>Registrar pago</button>'}${u.estado === 'bloqueado' ? '<button class="btn ghost" data-unblock>Desbloquear</button>' : '<button class="btn ghost" data-block>Bloquear</button>'}${u.demo ? '' : '<button class="btn ghost" data-pwrow>Contraseña</button>'}<button class="btn ghost" data-more>Ficha</button></div></td></tr>`).join('') + '</tbody></table>'
       : '<p class="muted">No hay usuarios con ese filtro.</p>';
     $$('#utable tr[data-id]').forEach((tr) => {
       const id = tr.dataset.id, u = users.find((x) => x.id === id);
@@ -122,6 +123,7 @@
       $('[data-plan]', tr).onchange = (ev) => { const v = ev.target.value; ev.target.value = u.plan; confirmarPlan(u, { plan: v }); };
       $('[data-per]', tr).onchange = (ev) => { const v = ev.target.value; ev.target.value = u.periodo === 'anual' ? 'anual' : 'mensual'; confirmarPlan(u, { periodo: v }); };
       const bp = $('[data-pay]', tr); if (bp) bp.onclick = () => payDialog(u);
+      const bc = $('[data-conc]', tr); if (bc) bc.onclick = () => concederDialog(deCuenta(u));
       const bl = $('[data-block]', tr); if (bl) bl.onclick = () => confirmarBloqueo(u, true);
       const ub = $('[data-unblock]', tr); if (ub) ub.onclick = () => confirmarBloqueo(u, false);
       $('[data-more]', tr).onclick = () => ficha(u);
@@ -155,7 +157,7 @@
     };
   }
   // Cuota de una cuenta con otro plan, periodo o tramo (Consultora: por tramos de empresas cliente; sin la principal)
-  const cuotaTxt = (plan, periodo, u, tramo) => { const v = Object.assign({}, u, { plan }, tramo ? { tramo, pagado: true } : {}); const pr = P.precio(plan, periodo, P.nPrecio(v, u.empresas), u.cuotaPactada), c = P.cuota(pr); return `${P.eur(c.importe)}${c.unidad}${pr.tramo && !pr.pactada && P.PLANES[plan].clientes ? ' · ' + pr.tramo.n.toLowerCase() : ''}`; };
+  const cuotaTxt = (plan, periodo, u, tramo) => { const v = Object.assign({}, u, { plan }, tramo ? { tramo, pagado: true } : {}); const pr = P.precio(plan, periodo, P.nPrecio(v, u.empresas), u.cuotaPactada), c = P.cuota(pr); if (c.consultar) return 'a consultar (cuota pactada con «Conceder acceso»)'; return `${P.eur(c.importe)}${c.unidad}${pr.tramo && !pr.pactada && P.PLANES[plan].clientes ? ' · ' + pr.tramo.n.toLowerCase() : ''}`; };
   function confirmarPlan(u, cambio) {
     const plan = cambio.plan || u.plan, periodo = cambio.periodo || u.periodo || 'mensual', tramo = plan === 'consultora' && cambio.tramo ? +cambio.tramo : null;
     if (plan === u.plan && periodo === (u.periodo || 'mensual') && !tramo) return;
@@ -180,17 +182,17 @@
     const pr = P.precio(u.plan, u.periodo, P.nPrecio(u, u.empresas), u.cuotaPactada);
     const base = u.pagado && u.venceAcceso && new Date(u.venceAcceso).getTime() > Date.now() ? new Date(u.venceAcceso) : new Date();
     const el = openModal(`<div class="eyebrow">Registrar pago</div><h2 style="font-size:1.6rem">${esc(u.nombre || u.email)}</h2>
-      <p class="small muted">Plan ${pl.nombre}${pr.tramo ? ' · ' + pr.tramo.n.toLowerCase() : ''} · ${pr.periodo === 'anual' ? `cuota anual: ${P.eur(pr.total)} (12 × ${P.eur(pr.base)} − 30 %)` : `${P.eur(pr.mes)}/mes`}. El acceso se amplía desde ${fdate(base)}.</p>
+      <p class="small muted">Plan ${pl.nombre}${pr.tramo ? ' · ' + pr.tramo.n.toLowerCase() : ''} · ${pr.consultar ? 'sin precio público ni cuota pactada (use «Conceder acceso»)' : pr.periodo === 'anual' ? `cuota anual: ${P.eur(pr.total)} (12 × ${P.eur(pr.base)} − 30 %)` : `${P.eur(pr.mes)}/mes`}. El acceso se amplía desde ${fdate(base)}.</p>
       <div class="stack mt">
         <label class="small">Periodo<select id="pPer" class="input"><option value="1" ${pr.periodo !== 'anual' ? 'selected' : ''}>1 mes</option><option value="3">3 meses</option><option value="12" ${pr.periodo === 'anual' ? 'selected' : ''}>12 meses</option></select></label>
-        <label class="small">Importe cobrado (€)<input class="input" id="pImp" inputmode="decimal" value="${pr.periodo === 'anual' ? pr.total : pr.mes}"></label>
+        <label class="small">Importe cobrado (€)<input class="input" id="pImp" inputmode="decimal" value="${(pr.periodo === 'anual' ? pr.total : pr.mes) ?? ''}"></label>
         <label class="small">Método y referencia<input class="input" id="pRef" placeholder="Transferencia, tarjeta, recibo…"></label>
         <p class="small" id="pVence"></p>
         <button class="btn solid" id="pOk">Registrar y activar</button><p class="small" id="pMsg"></p>
       </div>`);
     const vence = () => { const v = new Date(base); v.setMonth(v.getMonth() + +$('#pPer', el).value); $('#pVence', el).textContent = `Acceso hasta el ${fdate(v)}.`; return v; };
     vence();
-    $('#pPer', el).onchange = (e) => { const m = +e.target.value; $('#pImp', el).value = m === 12 && pr.periodo === 'anual' ? pr.total : Math.round(pr.mes * m * 100) / 100; vence(); };
+    $('#pPer', el).onchange = (e) => { const m = +e.target.value; if (pr.consultar) { vence(); return; } $('#pImp', el).value = m === 12 && pr.periodo === 'anual' ? pr.total : Math.round(pr.mes * m * 100) / 100; vence(); };
     $('#pOk', el).onclick = async () => {
       const meses = +$('#pPer', el).value, importe = parseFloat(String($('#pImp', el).value).replace(',', '.'));
       if (!(importe >= 0)) return msgEn($('#pMsg', el), 'Escriba el importe cobrado.');
@@ -319,6 +321,8 @@
     };
   }
   /* Conceder el plan a medida a quien lo pidió: cuota pactada, forma de pago y periodo de acceso */
+  // Conceder acceso a una cuenta que ya existe (Grupos o Mapa societario): mismos datos que un contacto
+  const deCuenta = (u) => (u ? { email: u.email, nombre: u.nombre, empresa: u.empresa, telefono: u.telefono, plan: u.plan } : null);
   async function concederDialog(c) {
     if (!c) return;
     const st = await P.adminAuth.status().catch(() => ({}));
@@ -326,7 +330,8 @@
     const el = openModal(`<div class="eyebrow">Conceder acceso · plan ${esc((P.PLANES[c.plan] || P.PLANES.grupos).nombre)}</div><h2 style="font-size:1.6rem">${esc(c.nombre || c.email)}</h2>
       <p class="small muted">${esc(c.email)}${c.empresa ? ' · ' + esc(c.empresa) : ''}${c.sociedades ? ' · ' + esc(c.sociedades) + ' sociedades' : ''}. ${ya ? 'Ya tiene cuenta: se le cambia el plan y se activa el acceso.' : 'No tiene cuenta: se crea con este plan y recibe una invitación para elegir su contraseña (válida 7 días).'}</p>
       <form class="stack mt" id="cForm">
-        <div class="row"><label class="small">Cuota pactada (€/mes, sin IVA)<input class="input" type="number" min="0" step="10" name="cuota" id="cCuota" placeholder="Por ejemplo, 690" required></label>
+        <div class="row"><label class="small">Cuota pactada (€/mes, sin IVA)<input class="input" type="number" min="0" step="1" name="cuota" id="cCuota" placeholder="La acordada con el cliente" required></label>
+        <label class="small">Plan<select class="input" name="plan" id="cPlan">${Object.keys(P.PLANES).filter((k) => P.PLANES[k].aMedida).map((k) => `<option value="${k}" ${k === (P.PLANES[c.plan] && P.PLANES[c.plan].aMedida ? c.plan : 'grupos') ? 'selected' : ''}>${esc(P.PLANES[k].nombre)}</option>`).join('')}</select></label>
         <label class="small">Pago<select class="input" name="periodo" id="cPer"><option value="mensual">Mensual</option><option value="anual">Anual</option></select></label>
         <label class="small">Acceso durante<select class="input" name="meses" id="cMeses"><option value="1">1 mes</option><option value="3">3 meses</option><option value="6">6 meses</option><option value="12" selected>12 meses</option></select></label></div>
         <div class="row"><button class="btn solid" type="submit">Conceder acceso</button>${st.correo ? '<label class="small row"><input type="checkbox" name="enviar" id="cEnv" checked> Enviarle el aviso por correo</label>' : ''}</div>
@@ -334,7 +339,7 @@
     $('#cForm', el).onsubmit = async (e) => {
       e.preventDefault(); const f = e.target;
       try {
-        const r = await P.admin.conceder({ email: c.email, nombre: c.nombre, empresa: c.empresa, telefono: c.telefono, plan: P.PLANES[c.plan] ? c.plan : 'grupos', cuota: +f.cuota.value, periodo: f.periodo.value, meses: +f.meses.value, enviar: !!(f.enviar && f.enviar.checked) });
+        const r = await P.admin.conceder({ email: c.email, nombre: c.nombre, empresa: c.empresa, telefono: c.telefono, plan: f.plan.value, cuota: +f.cuota.value, periodo: f.periodo.value, meses: +f.meses.value, enviar: !!(f.enviar && f.enviar.checked) });
         $('#cOut', el).innerHTML = `<p class="alert info">Acceso concedido hasta el ${fdate(r.user.venceAcceso)} · ${P.eur(+f.cuota.value)}/mes.${r.enviado ? ' Aviso enviado por correo.' : ''}</p>` + (r.link ? `<p class="small">Invitación para que elija su contraseña (válida 7 días). Envíesela por un canal de confianza:</p><textarea class="input" rows="3" readonly id="cLink">${esc(r.link)}</textarea><button class="btn" id="cCopy">Copiar enlace</button>` : '<p class="small">Ya tenía cuenta: entra con su correo y su contraseña de siempre.</p>');
         const cp = $('#cCopy', el); if (cp) cp.onclick = () => { const t = $('#cLink', el); (navigator.clipboard ? navigator.clipboard.writeText(t.value) : Promise.reject()).then(() => { cp.textContent = 'Copiado'; }, () => { t.select(); }); };
         f.querySelector('button[type=submit]').disabled = true;

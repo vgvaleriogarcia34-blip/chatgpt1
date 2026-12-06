@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Atalaya · todas las pruebas: sintaxis de los JS, servidor (Mapa societario) y navegador (humo, Mapa societario y su página).
+# Atalaya · todas las pruebas: sintaxis de los JS, servidor (Mapa societario y planes) y navegador (humo, Mapa societario,
+# su página y los planes).
 # Cada suite arranca su propio servidor con una base temporal y la API de Anthropic simulada: no usa red de pago, ni claves,
 # ni datos reales. Necesita Node 22 (node:sqlite), las dependencias del servidor (cd server && npm install) y Playwright
 # con Chromium. Imprime «TODO OK» o «FALLOS» por suite y sale con 1 si alguna falla.
-# Uso: bash pruebas/todo.sh            (CAPTURAS=<carpeta> también deja las capturas del mapa en esa carpeta)
+# Uso: bash pruebas/todo.sh            (CAPTURAS=<carpeta> también deja las capturas del mapa en esa carpeta;
+#      PLANES_CAPTURAS=<carpeta> deja las de los planes)
 set -u
 cd "$(dirname "$0")/.."
 export LANG="${LANG:-C.UTF-8}"
@@ -24,9 +26,11 @@ sintaxis() {
 }
 suite "Sintaxis de todos los JS" sintaxis
 suite "Servidor: /api/mapa (aislamiento, tamaño, cuota, IA simulada)" node --test pruebas/servidor-mapa.test.mjs
+suite "Servidor: qué abre cada plan (Mapa societario, Grupos, Consultora, Profesional, Esencial, demostración)" node --test pruebas/servidor-planes.test.mjs
 suite "Navegador: humo de todos los mundos y navegación" node pruebas/navegador/humo.mjs
 suite "Navegador: Mapa societario de principio a fin" node pruebas/navegador/mapa.mjs
 suite "Navegador: página del Mapa societario" node pruebas/navegador/portada.mjs
+suite "Navegador: planes (Mapa societario suelto, cartera con mapa por cliente, Grupos con grupo y cartera, demostración)" node pruebas/navegador/planes.mjs
 if [ -n "${CAPTURAS:-}" ]; then suite "Capturas en $CAPTURAS" node pruebas/navegador/capturas.mjs "$CAPTURAS"; fi
 echo
 if [ "$fallos" -eq 0 ]; then echo "TODO OK"; else echo "FALLOS: $fallos suite(s)"; exit 1; fi

@@ -34,6 +34,33 @@
   const fv = (v, u) => (v == null || !isFinite(v) ? '—' : u === '€' ? F.eur(v) : u === '%' ? F.pct(v) : u === '×' ? (Math.round(v * 10) / 10 || 0).toFixed(1).replace('.', ',') + '×' : F.num(Math.round(v) || 0) + (u ? ' ' + u : '')); // «|| 0»: sin «-0»
 
   let user, plan, grupo, lista, modelo, modeloC = null, G, E = [];
+  /* Plan Grupos: dos vistas en la misma página, «Grupo empresarial» (sociedades del grupo, con consolidado) y «Cartera de
+     clientes» (empresas con rol «cliente», fuera del grupo, como en Consultora). La vista va en la dirección (?vista=cartera).
+     En Consultora solo hay cartera. mapaN: sociedades del mapa societario de cada empresa (GET /api/mapa). */
+  let vista = 'grupo', mapaN = {};
+  const conVistas = () => !!(plan && plan.grupo && P.puede('cartera', user, true));
+  const listaVista = () => { const t = P.empresas.reales(); if (!conVistas()) return t; return vista === 'cartera' ? t.filter((e) => e.rol === 'cliente') : t.filter((e) => e.rol !== 'cliente'); };
+  async function cargarMapaN() { if (P.mode !== 'server') return; try { const r = await P.api('/mapa'); mapaN = (r && r.empresas) || {}; } catch (e) { mapaN = {}; } }
+  const btnMapa = (e) => `<button class="btn ghost small" data-go="${esc(e.id)}" data-pag="mapa.html" data-mapa="${esc(e.id)}" title="Abrir el mapa societario de ${esc(e.nombre)}">Mapa societario${mapaN[e.id] ? ` · ${mapaN[e.id]}` : ''}</button>`;
+  function vistasHTML() {
+    if (!conVistas()) return '';
+    const nS = P.empresas.reales().filter((e) => e.rol !== 'cliente').length, nC = P.empresas.reales().filter((e) => e.rol === 'cliente').length;
+    return `<div class="seg gr-vistas" role="tablist" aria-label="Vista" style="margin:0 0 14px;justify-self:start"><button role="tab" type="button" data-vista="grupo" aria-selected="${vista === 'grupo'}" aria-pressed="${vista === 'grupo'}">Grupo empresarial · ${nS}</button><button role="tab" type="button" data-vista="cartera" aria-selected="${vista === 'cartera'}" aria-pressed="${vista === 'cartera'}">Cartera de clientes · ${nC}</button></div>`;
+  }
+  async function cambiarVista(v) {
+    if (!conVistas() || v === vista) return;
+    vista = v === 'cartera' ? 'cartera' : 'grupo'; grupo = vista === 'grupo';
+    try { const u = new URL(location.href); if (vista === 'cartera') u.searchParams.set('vista', 'cartera'); else u.searchParams.delete('vista'); history.replaceState(null, '', u.pathname + u.search + '#empresas'); } catch (e) { /* sin historial */ }
+    titulos();
+    mod = 'empresas'; AT = null;
+    lista = listaVista(); $('#gMain').innerHTML = '<p class="muted">Cargando las empresas…</p>';
+    E = await Promise.all(lista.map(cargarEmpresa));
+    render(); calcularAtencion().catch((e) => console.error(e));
+  }
+  function titulos() {
+    const t = grupo ? 'Grupo empresarial' : 'Cartera de clientes';
+    $('#gKind').textContent = t; document.title = 'Atalaya 360° · ' + t;
+  }
   const hoyISO = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
   const fCorta = (f) => (f ? new Date(f + 'T12:00:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }) : '—');
   const plu = (n, a, b) => `${n} ${n === 1 ? a : b}`;
@@ -190,7 +217,7 @@
     const cab = `<div class="row"><h4 style="margin:0">Requieren atención</h4><span class="spacer"></span></div><p class="small muted" style="margin:0">Qué necesita cada ${una} ahora, de más a menos urgente: documentación esencial que falta, acciones del plan vencidas, áreas en rojo, documentación caducada y días desde el último cambio de datos.</p>`;
     if (!AT) return `<section class="glass pad stack gr-atencion" style="margin-bottom:16px">${cab}<p class="small muted" style="margin:0">Calculando los avisos de cada ${una}…</p></section>`;
     const L = AT.filter((x) => !soloAt || x.u > 0);
-    const botones = (x) => `<button class="btn small" data-atab="${esc(x.e.id)}">Abrir ${una}</button> <button class="btn ghost small" data-atod="${esc(x.e.id)}">Preparar orden del día</button>`;
+    const botones = (x) => `<button class="btn small" data-atab="${esc(x.e.id)}">Abrir ${una}</button> <button class="btn ghost small" data-atod="${esc(x.e.id)}">Preparar orden del día</button> ${btnMapa(x.e)}`;
     const fila = (x) => {
       const r = x.r;
       if (!r) return `<tr data-at="${esc(x.e.id)}"><td style="text-align:left"><b>${esc(x.e.nombre)}</b></td><td colspan="5" class="muted small" style="text-align:left">Sin datos del sistema estratégico todavía.<br>${botones(x)}</td></tr>`;
@@ -207,6 +234,8 @@
   function wireAtencion(host) {
     const s0 = $('[data-atsolo]', host); if (s0) s0.onchange = () => { soloAt = s0.checked; const h = $('#gAtencion'); h.innerHTML = atencionHTML(); wireAtencion(h); };
     $$('[data-atab]', host).forEach((b) => (b.onclick = () => { P.ponerEmpresa(b.dataset.atab); location.href = 'estrategia.html'; }));
+    // Mapa societario de cada empresa: se trabaja con ella y se abre su mapa (cada empresa tiene el suyo)
+    $$('[data-mapa]', host).forEach((b) => (b.onclick = () => { P.ponerEmpresa(b.dataset.mapa); location.href = 'mapa.html'; }));
     $$('[data-atod]', host).forEach((b) => (b.onclick = () => { try { sessionStorage.setItem('atalaya.guia.od', JSON.stringify({ t: Date.now() })); } catch (e) { /* sin almacenamiento */ } P.ponerEmpresa(b.dataset.atod); location.href = 'estrategia.html'; }));
   }
   A.grupoAtencion = () => AT;
@@ -220,14 +249,14 @@
     const iaTd = (e) => { const ia = iaCol && P.iaEmpresa(e.id, user); return ia ? `<td style="color:${ia.n >= ia.lim ? 'var(--stop)' : ia.n >= ia.lim * 0.8 ? 'var(--warn)' : 'inherit'}">${ia.n} de ${ia.lim}</td>` : iaCol ? '<td></td>' : ''; };
     const pr = P.precio(user.plan, user.periodo, P.nPrecio(user, lista.length), user.cuotaPactada); // lista: solo empresas reales (sin la empresa modelo); en Consultora el tramo cuenta las empresas cliente
     const ask = `${grupo && (tesoreria().sinResp.length || (!G.tes.prestamos.length && !G.tes.sinPrestamos)) && E.filter((x) => x.ok).length > 1 ? `<div class="gr-ask glass"><span class="c3-orb" aria-hidden="true"></span><div><b>Pregunta pendiente: ¿quién financia a quién dentro del grupo?</b><span class="small muted">${!G.tes.prestamos.length ? 'No hay préstamos entre sociedades apuntados. ' : ''}${tesoreria().sinResp.length ? `Faltan ${tesoreria().sinResp.length} respuesta${tesoreria().sinResp.length > 1 ? 's' : ''} sobre cómo se gobierna la caja del grupo.` : ''}</span></div><span class="spacer"></span><button class="btn solid" data-goto="#gTes">Responder</button>${!G.tes.prestamos.length ? '<button class="btn ghost" data-noloans>No hay préstamos entre sociedades</button>' : ''}</div>` : ''}`;
-    main.innerHTML = bloque('empresas', `<div class="st-repbar st-head"><div class="st-hd"><span class="st-kick">${grupo ? 'Plan Grupos' : 'Plan Consultora'} · ${grupo ? lista.length + ' sociedades' : `${P.nCuenta(user.plan, lista.length)} empresas cliente y la suya`}${pr.tramo && !pr.pactada ? ` · tramo ${pr.tramo.n.toLowerCase()}: ${P.eur(pr.mes)}/mes${pr.periodo === 'anual' ? ' (anual)' : ''}` : ''}</span><h2 class="st-title">${grupo ? 'Grupo empresarial' : 'Cartera de clientes'}</h2><p class="st-q">${grupo ? '¿Cómo está el grupo en conjunto y cada sociedad dentro de él?' : '¿Cómo están todas las empresas que acompaño?'}</p></div><span class="spacer"></span><button class="btn solid" id="gRep">${grupo ? 'Informe del grupo' : 'Informe de la cartera'}</button></div>
+    main.innerHTML = vistasHTML() + bloque('empresas', `<div class="st-repbar st-head"><div class="st-hd"><span class="st-kick">${plan.grupo ? 'Plan Grupos' : 'Plan Consultora'} · ${grupo ? lista.length + ' sociedades' : plan.grupo ? plu(lista.length, 'empresa cliente', 'empresas cliente') : `${P.nCuenta(user.plan, lista.length)} empresas cliente y la suya`}${pr.tramo && !pr.pactada && !(plan.grupo && !grupo) ? ` · tramo ${pr.tramo.n.toLowerCase()}: ${P.eur(pr.mes)}/mes${pr.periodo === 'anual' ? ' (anual)' : ''}` : ''}</span><h2 class="st-title">${grupo ? 'Grupo empresarial' : 'Cartera de clientes'}</h2><p class="st-q">${grupo ? '¿Cómo está el grupo en conjunto y cada sociedad dentro de él?' : '¿Cómo están todas las empresas que acompaño?'}</p></div><span class="spacer"></span>${plan.grupo && !grupo ? '<button class="btn" id="gNuevoCli">Dar de alta una empresa cliente</button>' : ''}<button class="btn solid" id="gRep">${grupo ? 'Informe del grupo' : 'Informe de la cartera'}</button></div>
       <div id="gAtencion">${atencionHTML()}</div>
       <section class="glass pad gr-const"><div class="gr-sky"></div>
         <div class="gr-legend small muted">El tamaño es la venta de cada ${grupo ? 'sociedad' : 'empresa'}; el anillo, su veredicto en el simulador (verde, ámbar o rojo; gris sin datos); el relleno la identifica, como en la tabla. Contorno discontinuo: ventas negativas. Pulse una para entrar en ella.</div></section>
       <section class="glass pad stack mt"><div class="row"><h4>${grupo ? 'Sociedades' : 'Empresas'}</h4><span class="spacer"></span><span class="small muted">Cifras del último año cargado y previsión del escenario activo de cada una</span></div>
         <div class="table-wrap"><table class="gr-tab"><thead><tr><th style="text-align:left">${grupo ? 'Sociedad' : 'Empresa'}</th>${grupo ? '<th>Rol</th><th>%</th>' : ''}<th>Ventas</th><th>Beneficio del negocio (EBITDA)</th><th>EBITDA %</th><th>Caja</th><th>Deuda neta</th><th title="Valor orientativo de las acciones (valor de la empresa menos la deuda neta), el mismo que el módulo de valoración del sistema estratégico">Valor de las acciones</th><th>Días de cobro</th><th>Personas</th><th>Liquidez mín.</th><th>Veredicto de la inversión</th>${iaCol ? '<th title="Consultas de IA de este mes en cada empresa, sobre su cuota mensual">IA este mes</th>' : ''}<th></th></tr></thead><tbody>
-        ${E.map((x, i) => x.ok ? `<tr><td style="text-align:left"><i class="gr-dot" style="background:${PAL[lista.indexOf(x.e) % PAL.length]}"></i><b>${esc(x.e.nombre)}</b>${fict(x)}<br><span class="muted small">${esc(x.m.sector)}${x.reales ? '' : ' · cifras sin cuentas cargadas'}</span></td>${grupo ? `<td>${x.e.rol === 'holding' ? 'Holding' : 'Filial'}</td><td>${x.e.participacion != null ? x.e.participacion : 100} %</td>` : ''}<td>${F.eur(x.m.ventas)}</td><td>${F.eur(x.m.ebitda)}</td><td>${fv(x.m.ebitdaPct, '%')}</td><td>${F.eur(x.m.caja)}</td><td>${F.eur(x.m.deudaNeta)}</td><td>${fv(x.m.valor, '€')}</td><td>${fv(x.m.dso, '')}</td><td>${fv(x.m.plantilla, '')}</td><td style="color:${x.m.liquidezMin < 0 ? 'var(--stop)' : 'inherit'}">${fv(x.m.liquidezMin, '€')}</td><td>${x.m.verdict ? `<span class="state st-${ST[x.m.verdict.key]}">${esc(x.m.verdict.titulo)}</span>` : '—'}</td>${iaTd(x.e)}<td><button class="btn ghost" data-go="${x.e.id}">Entrar</button></td></tr>`
-          : `<tr><td style="text-align:left"><b>${esc(x.e.nombre)}</b>${fict(x)}<br><span class="muted small">Sin datos todavía</span></td>${grupo ? '<td></td><td></td>' : ''}<td colspan="9" class="muted small" style="text-align:left">Entre en ella y cargue sus cifras, o suba su documentación en la zona de origen.</td>${iaTd(x.e)}<td><button class="btn ghost" data-go="${x.e.id}">Entrar</button></td></tr>`).join('')}
+        ${E.map((x, i) => x.ok ? `<tr><td style="text-align:left"><i class="gr-dot" style="background:${PAL[lista.indexOf(x.e) % PAL.length]}"></i><b>${esc(x.e.nombre)}</b>${fict(x)}<br><span class="muted small">${esc(x.m.sector)}${x.reales ? '' : ' · cifras sin cuentas cargadas'}</span></td>${grupo ? `<td>${x.e.rol === 'holding' ? 'Holding' : 'Filial'}</td><td>${x.e.participacion != null ? x.e.participacion : 100} %</td>` : ''}<td>${F.eur(x.m.ventas)}</td><td>${F.eur(x.m.ebitda)}</td><td>${fv(x.m.ebitdaPct, '%')}</td><td>${F.eur(x.m.caja)}</td><td>${F.eur(x.m.deudaNeta)}</td><td>${fv(x.m.valor, '€')}</td><td>${fv(x.m.dso, '')}</td><td>${fv(x.m.plantilla, '')}</td><td style="color:${x.m.liquidezMin < 0 ? 'var(--stop)' : 'inherit'}">${fv(x.m.liquidezMin, '€')}</td><td>${x.m.verdict ? `<span class="state st-${ST[x.m.verdict.key]}">${esc(x.m.verdict.titulo)}</span>` : '—'}</td>${iaTd(x.e)}<td style="white-space:nowrap"><button class="btn ghost" data-go="${x.e.id}">Entrar</button> ${btnMapa(x.e)}</td></tr>`
+          : `<tr><td style="text-align:left"><b>${esc(x.e.nombre)}</b>${fict(x)}<br><span class="muted small">Sin datos todavía</span></td>${grupo ? '<td></td><td></td>' : ''}<td colspan="9" class="muted small" style="text-align:left">Entre en ella y cargue sus cifras, o suba su documentación en la zona de origen.</td>${iaTd(x.e)}<td style="white-space:nowrap"><button class="btn ghost" data-go="${x.e.id}">Entrar</button> ${btnMapa(x.e)}</td></tr>`).join('')}
         ${grupo && L.length ? `<tr class="gr-tot"><td style="text-align:left"><b>Consolidado</b><br><span class="muted small">integración global, con eliminaciones</span></td><td></td><td></td><td>${F.eur(c.ventas)}</td><td>${F.eur(c.ebitda)}</td><td>${fv(c.ebitdaPct, '%')}</td><td>${F.eur(c.caja)}</td><td>${F.eur(c.deudaNeta)}</td><td title="Valor atribuible a la holding según participaciones">${F.eur(c.valorAtr)}<br><span class="muted small">atribuible</span></td><td></td><td>${fv(c.plantilla, '')}</td><td title="${c.liqSumaMin ? 'Suma de los mínimos de cada sociedad, que pueden caer en meses distintos' : 'Mínimo de la suma mes a mes de las previsiones de todas las sociedades'}">${F.eur(c.liquidezMin)}<br><span class="muted small">${c.liqSumaMin ? 'suma de mínimos' : 'mes más bajo del grupo'}</span></td><td></td>${iaCol ? '<td></td>' : ''}<td></td></tr>` : ''}
         </tbody></table></div>${E.some((x) => !x.e.datosReales) ? `<p class="small muted" style="margin:0">«Datos ficticios»: ${grupo ? 'la sociedad' : 'la empresa'} trabaja todavía con datos de ejemplo en los mundos que no tienen datos propios. ${grupo ? 'Sus cifras entran en el consolidado tal como estén cargadas: revíselas antes de usarlo.' : 'Revise sus cifras antes de compararlas con las demás.'}</p>` : ''}</section>
       ${clonarHTML()}
@@ -241,6 +270,8 @@
       + bloque('riesgos', `<section class="glass pad stack mt"><h4>Riesgos que solo se ven en conjunto</h4>${cr.length ? `<div class="risklist">${cr.map((r) => `<div class="risk"><span class="state st-${r.st}">${r.st === 'stop' ? 'Alto' : 'Medio'}</span><div><b>${esc(r.t)}</b><p>${esc(r.d)}</p></div><span></span></div>`).join('')}</div>` : '<p class="small muted">Sin riesgos cruzados con los datos actuales.</p>'}</section>`)
       + (grupo ? bloque('objetivos', objetivosHTML()) : '');
     $$('[data-go]', main).forEach((b) => b.onclick = () => { P.ponerEmpresa(b.dataset.go); location.href = b.dataset.pag || 'estrategia.html'; });
+    $$('[data-vista]', main).forEach((b) => b.onclick = () => cambiarVista(b.dataset.vista));
+    const nc = $('#gNuevoCli', main); if (nc) nc.onclick = async () => { const e = await P.fichaEmpresa(null, { nuevo: true, rol: 'cliente' }); if (!e) return; lista = listaVista(); E = await Promise.all(lista.map(cargarEmpresa)); render(true); calcularAtencion().catch((x) => console.error(x)); };
     wireClonar(main);
     wireAtencion(main);
     pintaSky();
@@ -341,7 +372,7 @@
         <td style="text-align:left;font-family:var(--font-body)" data-prox>${o.prox ? `<b>${fCorta(o.prox.fecha)}${o.prox.hora ? ' · ' + esc(o.prox.hora) : ''}</b><br><span class="muted small">${esc(TIPO_SES[o.prox.tipo] || 'Sesión')}</span>` : `<span class="muted small">${o.sesiones ? 'Sin sesiones futuras' : 'Sin calendario'}</span>`}</td>
         <td style="text-align:left;white-space:normal;font-family:var(--font-body);min-width:240px" data-pend>${o.pend.length ? `<b>${o.pend.length}</b><ul class="small" style="margin:2px 0 0;padding-left:16px">${o.pend.slice(0, 3).map((p) => `<li>${esc(p.t)}</li>`).join('')}${o.pend.length > 3 ? `<li class="muted">y ${o.pend.length - 3} más</li>` : ''}</ul>` : '<span class="muted small">Nada pendiente</span>'}</td>
         <td>${o.tri ? `<span class="state st-${o.tri}">${TRI[o.tri]}</span>` : '<span class="muted small">—</span>'}</td><td>${nt(o)}</td>
-        <td style="white-space:nowrap"><button class="btn ghost small" data-go="${esc(o.x.e.id)}" data-pag="intervencion.html">Auditoría</button><button class="btn ghost small" data-go="${esc(o.x.e.id)}" data-pag="intervencion.html#sesiones">Sesiones</button></td></tr>`).join('')}
+        <td style="white-space:nowrap"><button class="btn ghost small" data-go="${esc(o.x.e.id)}" data-pag="intervencion.html">Auditoría</button><button class="btn ghost small" data-go="${esc(o.x.e.id)}" data-pag="intervencion.html#sesiones">Sesiones</button>${btnMapa(o.x.e)}</td></tr>`).join('')}
       </tbody></table></div><p class="small muted" style="margin:0">Ordenada por la próxima sesión. La fase es la del recorrido de la auditoría integral; la nota, calculada con los datos guardados de cada mundo (la misma que en sus páginas y en el tablero).</p></section>`;
   }
 
@@ -358,7 +389,7 @@
   function clonarHTML() {
     if (!lista.length) return '';
     const lim = P.limiteEmpresas(), nC = P.nCuenta(user.plan, lista.length), lleno = nC >= lim, tr = P.tramoAlCrear(user);
-    return `<section class="glass pad stack mt" id="gClon"><div class="row"><h4>${grupo ? 'Nueva sociedad' : 'Nueva empresa'} desde plantilla</h4><span class="spacer"></span><span class="small muted">${nC} de ${lim === Infinity ? 'sin límite' : lim} en su plan${grupo ? '' : ' (su propia empresa no cuenta)'}${tr ? ` · la siguiente pasa al tramo ${esc(tr.luego.n.toLowerCase())}` : ''}</span></div>
+    return `<section class="glass pad stack mt" id="gClon"><div class="row"><h4>${grupo ? 'Nueva sociedad' : 'Nueva empresa'} desde plantilla</h4><span class="spacer"></span><span class="small muted">${nC} de ${lim === Infinity ? 'sin límite' : lim} en su plan${grupo || plan.grupo ? '' : ' (su propia empresa no cuenta)'}${tr ? ` · la siguiente pasa al tramo ${esc(tr.luego.n.toLowerCase())}` : ''}</span></div>
       <p class="small muted" style="margin:0">Parte de una empresa que ya tiene preparada y copia solo lo que no es suyo. Nunca se copian sus cifras, personas, conversaciones ni diagnóstico.</p>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px"><label class="small">Plantilla<select class="input" id="gClSrc">${lista.map((e) => `<option value="${esc(e.id)}">${esc(e.nombre)}</option>`).join('')}</select></label><label class="small">Nombre de la ${grupo ? 'sociedad' : 'empresa'} nueva<input class="input" id="gClNom" placeholder="Por ejemplo: Transportes Ruiz, S.L."></label></div>
       <div class="gr-clopt">${COPIA.map(([k, t]) => `<label class="small" style="display:flex;gap:6px;align-items:flex-start"><input type="checkbox" data-cl="${k}" checked> ${esc(t)}</label>`).join('')}</div>
@@ -392,7 +423,7 @@
       if (!nombre) { msg.textContent = 'Escriba el nombre de la empresa nueva.'; $('#gClNom', main).focus(); return; }
       const que = {}; $$('[data-cl]', main).forEach((c) => { que[c.dataset.cl] = c.checked; });
       b.disabled = true; msg.textContent = 'Creando…';
-      try { const e = await clonar($('#gClSrc', main).value, nombre, que); lista = P.empresas.reales(); E = await Promise.all(lista.map(cargarEmpresa)); render(true); P.toast(`«${e.nombre}» creada desde la plantilla. Sus mundos empiezan vacíos y piden sus datos.`, 6000); }
+      try { const e = await clonar($('#gClSrc', main).value, nombre, que); lista = listaVista(); E = await Promise.all(lista.map(cargarEmpresa)); render(true); P.toast(`«${e.nombre}» creada desde la plantilla. Sus mundos empiezan vacíos y piden sus datos.`, 6000); }
       catch (x) { msg.textContent = x.message; b.disabled = false; }
     };
   }
@@ -561,12 +592,13 @@
     A.sky();
     const ok = await P.guard(); if (!ok) return;
     user = P.user; plan = P.PLANES[user.plan] || P.PLANES.profesional; grupo = !!plan.grupo;
+    // Grupos: vista del grupo o de la cartera de clientes, según la dirección (?vista=cartera)
+    if (conVistas() && new URLSearchParams(location.search).get('vista') === 'cartera') { vista = 'cartera'; grupo = false; }
     // El nombre de la página va antes que la barra: el botón «Mundos» lo toma de aquí
-    $('#gKind').textContent = grupo ? 'Grupo empresarial' : 'Cartera de clientes';
-    document.title = 'Atalaya 360° · ' + (grupo ? 'Grupo empresarial' : 'Cartera de clientes');
+    titulos();
     P.mountAccount($('#account'));
     // La empresa modelo (datos ficticios) no entra en el consolidado, la cartera, las comparativas ni el tramo: va aparte
-    lista = P.empresas.reales(); modelo = P.empresas.lista().find((e) => e.modelo) || null;
+    lista = listaVista(); modelo = P.empresas.lista().find((e) => e.modelo) || null;
     if (!P.esGrupo(user)) {
       P.bloqueo('grupo', $('#gMain'));
       return;
@@ -575,6 +607,7 @@
     G = (await P.loadData('grupo')) || { elim: {}, objetivos: [] };
     G.tes = G.tes || { prestamos: [], resp: {} };
     E = await Promise.all(lista.map(cargarEmpresa));
+    await cargarMapaN();
     if (modelo && A.cifras) { try { modeloC = await A.cifras.leer(modelo.id); } catch (x) { modeloC = null; } }
     render();
     calcularAtencion().catch((e) => console.error(e));

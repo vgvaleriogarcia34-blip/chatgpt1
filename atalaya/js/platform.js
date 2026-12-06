@@ -22,12 +22,17 @@
   /* Planes. «empresas» es el límite de empresas o sociedades de la cuenta; Grupos cobra por tramos según cuántas tenga.
      Pago anual: un 30 % de descuento sobre el precio mensual, pagando el año por adelantado. */
   const PLANES = {
+    /* Mapa societario: el producto suelto de la página mapa-societario.html. La cuenta solo abre el mundo del Mapa
+       societario. Su precio no se publica («consultar»): se da de alta con la prueba de 14 días y, para seguir, nuestro
+       equipo concede el acceso con la cuota pactada. Una empresa: un grupo familiar con todas sus sociedades en el mapa. */
+    mapa: { nombre: 'Mapa societario', precio: null, periodo: 'mes', empresas: 1, soloMapa: true, aMedida: true, consultar: true, para: 'Para ordenar la estructura societaria de un grupo familiar', incluye: ['Mapa societario: quién es dueño de qué, sacado de las escrituras', 'Riesgos con la página exacta de la escritura, supuestos y documentación que falta', 'Cuentas, inmuebles, movimientos e inspección tributaria', 'Informes para la asesoría y actas con firma digital', 'Lectura de escrituras y cuentas con IA, con contador de uso', 'Un grupo familiar con todas sus sociedades'] },
     esencial: { nombre: 'Esencial', precio: 49, periodo: 'mes', empresas: 1, para: 'Para estudiar una inversión', incluye: ['Simulador de inversión y crecimiento', 'Horizonte 3D y cinco escenarios', 'Semáforos con horquillas y plan de corrección', 'Informe de decisión', '1 empresa'] },
     profesional: { nombre: 'Profesional', precio: 129, periodo: 'mes', empresas: 1, destacado: true, para: 'Para diagnosticar su empresa y decidir', incluye: ['Todo lo de Esencial', 'Sistema estratégico completo: 22 módulos en cinco áreas, zona de origen de datos e informes 360', 'Análisis de cuentas de varios años', 'Asistente con voz', '1 empresa'] },
     // Consultora cobra por tramos de empresas cliente: la empresa principal (la del propio consultor) no cuenta ni para el límite ni para el tramo
     consultora: { nombre: 'Consultora', precio: 349, periodo: 'mes', empresas: 15, clientes: true, para: 'Para consultores y asesorías', tramos: [{ hasta: 5, precio: 349, n: 'Hasta 5 empresas cliente' }, { hasta: 10, precio: 549, n: 'De 6 a 10 empresas cliente' }, { hasta: 15, precio: 749, n: 'De 11 a 15 empresas cliente' }], incluye: ['Todo lo de Profesional', 'Personas y equipos: DISC, aportaciones al equipo, eneagrama, encaje persona-puesto, liderazgo y tablillas de entrenamiento', 'Auditoría integral: primera sesión como un triaje, auditoría por áreas y plan de intervención con sus sesiones', 'Hasta 15 empresas cliente, cada una con su ficha y sus datos por separado; su propia empresa no cuenta', 'Mapa de empresas y vista de cartera de clientes', 'Acompañamiento en la puesta en marcha'] },
     // Grupos se contrata a medida con el equipo: no se publica precio. Los tramos quedan como referencia interna de administración
-    grupos: { nombre: 'Grupos', precio: 690, periodo: 'mes', empresas: Infinity, grupo: true, aMedida: true, para: 'Para holdings y grupos familiares', tramos: [{ hasta: 5, precio: 690, n: 'De 1 a 5 sociedades' }, { hasta: 10, precio: 970, n: 'De 6 a 10 sociedades' }, { hasta: Infinity, precio: 1790, n: 'Más de 10 sociedades' }], incluye: ['Todo lo de Profesional, en cada sociedad del grupo', 'Estructuras de holding: sociedad dominante, filiales y participaciones, con su mapa', 'Grupo empresarial: consolidado con eliminaciones intragrupo, comparativa y tesorería entre sociedades', 'Informes del grupo e informe 360 de cada sociedad', 'Plan estratégico de toda la corporación: objetivos de la holding en cascada a cada sociedad', 'Sociedades sin límite y acompañamiento de nuestro equipo'] }
+    // Grupos lo incluye todo: lo de Consultora (personas, auditoría integral, cuaderno del consultor y cartera de clientes) y el grupo empresarial
+    grupos: { nombre: 'Grupos', precio: 690, periodo: 'mes', empresas: Infinity, grupo: true, clientesGrupo: true, aMedida: true, para: 'Para holdings y grupos familiares', tramos: [{ hasta: 5, precio: 690, n: 'De 1 a 5 sociedades' }, { hasta: 10, precio: 970, n: 'De 6 a 10 sociedades' }, { hasta: Infinity, precio: 1790, n: 'Más de 10 sociedades' }], incluye: ['Todo lo de Consultora: personas y equipos, auditoría integral con su lectura con IA, cuaderno del consultor y cartera de clientes', 'Estructuras de holding: sociedad dominante, filiales y participaciones, con su mapa', 'Grupo empresarial: consolidado con eliminaciones intragrupo, comparativa y tesorería entre sociedades', 'Informes del grupo e informe 360 de cada sociedad', 'Plan estratégico de toda la corporación: objetivos de la holding en cascada a cada sociedad', 'Sociedades y empresas cliente sin límite, con acompañamiento de nuestro equipo'] }
   };
   const DTO_ANUAL = 0.30;
   const PRUEBA_DIAS = 14;
@@ -55,13 +60,15 @@
     const p = PLANES[plan] || PLANES.profesional;
     // Plan a medida con cuota pactada por la administración: manda la cuota acordada (mensual)
     if (pactada > 0) return periodo === 'anual' ? { periodo: 'anual', base: pactada, mes: pactada, total: r2(pactada * 12), ahorro: 0, tramo: null, pactada: true } : { periodo: 'mensual', base: pactada, mes: pactada, total: pactada, ahorro: 0, tramo: null, pactada: true };
+    // Plan sin precio público (Mapa societario): «precio a consultar»
+    if (p.consultar) return { periodo: periodo === 'anual' ? 'anual' : 'mensual', base: null, mes: null, total: null, ahorro: 0, tramo: null, consultar: true };
     const t = P.tramoDe(plan in PLANES ? plan : 'profesional', n);
     const base = t ? t.precio : p.precio;
     if (periodo === 'anual') { const mes = r2(base * (1 - DTO_ANUAL)); return { periodo: 'anual', base, mes, total: r2(mes * 12), ahorro: r2(base * 12 - mes * 12), tramo: t }; }
     return { periodo: 'mensual', base, mes: base, total: base, ahorro: 0, tramo: t };
   };
   // Cómo se enseña una cuota: en anual, la cuota del año (12 meses con el 30 % de descuento), no una mensual rebajada
-  P.cuota = (pr) => (pr.periodo === 'anual'
+  P.cuota = (pr) => (pr.consultar ? { importe: null, unidad: '', detalle: '', consultar: true, texto: 'Precio a consultar' } : pr.periodo === 'anual'
     ? { importe: pr.total, unidad: '/año', detalle: `12 × ${P.eur(pr.base)} = ${P.eur(r2(pr.base * 12))} − 30 % · ahorra ${P.eur(pr.ahorro)}` }
     : { importe: pr.mes, unidad: '/mes', detalle: '' });
   // Importes con punto de miles también en cifras de cuatro dígitos (1.083,60 €)
@@ -229,7 +236,19 @@
       for (let i = 0; i < 15 && acc.motivo === 'tarjeta'; i++) { await new Promise((r) => setTimeout(r, 2000)); u = await P.me(); acc = P.accessOf(u); }
     }
     if (!acc.ok) { location.href = 'acceso.html' + (acc.motivo === 'sin-sesion' ? '' : '#' + acc.motivo); return false; }
+    // Plan Mapa societario: su casa es el mapa. Cualquier otro mundo (por el menú, un enlace o la dirección) lleva allí,
+    // con un aviso breve si se quería abrir otro mundo (el puesto de mando es solo la entrada: sin aviso)
+    if (P.soloMapa(u)) {
+      const pag = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
+      if (!PAGINAS_MAPA.includes(pag)) {
+        const m = P.MUNDOS.find((x) => x.href === pag);
+        if (m && m.k !== 'portal') { try { sessionStorage.setItem('atalaya.soloMapa', JSON.stringify({ n: m.n, t: Date.now() })); } catch (e) { /* sin almacenamiento */ } }
+        location.replace('mapa.html'); return false;
+      }
+    }
     P.access = acc;
+    // Llegada al mapa desde otro mundo que el plan Mapa societario no abre: se dice por qué
+    if (P.soloMapa(u)) { try { const sm = JSON.parse(sessionStorage.getItem('atalaya.soloMapa') || 'null'); sessionStorage.removeItem('atalaya.soloMapa'); if (sm && Date.now() - sm.t < 60000) setTimeout(() => P.avisoSoloMapa(sm.n), 600); } catch (e) { /* sin almacenamiento */ } }
     startHeartbeat();
     if (P.mode === 'server' && pendientes().length) { hayPend = true; programar(); setTimeout(reenviar, 0); }
     await P.empresas.cargar();
@@ -1022,7 +1041,13 @@
       <div class="eyebrow">${bloq ? 'Acceso suspendido' : finCodigo ? 'Fin de la prueba' : tarjeta ? `Prueba de ${PRUEBA_DIAS} días con tarjeta` : 'Activar el acceso'}</div>
       ${opts.titulo === false ? '' : `<h1 class="pg-h">Plan <em>${escH(pl.nombre)}</em></h1>`}
       <p class="pg-intro">${intro}</p>${pr.tramo && !pr.pactada ? `<p class="small muted" style="margin:0">Tramo ${escH(pr.tramo.n.toLowerCase())}${PLANES[u.plan] && PLANES[u.plan].clientes ? ' (su propia empresa no cuenta)' : ''}.</p>` : ''}
-      ${bloq ? '' : `<div class="pg-precio">${tarjeta && !finCodigo ? '<small style="margin:0 0 2px">Desde el final de la prueba</small>' : ''}<b>${P.eur(c.importe)}</b><span>${c.unidad} + IVA (21 %)</span>${pr.periodo === 'anual' ? `<small>${escH(c.detalle)}</small>` : '<small>Pago mensual. Con el pago anual, un 30 % de descuento.</small>'}</div>
+      ${bloq ? '' : c.consultar ? `<div class="pg-precio"><b style="font-size:1.6rem">Precio a consultar</b><small>${stripe ? 'El importe se muestra en la página segura de pago antes de confirmar.' : 'La cuota del plan Mapa societario se acuerda con nuestro equipo: le enviamos la propuesta y, al aceptarla, activamos su acceso con todos sus datos.'}</small></div>
+      ${stripe ? `<a class="btn solid" href="#" data-pagar>${tarjeta ? 'Añadir la tarjeta y seguir' : 'Pagar ahora'}</a>` : `<form class="pg-form stack" data-pgform novalidate>
+          <p class="small" style="margin:0"><b>Solicite la activación</b> y le escribiremos a ${escH(u.email || 'su correo')} con la propuesta. Si lo desea, indíquenos un teléfono y los datos de facturación.</p>
+          <label class="small">Teléfono de contacto (opcional)<input class="input" name="telefono" type="tel" autocomplete="tel" value="${escH(u.telefono || '')}"></label>
+          <label class="small">Datos de facturación (opcional)<textarea class="input" name="factura" rows="2" placeholder="Razón social, CIF y dirección"></textarea></label>
+          <button class="btn solid" type="submit">Solicitar la activación</button>
+        </form>`}` : `<div class="pg-precio">${tarjeta && !finCodigo ? '<small style="margin:0 0 2px">Desde el final de la prueba</small>' : ''}<b>${P.eur(c.importe)}</b><span>${c.unidad} + IVA (21 %)</span>${pr.periodo === 'anual' ? `<small>${escH(c.detalle)}</small>` : '<small>Pago mensual. Con el pago anual, un 30 % de descuento.</small>'}</div>
       ${stripe || url ? `<a class="btn solid" href="${stripe ? '#' : escH(url)}"${stripe ? '' : ' target="_blank" rel="noopener"'} data-pagar>${tarjeta ? 'Añadir la tarjeta y seguir' : 'Pagar ahora'}</a><p class="small muted" style="margin:0">${finCodigo ? 'La tarjeta se guarda en la página segura de nuestra pasarela de pago. En cuanto se confirme el pago, su acceso sigue con todos sus datos.' : tarjeta ? 'La tarjeta se guarda en la página segura de nuestra pasarela de pago. Le avisaremos por correo tres días antes del primer cobro.' : 'El pago se hace en una página segura de nuestra pasarela. En cuanto se confirme, su acceso se activa.'}</p>`
         : `<form class="pg-form stack" data-pgform novalidate>
           <p class="small" style="margin:0"><b>Le enviaremos el enlace de pago</b> a ${escH(u.email || 'su correo')}. Si lo desea, indíquenos los datos de facturación.</p>
@@ -1039,7 +1064,7 @@
     const f = host.querySelector('[data-pgform]');
     if (f) f.onsubmit = async (ev) => {
       ev.preventDefault(); const bt = f.querySelector('[type=submit]'); bt.disabled = true; msg.style.color = ''; msg.textContent = 'Enviando…';
-      try { await P.solicitarPago({ telefono: f.telefono.value.trim(), factura: f.factura.value.trim() }); msg.style.color = 'var(--go)'; msg.textContent = `Solicitud recibida. Le enviaremos el enlace de pago a ${u.email || 'su correo'} ${C.respuesta}.`; }
+      try { await P.solicitarPago({ telefono: f.telefono.value.trim(), factura: f.factura.value.trim() }); msg.style.color = 'var(--go)'; msg.textContent = c.consultar ? `Solicitud recibida. Le enviaremos la propuesta a ${u.email || 'su correo'} ${C.respuesta}.` : `Solicitud recibida. Le enviaremos el enlace de pago a ${u.email || 'su correo'} ${C.respuesta}.`; }
       catch (e) { msg.style.color = 'var(--stop)'; msg.textContent = e.message; bt.disabled = false; }
     };
     const pg = host.querySelector('[data-pagar]');
@@ -1290,29 +1315,39 @@
      en la prueba es libre y al momento; con el acceso activado también es inmediato y la diferencia de cuota
      se ajusta en el siguiente cobro. Para bajar a un plan con menos empresas, antes hay que borrar las que sobran. */
   // ¿Todo lo que abre el plan «pv» lo incluye también el plan «real»? (para enseñar la empresa modelo como un plan igual o menor)
-  const FUNCIONES = ['estrategia', 'varias', 'grupo', 'cartera', 'personas', 'consultor', 'intervencion'];
+  const FUNCIONES = ['mundos', 'estrategia', 'varias', 'grupo', 'cartera', 'personas', 'consultor', 'intervencion'];
+  /* Plan Mapa societario: la cuenta solo abre el mundo del mapa (más la cuenta, el acceso y sus empresas) */
+  P.soloMapa = (u) => { u = u || P.user; return !!(u && PLANES[u.plan] && PLANES[u.plan].soloMapa); };
+  // Páginas que puede abrir una cuenta del plan Mapa societario; el resto la lleva al mapa (P.guard)
+  const PAGINAS_MAPA = ['mapa.html', 'manual.html'];
+  // Vistas de la cuenta de demostración (como VISTAS_DEMO en server/server.mjs)
+  const DEMO_VISTAS = ['consultora', 'grupos', 'mapa'];
   P.cabePlan = (pv, real) => FUNCIONES.every((f) => !P.puede(f, { plan: pv }, true) || P.puede(f, { plan: real || 'profesional' }, true));
   P.puede = (f, u, exacto) => {
     // La empresa modelo puede enseñarse «como» otro plan, pero nunca abre más de lo que incluye el plan de la cuenta
     if (!exacto && (!u || u === P.user) && P.empresaId() === MID && P.user) { const pv = P.modelo.cfg().plan; if (pv && PLANES[pv] && P.cabePlan(pv, P.user.plan)) u = Object.assign({}, P.user, { plan: pv }); }
     u = u || P.user; const k = (u && u.plan) || 'profesional', pl = PLANES[k] || PLANES.profesional;
+    // El mapa societario, en todos los planes; el plan Mapa societario no abre nada más
+    if (f === 'mapa') return true;
+    if (pl.soloMapa) return false;
+    if (f === 'mundos') return true;
     if (f === 'estrategia') return k !== 'esencial';
     if (f === 'varias') return pl.empresas > 1;
     if (f === 'grupo') return !!pl.grupo;
-    if (f === 'cartera') return k === 'consultora';
-    // Personas y equipos (y su liderazgo) es exclusivo del plan Consultora
-    if (f === 'personas') return k === 'consultora';
-    // Informes en dos partes (para la empresa y cuaderno interno del consultor)
-    if (f === 'consultor') return k === 'consultora';
-    // La auditoría integral (primera sesión, auditoría e intervención) es la herramienta del consultor
-    if (f === 'intervencion') return k === 'consultora';
+    // Cartera de clientes, personas y equipos, cuaderno del consultor y auditoría integral: Consultora y Grupos (que lo incluye todo)
+    const consultor = k === 'consultora' || k === 'grupos';
+    if (f === 'cartera') return consultor;
+    if (f === 'personas') return consultor;
+    if (f === 'consultor') return consultor;
+    if (f === 'intervencion') return consultor;
     return true;
   };
   P.PLAN_RESUMEN = {
+    mapa: { mundos: 'Solo el Mapa societario', empresas: '1 grupo familiar, con todas sus sociedades', vista: '—' },
     esencial: { mundos: 'Simulador de inversión', empresas: '1 empresa', vista: '—' },
     profesional: { mundos: 'Simulador y sistema estratégico', empresas: '1 empresa', vista: '—' },
     consultora: { mundos: 'Simulador, sistema estratégico, personas y equipos y auditoría integral', empresas: 'Hasta 15 empresas cliente, por tramos: hasta 5, de 6 a 10 y de 11 a 15 (su propia empresa no cuenta)', vista: 'Cartera de clientes' },
-    grupos: { mundos: 'Simulador y sistema estratégico', empresas: 'Sociedades sin límite', vista: 'Grupo empresarial con consolidado' }
+    grupos: { mundos: 'Todos: simulador, sistema estratégico, personas y equipos, auditoría integral y mapa societario', empresas: 'Sociedades y empresas cliente sin límite', vista: 'Grupo empresarial con consolidado y cartera de clientes' }
   };
   P.cambiarPlan = async function (plan, periodo) {
     if (!PLANES[plan]) throw new Error('Plan no válido');
@@ -1373,7 +1408,7 @@
   P.panelPlanes = function (opts) {
     opts = opts || {};
     const u = P.user; if (!u) return;
-    if (u.demo) { P.toast(`La cuenta de demostración no cambia de plan.${['consultora', 'grupos'].includes(u.plan) ? ' Desde el menú de la cuenta puede enseñarla como Consultora o como Grupos.' : ''}`, 7000); return; }
+    if (u.demo) { P.toast(`La cuenta de demostración no cambia de plan.${DEMO_VISTAS.includes(u.plan) ? ' Desde el menú de la cuenta puede enseñarla como Consultora, como Grupos o como Mapa societario.' : ''}`, 7000); return; }
     const acc = P.accessOf(u); let periodo = u.periodo || 'mensual';
     const n = P.empresas.reales().length || 1; // sin la empresa modelo: ni ocupa plaza ni cambia el tramo (en Consultora tampoco la principal: P.nCuenta)
     const back = document.createElement('div'); back.className = 'ef-back';
@@ -1382,18 +1417,18 @@
         <button type="button" class="icon-btn ef-x" aria-label="Cerrar">×</button>
         <div class="eyebrow">Mi plan</div>
         <h3 style="margin:0;font-family:var(--font-display);font-weight:500;font-size:1.6rem">Ahora tiene <em>${PLANES[u.plan] ? PLANES[u.plan].nombre : escH(u.plan)}</em> · pago ${(u.periodo || 'mensual') === 'anual' ? 'anual' : 'mensual'}</h3>
-        <p class="small" style="margin:0">Su cuota: <b>${(() => { const pr = P.precio(u.plan, u.periodo, P.nPrecio(u, n), u.cuotaPactada), c = P.cuota(pr); return P.eur(c.importe) + c.unidad + (pr.tramo && !pr.pactada && PLANES[u.plan].clientes ? ' · tramo ' + escH(pr.tramo.n.toLowerCase()) : ''); })()}</b>${(() => { const pp = u.planPendiente; return pp && pp.plan === u.plan && pp.tramo ? `<br><span style="color:var(--warn)">Pendiente de confirmar: tramo ${escH((P.tramoDe(u.plan, pp.tramo) || {}).n || '').toLowerCase()} (${P.eur(P.cuota(P.precio(u.plan, u.periodo, pp.tramo)).importe)}${P.cuota(P.precio(u.plan, u.periodo, pp.tramo)).unidad}).</span>` : ''; })()}</p>
+        <p class="small" style="margin:0">Su cuota: <b>${(() => { const pr = P.precio(u.plan, u.periodo, P.nPrecio(u, n), u.cuotaPactada), c = P.cuota(pr); if (c.consultar) return 'precio a consultar: nuestro equipo le prepara la propuesta'; return P.eur(c.importe) + c.unidad + (pr.tramo && !pr.pactada && PLANES[u.plan].clientes ? ' · tramo ' + escH(pr.tramo.n.toLowerCase()) : ''); })()}</b>${(() => { const pp = u.planPendiente; return pp && pp.plan === u.plan && pp.tramo ? `<br><span style="color:var(--warn)">Pendiente de confirmar: tramo ${escH((P.tramoDe(u.plan, pp.tramo) || {}).n || '').toLowerCase()} (${P.eur(P.cuota(P.precio(u.plan, u.periodo, pp.tramo)).importe)}${P.cuota(P.precio(u.plan, u.periodo, pp.tramo)).unidad}).</span>` : ''; })()}</p>
         ${PLANES[u.plan] && PLANES[u.plan].clientes ? `<p class="small muted" style="margin:0">En Consultora la cuota va por tramos de empresas cliente: tiene ${P.nCuenta(u.plan, n)} (su propia empresa, la principal, no cuenta; tampoco la empresa modelo). Al pasar de tramo se le avisa antes de crear la empresa; si borra empresas y baja de tramo, la cuota baja en la siguiente renovación, sin devoluciones.</p>` : ''}
-        <p class="small muted" style="margin:0">${acc.motivo === 'prueba' ? `Está en la prueba gratuita (quedan ${acc.diasPrueba} días). Puede cambiar de plan cuando quiera sin coste: ${acc.codigo && acc.finPrueba ? `la prueba sigue hasta el ${new Date(acc.finPrueba).toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}` : 'la prueba sigue contando desde su alta'}.${acc.conTarjeta ? ' El cobro de su tarjeta al final de la prueba sigue al plan que tenga ese día.' : ''}` : acc.motivo === 'pagado' ? 'Su acceso está activado. El cambio se aplica al momento y la diferencia de cuota se ajusta en su siguiente cobro; se lo confirmaremos por correo.' : 'Elija el plan que quiere activar.'}${opts.motivo ? `<br><b style="color:var(--gold-soft)">${opts.motivo}</b>` : ''}</p>
+        <p class="small muted" style="margin:0">${acc.motivo === 'prueba' ? `Está en la prueba gratuita (quedan ${acc.diasPrueba} días). Puede cambiar de plan cuando quiera sin coste: ${acc.codigo && acc.finPrueba ? `la prueba sigue hasta el ${new Date(acc.finPrueba).toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}` : 'la prueba sigue contando desde su alta'}.${acc.conTarjeta ? ' El cobro de su tarjeta al final de la prueba sigue al plan que tenga ese día.' : ''}` : acc.motivo === 'pagado' ? 'Su acceso está activado. El cambio se aplica al momento y la diferencia de cuota se ajusta en su siguiente cobro; se lo confirmaremos por correo.' : 'Elija el plan que quiere activar.'}${P.soloMapa(u) ? '<br>Si pasa a un plan completo de Atalaya 360°, su Mapa societario se conserva tal como está y se suman los demás mundos.' : ''}${opts.motivo ? `<br><b style="color:var(--gold-soft)">${opts.motivo}</b>` : ''}</p>
         <div class="seg" style="margin:0;justify-self:start"><button data-per="mensual" aria-pressed="${periodo === 'mensual'}">Pago mensual</button><button data-per="anual" aria-pressed="${periodo === 'anual'}">Pago anual · −30 %</button></div>
         ${periodo === 'anual' ? '<p class="small muted" style="margin:0">Cuota anual: se paga el año por adelantado y equivale a doce meses con un 30 % de descuento.</p>' : ''}
-        <div class="pl-grid">${Object.keys(PLANES).map((k) => {
+        <div class="pl-grid">${Object.keys(PLANES).filter((k) => !PLANES[k].soloMapa || k === u.plan).map((k) => {
           const pl = PLANES[k], r = P.PLAN_RESUMEN[k], cur = k === u.plan, nk = P.nCuenta(k, n);
           const pr = P.precio(k, periodo, cur ? P.nPrecio(u, n) : pl.tramos ? Math.max(1, nk) : 1);
           const bloq = nk > pl.empresas;
           return `<div class="pl-it ${cur ? 'on' : ''} ${opts.destacar === k ? 'dest' : ''}">
             <div class="row"><b>${pl.nombre}</b>${cur ? '<span class="em-act">su plan</span>' : ''}</div>
-            ${pl.aMedida ? '<div class="pl-precio" style="font-size:1.1rem">Precio a medida</div><div class="small muted">Lo preparamos con nuestro equipo según sus sociedades</div>' : (() => { const c = P.cuota(pr); return `<div class="pl-precio">${pl.tramos && nk <= 1 ? '<small>desde </small>' : ''}${P.eur(c.importe)}<small>${c.unidad}</small></div>${c.detalle ? `<div class="small muted">${c.detalle}</div>` : ''}${pl.clientes ? `<ul class="small pl-tramos" aria-label="Tramos por empresas cliente">${pl.tramos.map((t) => { const ct = P.cuota(P.precio(k, periodo, t.hasta)); return `<li${pr.tramo === t ? ' class="on"' : ''}><span>${escH(t.n.replace(/ empresas cliente$/, ''))}</span><b>${P.eur(ct.importe)}${ct.unidad}</b></li>`; }).join('')}</ul>` : ''}`; })()}
+            ${pl.consultar ? `<div class="pl-precio" style="font-size:1.1rem">${u.cuotaPactada > 0 && cur ? P.eur(u.cuotaPactada) + '<small>/mes · cuota pactada</small>' : 'Precio a consultar'}</div><div class="small muted">Lo acordamos con nuestro equipo; la prueba de ${PRUEBA_DIAS} días no tiene coste</div>` : pl.aMedida ? '<div class="pl-precio" style="font-size:1.1rem">Precio a medida</div><div class="small muted">Lo preparamos con nuestro equipo según sus sociedades</div>' : (() => { const c = P.cuota(pr); return `<div class="pl-precio">${pl.tramos && nk <= 1 ? '<small>desde </small>' : ''}${P.eur(c.importe)}<small>${c.unidad}</small></div>${c.detalle ? `<div class="small muted">${c.detalle}</div>` : ''}${pl.clientes ? `<ul class="small pl-tramos" aria-label="Tramos por empresas cliente">${pl.tramos.map((t) => { const ct = P.cuota(P.precio(k, periodo, t.hasta)); return `<li${pr.tramo === t ? ' class="on"' : ''}><span>${escH(t.n.replace(/ empresas cliente$/, ''))}</span><b>${P.eur(ct.importe)}${ct.unidad}</b></li>`; }).join('')}</ul>` : ''}`; })()}
             <div class="small muted">${pl.para || ''}</div>
             <ul class="small"><li>${r.mundos}</li><li>${r.empresas}</li>${r.vista !== '—' ? `<li>${r.vista}</li>` : ''}</ul>
             ${pl.aMedida && !cur ? '<button class="btn solid small" data-contacto>Contactar con nuestro equipo</button>' : cur ? (periodo !== (u.periodo || 'mensual') ? `<button class="btn solid small" data-plan="${k}">Pasar a pago ${periodo}</button>` : '<button class="btn ghost small" disabled>Es su plan</button>') : bloq ? `<p class="small" style="color:var(--warn);margin:0">Tiene ${nk} empresas (sin contar la empresa modelo) y este plan admite ${pl.empresas}. Para bajar, antes hay que borrar ${nk - pl.empresas}.</p><a class="btn ghost small" href="portal.html#empresas">Ir al mapa de empresas</a>` : `<button class="btn ${PLANES[k].precio > (PLANES[u.plan] || {}).precio ? 'solid' : 'ghost'} small" data-plan="${k}">${PLANES[k].precio > (PLANES[u.plan] || {}).precio ? 'Subir' : 'Bajar'} a ${pl.nombre}</button>`}
@@ -1435,7 +1470,7 @@
     opts = opts || {};
     if (e && e.modelo) return P.fichaModelo(e);
     const u = P.user, plan = PLANES[(u && u.plan) || 'profesional'] || PLANES.profesional, grupo = !!plan.grupo;
-    const d = Object.assign({ nombre: '', forma: P.FORMAS[0], cif: '', constitucion: '', sector: '', actividad: '', provincia: '', plantilla: '', socios: [], rol: grupo ? 'filial' : (e && e.id === 'principal' ? 'holding' : 'cliente'), matriz: '', participacion: 100, contacto: '', hubspotId: '' }, e || {});
+    const d = Object.assign({ nombre: '', forma: P.FORMAS[0], cif: '', constitucion: '', sector: '', actividad: '', provincia: '', plantilla: '', socios: [], rol: opts.rol || (grupo ? 'filial' : (e && e.id === 'principal' ? 'holding' : 'cliente')), matriz: '', participacion: 100, contacto: '', hubspotId: '' }, e || {});
     const S = sectores(), lista = P.empresas.reales(); // la empresa modelo no puede ser dominante de una sociedad real
     // Una empresa cliente nueva (planes con varias empresas) empieza con datos reales: sin cifras de ejemplo que parezcan suyas
     const porDefReal = !!opts.nuevo && P.limiteEmpresas(u) > 1;
@@ -1445,7 +1480,7 @@
       const socioRow = (s) => `<div class="ef-socio"><input class="input" data-sn placeholder="Nombre del socio o sociedad" value="${escH(s.nombre)}"><input class="input" data-sp type="number" min="0" max="100" step="0.01" value="${s.pct != null ? escH(s.pct) : ''}" placeholder="%"><button type="button" class="icon-btn" data-sdel aria-label="Quitar socio">×</button></div>`;
       back.innerHTML = `<form class="ef-card glass" role="dialog" aria-modal="true" aria-label="Ficha de la empresa">
         <button type="button" class="icon-btn ef-x" aria-label="Cerrar">×</button>
-        <div class="eyebrow">${opts.nuevo ? (grupo ? 'Nueva sociedad' : 'Nueva empresa') : 'Ficha de la empresa'}</div>
+        <div class="eyebrow">${opts.nuevo ? (grupo && d.rol !== 'cliente' ? 'Nueva sociedad' : grupo ? 'Nueva empresa cliente' : 'Nueva empresa') : 'Ficha de la empresa'}</div>
         ${(() => { const ia = !opts.nuevo && e && P.iaEmpresa(e.id); return ia ? `<p class="small muted" style="margin:0">IA este mes: ${ia.n} de ${ia.lim} consultas de esta empresa${ia.n >= ia.lim * 0.8 ? ' · <b style="color:var(--warn)">cerca del límite</b>' : ''}. Se renueva el día 1.</p>` : ''; })()}
         <label class="ef-name"><span>Nombre o razón social</span><input name="nombre" ${opts.nuevo ? 'required' : ''} value="${escH(d.nombre === 'Mi empresa' ? '' : d.nombre)}" placeholder="Por ejemplo: Transportes Ruiz, S.L."></label>
         <div class="ef-grid">
@@ -1457,10 +1492,10 @@
           <label><span>Provincia</span><input class="input" name="provincia" value="${escH(d.provincia)}" placeholder="Valencia"></label>
           <label><span>Personas en plantilla</span><input class="input" name="plantilla" type="number" min="0" value="${escH(d.plantilla)}"></label>
           <label><span>ID de empresa en HubSpot <small class="muted">(opcional)</small></span><input class="input" name="hubspotId" inputmode="numeric" value="${escH(d.hubspotId)}" placeholder="Por ejemplo: 18273645" title="El número de la ficha de empresa en HubSpot (aparece en su dirección). Sirve para que las reuniones del asistente lleguen a la mesa de esta empresa."><small class="muted">Número de la ficha en HubSpot. Sirve para que las reuniones del asistente lleguen a esta empresa.</small></label>
-          ${!grupo && d.rol === 'cliente' ? `<label class="ef-wide"><span>Persona de contacto</span><input class="input" name="contacto" value="${escH(d.contacto)}" placeholder="Nombre, cargo y teléfono"></label>` : ''}
+          ${d.rol === 'cliente' ? `<label class="ef-wide"><span>Persona de contacto</span><input class="input" name="contacto" value="${escH(d.contacto)}" placeholder="Nombre, cargo y teléfono"></label>` : ''}
         </div>
         ${grupo ? `<h4>En el grupo</h4><div class="ef-grid">
-          <label><span>Papel</span><select class="input" name="rol"><option value="holding" ${d.rol === 'holding' ? 'selected' : ''}>Holding · sociedad dominante</option><option value="filial" ${d.rol !== 'holding' ? 'selected' : ''}>Filial o participada</option></select></label>
+          <label><span>Papel</span><select class="input" name="rol"><option value="holding" ${d.rol === 'holding' ? 'selected' : ''}>Holding · sociedad dominante</option><option value="filial" ${d.rol !== 'holding' && d.rol !== 'cliente' ? 'selected' : ''}>Filial o participada</option>${e && e.id === 'principal' ? '' : `<option value="cliente" ${d.rol === 'cliente' ? 'selected' : ''}>Empresa cliente · fuera del grupo, en la cartera</option>`}</select></label>
           <label data-fil><span>Depende de</span><select class="input" name="matriz"><option value="">${holdings.length ? 'Elegir la sociedad dominante…' : 'Primero da de alta la holding'}</option>${holdings.map((h) => `<option value="${escH(h.id)}" ${h.id === d.matriz ? 'selected' : ''}>${escH(h.nombre)}</option>`).join('')}</select></label>
           <label data-fil><span>% que tiene la dominante</span><input class="input" name="participacion" type="number" min="0" max="100" step="0.01" value="${escH(d.participacion)}"></label>
         </div>` : ''}
@@ -1483,7 +1518,7 @@
       const bindSoc = () => { f.querySelectorAll('[data-sdel]').forEach((b) => b.onclick = () => { b.parentElement.remove(); tot(); }); f.querySelectorAll('[data-sp]').forEach((x) => x.oninput = tot); };
       bindSoc(); tot();
       f.querySelector('[data-sadd]').onclick = () => { f.querySelector('.ef-socios').insertAdjacentHTML('beforeend', socioRow({ nombre: '', pct: '' })); bindSoc(); };
-      const filVis = () => { const r = f.rol; f.querySelectorAll('[data-fil]').forEach((x) => { x.hidden = r && r.value === 'holding'; }); };
+      const filVis = () => { const r = f.rol; f.querySelectorAll('[data-fil]').forEach((x) => { x.hidden = r && (r.value === 'holding' || r.value === 'cliente'); }); };
       if (f.rol) { f.rol.onchange = filVis; filVis(); }
       f.querySelectorAll('[name=modoDatos]').forEach((r) => (r.onchange = () => { delete f.dataset.okModo; f.querySelector('[data-msg]').textContent = ''; f.querySelector('button[type=submit]').textContent = opts.nuevo ? 'Dar de alta' : 'Guardar la ficha'; }));
       const close = (v) => { back.remove(); resolve(v); };
@@ -1498,7 +1533,7 @@
         if (f.contacto) datos.contacto = v('contacto');
         const quiereReal = (f.querySelector('[name=modoDatos]:checked') || {}).value === 'real', cambiaModo = quiereReal !== !!d.datosReales;
         if (opts.nuevo && quiereReal) Object.assign(datos, { datosReales: true, datosRealesDesde: new Date().toISOString().slice(0, 10), datosRealesTs: new Date().toISOString(), datosRealesOrigen: 'ficha' });
-        if (f.rol) { datos.rol = v('rol'); datos.matriz = datos.rol === 'holding' ? '' : v('matriz'); datos.participacion = datos.rol === 'holding' ? 100 : +(v('participacion') || 100); }
+        if (f.rol) { datos.rol = v('rol'); datos.matriz = datos.rol !== 'filial' ? '' : v('matriz'); datos.participacion = datos.rol !== 'filial' ? 100 : +(v('participacion') || 100); }
         // Confirmación dentro de la ficha (las ventanas del navegador pueden estar bloqueadas donde se publica la aplicación)
         if (!opts.nuevo && cambiaModo && f.dataset.okModo !== (quiereReal ? 'real' : 'ejemplo')) {
           f.dataset.okModo = quiereReal ? 'real' : 'ejemplo';
@@ -1659,7 +1694,7 @@
         <div class="em-meta">${[e.forma && e.forma.replace(/ \(.*\)/, ''), e.cif].filter(Boolean).map(escH).join(' · ') || '<span class="muted">Sin forma jurídica ni CIF</span>'}</div>
         <div class="em-meta">${e.constitucion ? `Constituida en ${escH(e.constitucion)} · ${anio - e.constitucion} años` : '<span class="muted">Año de constitución sin indicar</span>'}</div>
         <div class="em-meta">${[e.sector && S && S[e.sector] ? S[e.sector].nombre : e.sector, e.provincia, e.plantilla !== '' && e.plantilla != null ? e.plantilla + ' personas' : ''].filter(Boolean).map(escH).join(' · ') || '<span class="muted">Sector y plantilla sin indicar</span>'}</div>
-        ${grupo && e.rol !== 'holding' ? `<div class="em-meta">Filial · ${escH(e.participacion != null ? e.participacion : 100)} % de ${escH((lista.find((x) => x.id === e.matriz) || {}).nombre || 'la holding')}</div>` : ''}
+        ${grupo && e.rol === 'cliente' ? '<div class="em-meta">Empresa cliente · fuera del grupo</div>' : ''}${grupo && e.rol === 'filial' ? `<div class="em-meta">Filial · ${escH(e.participacion != null ? e.participacion : 100)} % de ${escH((lista.find((x) => x.id === e.matriz) || {}).nombre || 'la holding')}</div>` : ''}
         ${soc.length ? `<div class="em-socios" title="${escH(soc.map((s) => `${s.nombre}: ${s.pct} %`).join(' · '))}">${soc.map((s, k) => `<span style="width:${Math.max(0, Math.min(100, +s.pct || 0))}%;background:${PAL[(k + 2) % PAL.length]}"></span>`).join('')}</div><div class="em-meta small">${soc.slice(0, 3).map((s) => `${escH(s.nombre)} ${escH(String(s.pct).replace('.', ','))} %`).join(' · ')}${soc.length > 3 ? ' …' : ''}</div>` : '<div class="em-meta muted">Socios sin indicar</div>'}
         <div class="em-prog" title="Ficha completa al ${pc} %"><span style="width:${pc}%"></span></div>
         <div class="em-btns"><button class="btn solid small" data-enter="${escH(e.id)}">${e.id === act.id ? 'Seguir con esta' : 'Entrar con esta'}</button><button class="btn ghost small" data-ficha="${escH(e.id)}">Ficha${pc < 100 ? ` · ${pc} %` : ''}</button>${e.id !== 'principal' ? `<button class="icon-btn" data-del="${escH(e.id)}" aria-label="Borrar ${escH(e.nombre)}" title="Borrar">×</button>` : ''}</div>
@@ -1677,12 +1712,15 @@
       </div>`;
     let cuerpo;
     if (grupo) {
-      const hold = lista.filter((e) => e.rol === 'holding');
-      const sueltas = lista.filter((e) => e.rol !== 'holding' && !hold.some((h) => h.id === e.matriz));
+      // Grupos: las sociedades del grupo en su árbol y, aparte, las empresas cliente (fuera del grupo, en la cartera)
+      const socs = lista.filter((e) => e.rol !== 'cliente'), clis = lista.filter((e) => e.rol === 'cliente');
+      const hold = socs.filter((e) => e.rol === 'holding');
+      const sueltas = socs.filter((e) => e.rol !== 'holding' && !hold.some((h) => h.id === e.matriz));
       cuerpo = hold.map((h, i) => {
-        const hijos = lista.filter((e) => e.rol !== 'holding' && (e.matriz === h.id || (i === 0 && sueltas.includes(e))));
+        const hijos = socs.filter((e) => e.rol !== 'holding' && (e.matriz === h.id || (i === 0 && sueltas.includes(e))));
         return `<div class="em-arbol"><div class="em-raiz">${card(h)}</div>${hijos.length ? `<div class="em-hijos">${hijos.map(card).join('')}</div>` : ''}</div>`;
-      }).join('') + (hold.length ? '' : `<div class="em-grid">${lista.map(card).join('')}</div>`) + `<div class="em-grid">${nueva}</div>`;
+      }).join('') + (hold.length ? '' : `<div class="em-grid">${socs.map(card).join('')}</div>`) + `<div class="em-grid">${nueva}</div>`
+        + `<div class="em-clientes"><div class="eyebrow" style="margin-top:14px">Empresas cliente</div><p class="small muted" style="margin:2px 0 8px">Empresas que acompaña y que no son del grupo: cada una con su ficha, sus datos y su mapa societario. No entran en el consolidado.</p><div class="em-grid">${clis.map(card).join('')}<button class="em-card em-new" data-newcli><b>+</b><span>Dar de alta una empresa cliente</span><small>${clis.length} en la cartera</small></button></div></div>`;
     } else cuerpo = `<div class="em-grid">${lista.map(card).join('')}${nueva}</div>`;
     const titulo = grupo ? 'Mapa del grupo' : lim > 1 ? 'Sus empresas cliente' : 'Su empresa';
     const lede = grupo ? 'Cada sociedad con su ficha: la holding arriba y sus filiales debajo, con el porcentaje que tiene. Elija con cuál quiere trabajar.' : lim > 1 ? 'Cada empresa cliente con su ficha y sus datos separados. Elija con cuál quiere trabajar o dé de alta una nueva.' : 'Revise la ficha de su empresa: el nombre, la forma jurídica, el año de constitución y los socios aparecen en todo Atalaya y en los informes.';
@@ -1695,6 +1733,7 @@
     host.querySelectorAll('[data-paseo]').forEach((b) => b.onclick = () => { if (opts.onPaseo) opts.onPaseo(); else if (window.Atalaya.paseo) window.Atalaya.paseo.iniciar(); });
     host.querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => { const e = lista.find((x) => x.id === b.dataset.del); if (!(await P.borrarEmpresaSeguro(e))) return; if (e.id === act.id) location.reload(); else redraw(); });
     const nb = host.querySelector('[data-new]'); if (nb) nb.onclick = async () => { const r = await P.fichaEmpresa(null, { nuevo: true }); if (r) redraw(); };
+    const nc = host.querySelector('[data-newcli]'); if (nc) nc.onclick = async () => { const r = await P.fichaEmpresa(null, { nuevo: true, rol: 'cliente' }); if (r) redraw(); };
     const cb = host.querySelector('[data-cerrar]'); if (cb && opts.onCerrar) cb.onclick = opts.onCerrar;
   };
 
@@ -1715,17 +1754,20 @@
   ];
   const MOTIVO_PLAN = {
     est: 'El sistema estratégico está incluido desde el plan Profesional. Su plan incluye el simulador de inversión.',
-    per: 'Personas y equipos (perfiles, equipos, liderazgo y tablillas) está incluido en el plan Consultora.',
-    iv: 'La auditoría integral (primera sesión como un triaje, auditoría por áreas y plan de intervención) está incluida en el plan Consultora.'
+    per: 'Personas y equipos (perfiles, equipos, liderazgo y tablillas) está incluido en los planes Consultora y Grupos.',
+    iv: 'La auditoría integral (primera sesión como un triaje, auditoría por áreas y plan de intervención) está incluida en los planes Consultora y Grupos.'
   };
   // Mundos de la cuenta: el grupo empresarial solo en planes con varias empresas (en Consultora se llama cartera de clientes)
   P.mundos = (u) => {
     u = u || P.user; const pl = PLANES[(u && u.plan) || 'profesional'] || PLANES.profesional;
+    // Plan Mapa societario: solo su mundo (no se ofrecen mundos que no puede abrir)
+    if (pl.soloMapa) return P.MUNDOS.filter((m) => m.k === 'mapa').map((m) => Object.assign({}, m, { lock: false }));
     return P.MUNDOS.filter((m) => !m.grupo || P.esGrupo(u)).map((m) => Object.assign({}, m, m.grupo && !pl.grupo ? { n: 'Cartera de clientes', d: 'Empresas cliente de un vistazo' } : {}, { lock: !!(m.f && u && !P.puede(m.f)) }));
   };
   P.mundoActual = () => { const f = (location.pathname.split('/').pop() || 'index.html').toLowerCase(); const m = P.MUNDOS.find((x) => x.href === f); return m ? m.k : null; };
   P.abrirMundo = (k) => {
     const m = P.MUNDOS.find((x) => x.k === k); if (!m) return;
+    if (P.soloMapa() && k !== 'mapa') { P.avisoSoloMapa(m.n); return; }
     if (m.f && P.user && !P.puede(m.f)) { P.bloqueo(k); return; }
     location.href = m.href;
   };
@@ -1742,7 +1784,7 @@
     const desde = pk === 'profesional', nombre = b.n || m.n || 'Este mundo', u = P.user || {};
     const planN = PLANES[u.plan] ? PLANES[u.plan].nombre : '';
     const html = `<div class="eyebrow">${escH(nombre)}</div>
-      <h2 id="bqT">${desde ? 'Disponible desde el plan' : 'Disponible en el plan'} <em>${escH(PLANES[pk].nombre)}</em></h2>
+      <h2 id="bqT">${desde ? 'Disponible desde el plan' : pk === 'consultora' && k !== 'grupo' ? 'Disponible en los planes' : 'Disponible en el plan'} <em>${escH(PLANES[pk].nombre)}</em>${pk === 'consultora' && k !== 'grupo' ? ' y <em>Grupos</em>' : ''}</h2>
       <p>${escH(b.d || '')}</p>
       <p class="small muted">${planN ? `Su plan actual es ${escH(planN)}. ` : ''}Si ya tiene datos aquí, se conservan: vuelven a estar disponibles al cambiar de plan.</p>
       <div class="row"><button type="button" class="btn solid" data-bq="planes">Ver planes</button>${b.contacto ? '<button type="button" class="btn" data-bq="contacto">Contactar con nuestro equipo</button>' : ''}<button type="button" class="btn ghost" data-bq="volver">Volver</button></div>`;
@@ -1770,6 +1812,28 @@
     const cb = caja.querySelector('[data-bq="contacto"]'); if (cb) cb.onclick = () => { if (!host) cerrar(); P.formContacto({ plan: 'grupos', origen: 'bloqueo-' + k }); };
     caja.querySelector('[data-bq="volver"]').onclick = cerrar;
     return caja;
+  };
+  /* Plan Mapa societario: aviso breve cuando se intenta abrir otro mundo (desde el menú, la guía o la dirección, que
+     devuelve al mapa). Ofrece los planes completos; el mapa y sus datos se conservan al cambiar. */
+  P.avisoSoloMapa = function (nombre) {
+    document.querySelectorAll('.sm-back').forEach((x) => x.remove());
+    const back = document.createElement('div'); back.className = 'ef-back bq-back sm-back';
+    back.innerHTML = `<div class="ef-card glass stack bq-card" role="dialog" aria-modal="true" aria-labelledby="smT"><button type="button" class="icon-btn ef-x" aria-label="Cerrar">×</button>
+      <div class="eyebrow">${escH(nombre || 'Otro mundo de Atalaya 360°')}</div>
+      <h2 id="smT">No está incluido en su plan <em>Mapa societario</em></h2>
+      <p>Su plan abre el Mapa societario de su grupo. El resto de Atalaya 360° (simulador de inversión, sistema estratégico, mesa de trabajo, tablero general, libro corporativo, personas y equipos y auditoría integral) está en los planes Esencial, Profesional, Consultora y Grupos.</p>
+      <p class="small muted">Si cambia de plan, su mapa societario se conserva tal como está.</p>
+      <div class="row"><button type="button" class="btn solid" data-sm="planes">Ver los planes de Atalaya 360°</button><button type="button" class="btn ghost" data-sm="seguir">Seguir en el mapa</button></div></div>`;
+    const cerrar = () => { back.remove(); removeEventListener('keydown', tecla); };
+    const tecla = (e) => { if (e.key === 'Escape') cerrar(); };
+    addEventListener('keydown', tecla);
+    back.addEventListener('click', (e) => { if (e.target === back) cerrar(); });
+    back.querySelector('.ef-x').onclick = cerrar;
+    back.querySelector('[data-sm="seguir"]').onclick = cerrar;
+    back.querySelector('[data-sm="planes"]').onclick = () => { cerrar(); P.panelPlanes(); };
+    document.body.appendChild(back);
+    setTimeout(() => { const b = back.querySelector('[data-sm="planes"]'); if (b) b.focus(); }, 30);
+    return back;
   };
   // Pantalla táctil sin ratón: los textos dicen «toque» en lugar de «pase por encima» o «pulse»
   P.tactil = () => { try { return matchMedia('(hover: none) and (pointer: coarse)').matches; } catch (e) { return false; } };
@@ -1856,7 +1920,7 @@
       <div class="acc-menu glass" hidden>
         <nav class="acc-mundos" aria-label="Mundos de Atalaya"><div class="bm-h">Ir a</div>${listaMundos('bm-it')}</nav>
         <div class="acc-head"><b>${esc(u.nombre || u.email)}</b><small>${esc(u.email)}</small><small>Plan ${planN} · ${acc.motivo === 'prueba' ? `prueba: quedan ${acc.diasPrueba} días` : 'acceso activo'}</small>${P.mode === 'local' ? '<small class="demo">Modo demostración: datos solo en este navegador</small>' : ''}${u.demo ? `<small class="demo">${esc(P.demo.TEXTO)}</small>` : ''}</div>
-        <button data-inicio>Cómo empezar</button><a href="manual.html">Manual de uso</a><a href="index.html">Página de Atalaya</a><button data-real title="Con datos reales ningún mundo usa los datos de ejemplo: lo que no se haya subido queda a cero y se pide">${P.modelo.activa() ? 'Empresa modelo · conectar o desconectar sus mundos' : P.modoReal() ? 'Datos reales: activados · ningún dato de ejemplo' : 'Datos de ejemplo permitidos · pasar a datos reales'}</button><button data-conex>Conexiones: IA, grabadora y calendario</button>${acc.motivo === 'prueba' && !acc.conTarjeta ? '<button data-activar>Activar el acceso</button>' : ''}<button data-exp>Descargar todos mis datos</button><button data-imp>Importar una copia</button>${u.demo ? (['consultora', 'grupos'].includes(u.plan) ? `<button data-demovista title="Cambiar de vista restablece los datos de la demostración">Enseñar la vista ${u.plan === 'grupos' ? 'Consultora: cartera de clientes' : 'Grupos: grupo empresarial y consolidado'}</button>` : '') : `<button data-planes>Mi plan: ${planN} · cambiar</button>`}${P.mode === 'server' && u.stripeCliente && !u.demo ? '<button data-portalpago>Gestionar el pago: tarjeta y facturas</button>' : ''}${u.demo ? '' : '<button data-pw>Cambiar contraseña</button>'}${P.mode === 'server' && !u.demo ? `<button data-2fa>${u.dosPasos ? 'Verificación en dos pasos: activada · desactivar' : 'Activar la verificación en dos pasos'}</button>` : ''}<button data-logout>Cerrar sesión</button>
+        ${P.soloMapa(u) ? '' : '<button data-inicio>Cómo empezar</button>'}<a href="manual.html">Manual de uso</a><a href="${P.soloMapa(u) ? 'mapa-societario.html' : 'index.html'}">${P.soloMapa(u) ? 'Página del Mapa societario' : 'Página de Atalaya'}</a>${P.soloMapa(u) ? '' : `<button data-real title="Con datos reales ningún mundo usa los datos de ejemplo: lo que no se haya subido queda a cero y se pide">${P.modelo.activa() ? 'Empresa modelo · conectar o desconectar sus mundos' : P.modoReal() ? 'Datos reales: activados · ningún dato de ejemplo' : 'Datos de ejemplo permitidos · pasar a datos reales'}</button>`}<button data-conex>Conexiones: IA, grabadora y calendario</button>${acc.motivo === 'prueba' && !acc.conTarjeta ? '<button data-activar>Activar el acceso</button>' : ''}<button data-exp>Descargar todos mis datos</button><button data-imp>Importar una copia</button>${u.demo ? (DEMO_VISTAS.includes(u.plan) ? DEMO_VISTAS.filter((v) => v !== u.plan).map((v) => `<button data-demovista="${v}" title="Cambiar de vista restablece los datos de la demostración">Enseñar la vista ${{ consultora: 'Consultora: cartera de clientes', grupos: 'Grupos: grupo empresarial y cartera', mapa: 'Mapa societario: el producto suelto' }[v]}</button>`).join('') : '') : `<button data-planes>Mi plan: ${planN} · cambiar</button>`}${P.mode === 'server' && u.stripeCliente && !u.demo ? '<button data-portalpago>Gestionar el pago: tarjeta y facturas</button>' : ''}${u.demo ? '' : '<button data-pw>Cambiar contraseña</button>'}${P.mode === 'server' && !u.demo ? `<button data-2fa>${u.dosPasos ? 'Verificación en dos pasos: activada · desactivar' : 'Activar la verificación en dos pasos'}</button>` : ''}<button data-logout>Cerrar sesión</button>
         <form data-pwform hidden class="stack" style="padding:8px 12px 12px"><input class="input" type="password" name="actual" placeholder="Contraseña actual" autocomplete="current-password" required><input class="input" type="password" name="nueva" placeholder="Nueva (mín. 8 caracteres)" autocomplete="new-password" minlength="8" required><button class="btn solid" type="submit">Guardar</button><small data-pwmsg></small></form>
       </div>`;
     // Selector de empresa o sociedad (planes con varias empresas, o si ya hay más de una)
@@ -1874,10 +1938,10 @@
       sel.innerHTML = `<button class="emp-btn" aria-haspopup="true" title="${esc(act.nombre)} · cambiar de ${grupo ? 'sociedad' : 'empresa'}" aria-label="${esc(act.nombre)} · cambiar de ${grupo ? 'sociedad' : 'empresa'}"><i style="background:${pal[lista.indexOf(act) % pal.length]}"></i><span class="nc">${P.nombreCortado(act.nombre)}</span><b>▾</b></button>
         <div class="emp-menu glass" hidden>
           <div class="acc-head"><b>${grupo ? 'Sociedades del grupo' : lim > 1 ? 'Empresas cliente' : 'Su empresa'}</b><small>${lim > 1 ? `${P.empresas.cuentan()}${isFinite(lim) ? ' de ' + lim : ''}${grupo ? ' · plan a medida' : ''} · más ${PLANES[u.plan] && PLANES[u.plan].clientes ? 'su empresa y ' : ''}la empresa modelo` : 'Y la empresa modelo, para probar sin tocar la suya'}</small></div>
-          <div class="emp-list">${lista.map((e, i) => `<div class="emp-it ${e.id === act.id ? 'on' : ''}"><button data-emp="${esc(e.id)}"><i style="background:${pal[i % pal.length]}"></i><span><b>${esc(e.nombre)}</b><small>${e.modelo ? 'Empresa modelo · datos ficticios' : grupo && e.rol === 'holding' ? 'Holding · sociedad dominante' : grupo && e.rol === 'filial' ? `Filial · ${esc(e.participacion != null ? e.participacion : 100)} %` : lim === 1 ? 'Su empresa' : e.id === 'principal' ? 'Principal' : 'Cliente'}</small></span></button>${e.id !== 'principal' && !e.modelo ? `<button class="icon-btn" data-empdel="${esc(e.id)}" title="Borrar" aria-label="Borrar ${esc(e.nombre)}">×</button>` : ''}<button class="icon-btn" data-empren="${esc(e.id)}" title="Ficha de la empresa" aria-label="Ficha de ${esc(e.nombre)}">✎</button></div>`).join('')}</div>
+          <div class="emp-list">${lista.map((e, i) => `<div class="emp-it ${e.id === act.id ? 'on' : ''}"><button data-emp="${esc(e.id)}"><i style="background:${pal[i % pal.length]}"></i><span><b>${esc(e.nombre)}</b><small>${e.modelo ? 'Empresa modelo · datos ficticios' : grupo && e.rol === 'holding' ? 'Holding · sociedad dominante' : grupo && e.rol === 'filial' ? `Filial · ${esc(e.participacion != null ? e.participacion : 100)} %` : lim === 1 ? 'Su empresa' : e.id === 'principal' ? 'Principal' : 'Empresa cliente'}</small></span></button>${e.id !== 'principal' && !e.modelo ? `<button class="icon-btn" data-empdel="${esc(e.id)}" title="Borrar" aria-label="Borrar ${esc(e.nombre)}">×</button>` : ''}<button class="icon-btn" data-empren="${esc(e.id)}" title="Ficha de la empresa" aria-label="Ficha de ${esc(e.nombre)}">✎</button></div>`).join('')}</div>
           <a class="emp-group" href="portal.html#empresas">Mapa de ${grupo ? 'sociedades' : 'empresas'} y fichas →</a>
-          ${lim === 1 ? '' : P.empresas.cuentan() < lim ? `<form class="emp-new stack" data-empnew><input class="input" name="nombre" placeholder="Nombre de la ${grupo ? 'sociedad' : 'empresa'}" required>${grupo ? '<div class="row"><select class="input" name="rol"><option value="filial">Filial</option><option value="holding">Holding</option></select><input class="input" name="participacion" type="number" min="0" max="100" value="100" title="% de participación" style="width:90px"></div>' : ''}<button class="btn solid" type="submit">Añadir ${grupo ? 'sociedad' : 'empresa'}</button><small class="muted" data-empmsg></small></form>` : `<p class="small muted" style="padding:8px 12px">Ha llegado al máximo de su plan.</p>`}
-          ${P.esGrupo(u) ? `<a class="emp-group" href="grupo.html">${grupo ? 'Grupo empresarial →' : 'Cartera de clientes →'}</a>` : ''}
+          ${lim === 1 ? '' : P.empresas.cuentan() < lim ? `<form class="emp-new stack" data-empnew><input class="input" name="nombre" placeholder="Nombre de la ${grupo ? 'sociedad' : 'empresa'}" required>${grupo ? '<div class="row"><select class="input" name="rol"><option value="filial">Filial</option><option value="holding">Holding</option><option value="cliente">Empresa cliente</option></select><input class="input" name="participacion" type="number" min="0" max="100" value="100" title="% de participación" style="width:90px"></div>' : ''}<button class="btn solid" type="submit">Añadir ${grupo ? 'sociedad' : 'empresa'}</button><small class="muted" data-empmsg></small></form>` : `<p class="small muted" style="padding:8px 12px">Ha llegado al máximo de su plan.</p>`}
+          ${P.esGrupo(u) ? `<a class="emp-group" href="grupo.html">${grupo ? 'Grupo empresarial →' : 'Cartera de clientes →'}</a>` : ''}${grupo && P.puede('cartera', u, true) ? '<a class="emp-group" href="grupo.html?vista=cartera">Cartera de clientes →</a>' : ''}
         </div>`;
       el.prepend(sel);
       const eb = sel.querySelector('.emp-btn'), em = sel.querySelector('.emp-menu');
@@ -1911,21 +1975,20 @@
       });
     }
     el.querySelector('[data-logout]').onclick = P.logout;
-    el.querySelector('[data-inicio]').onclick = () => { m.hidden = true; P.primerAcceso.tarjeta(); };
+    const bini = el.querySelector('[data-inicio]'); if (bini) bini.onclick = () => { m.hidden = true; P.primerAcceso.tarjeta(); };
     const bpl = el.querySelector('[data-planes]'); if (bpl) bpl.onclick = () => { m.hidden = true; P.panelPlanes(); };
-    const dv = el.querySelector('[data-demovista]');
-    if (dv) dv.onclick = async (ev) => {
-      ev.stopPropagation(); const otra = u.plan === 'grupos' ? 'consultora' : 'grupos';
+    el.querySelectorAll('[data-demovista]').forEach((dv) => dv.onclick = async (ev) => {
+      ev.stopPropagation(); const otra = dv.dataset.demovista;
       if (!dv.dataset.ok) { dv.dataset.ok = '1'; dv.textContent = `Pulse otra vez: la demostración vuelve a sus datos de partida con la vista ${PLANES[otra].nombre}`; return; }
       dv.disabled = true;
-      try { await P.demo.vista(otra); location.href = 'grupo.html'; } catch (x) { dv.disabled = false; P.toast(x.message, 6000); }
-    };
+      try { await P.demo.vista(otra); location.href = otra === 'mapa' ? 'mapa.html' : 'grupo.html'; } catch (x) { dv.disabled = false; P.toast(x.message, 6000); }
+    });
     el.querySelector('[data-exp]').onclick = () => { m.hidden = true; P.descargarDatos(); };
     el.querySelector('[data-imp]').onclick = () => { m.hidden = true; P.importarDatos(); };
     const ab = el.querySelector('[data-activar]'); if (ab) ab.onclick = () => { m.hidden = true; P.activarAhora(); };
     P.avisoPrueba();
     P.demo.aviso();
-    el.querySelector('[data-real]').onclick = async (ev) => {
+    const breal = el.querySelector('[data-real]'); if (breal) breal.onclick = async (ev) => {
       ev.stopPropagation(); const b = ev.currentTarget, on = P.modoReal();
       // La empresa modelo se conecta y desconecta desde su ficha
       if (P.modelo.activa()) { m.hidden = true; P.fichaModelo(P.empresas.activa()); return; }

@@ -181,7 +181,7 @@
   const drawPlans = () => {
     // Con la sesión abierta, los botones de los planes llevan a cambiar de plan dentro de la aplicación
     const conSesion = (() => { try { const ss = JSON.parse(localStorage.getItem('atalaya.session')); const us = JSON.parse(localStorage.getItem('atalaya.users') || '[]'); const x = ss && us.find((y) => y.id === ss.id); return x ? x.plan : (A.platform.user && A.platform.user.plan) || null; } catch (e) { return null; } })();
-    $('#plans').innerHTML = Object.keys(P).map((k) => {
+    $('#plans').innerHTML = Object.keys(P).filter((k) => !P[k].soloMapa).map((k) => {
       const p = P[k], pr = A.platform.precio(k, periodo, 1);
       return `<article class="glass plan tilt ${p.destacado ? 'top' : ''} ${p.grupo ? 'grp' : ''}" data-tilt>
         ${p.destacado ? '<span class="tag">Recomendado</span>' : p.grupo ? '<span class="tag">Holdings y grupos</span>' : ''}

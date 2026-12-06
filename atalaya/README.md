@@ -8,15 +8,15 @@ Plataforma para que una empresa decida si puede afrontar una inversión **sin ro
 |---|---|
 | `index.html` | Página comercial (con el laboratorio de escenarios de `js/lab.js`: inversión, Lean, impuestos, mercado y «todo a la vez») en un espacio 3D (fondo de galaxias por el que se avanza al bajar, tarjetas y titulares que flotan, se inclinan y se acercan al cursor): propuesta, el ecosistema en 3D (los dos mundos y el abanico de pantallas de cada uno), demo en vivo con el motor real, planes y preguntas. |
 | `acceso.html` | Alta con 14 días de prueba (con Stripe configurado, con tarjeta: no se cobra hasta el día 15 y se puede cancelar antes sin coste), inicio de sesión, recuperación de contraseña, «Añadir la tarjeta y seguir» para las pruebas sin tarjeta y pago o solicitud de activación al terminar la prueba. |
-| `grupo.html` | Grupo empresarial (plan Grupos) o cartera de clientes (plan Consultora): sociedades, consolidado con eliminaciones intragrupo, comparativa, riesgos cruzados, objetivos en cascada e informe. |
+| `grupo.html` | Grupo empresarial y cartera de clientes (plan Grupos: dos pestañas, la cartera en `grupo.html?vista=cartera`) o cartera de clientes (plan Consultora): sociedades, consolidado con eliminaciones intragrupo, comparativa, riesgos cruzados, objetivos en cascada e informe. Cada empresa tiene su acción «Mapa societario», que abre su mapa. |
 | `portal.html` | Puesto de mando en 3D tras entrar: una galaxia con cuatro mundos (simulador de inversión, sistema estratégico, personas y equipos y auditoría integral) por la que se navega y desde la que se entra en cada herramienta. |
 | `app.html` | Simulador de inversión y crecimiento. |
 | `estrategia.html` | Sistema estratégico integrado (21 módulos). |
-| `personas.html` | Personas y equipos (plan Consultora): DISC, aportaciones al equipo, eneagrama, puestos, encaje persona-puesto, organigrama, mapa de talento, equipos, liderazgo a medida, test a distancia, tablillas de entrenamiento e informes. |
-| `mapa.html` | Mapa societario (todos los planes): quién es dueño de qué en el grupo, sacado de las escrituras. Mapa, riesgos, supuestos, documentación, cuentas, inmuebles, movimientos, inspección tributaria, marco legal, informes y actas. |
-| `mapa-societario.html` | Página comercial del Mapa societario (segunda puerta a la misma cuenta): sus botones llevan a `acceso.html?destino=mapa`, que al entrar o darse de alta lleva al mapa. |
+| `personas.html` | Personas y equipos (planes Consultora y Grupos): DISC, aportaciones al equipo, eneagrama, puestos, encaje persona-puesto, organigrama, mapa de talento, equipos, liderazgo a medida, test a distancia, tablillas de entrenamiento e informes. |
+| `mapa.html` | Mapa societario (todos los planes, y el único mundo del plan Mapa societario): quién es dueño de qué en el grupo, sacado de las escrituras. Mapa, riesgos, supuestos, documentación, cuentas, inmuebles, movimientos, inspección tributaria, marco legal, informes y actas. |
+| `mapa-societario.html` | Página comercial del Mapa societario (segunda puerta a la misma cuenta): sus botones de alta llevan a `acceso.html?destino=mapa&plan=mapa`, que da de alta la cuenta en el plan Mapa societario (prueba de 14 días, precio a consultar) y lleva al mapa; sus planes enseñan ese plan y los completos. |
 | `mesa.html` | Mesa de trabajo común a los tres mundos: hoy, bandeja con fecha de acción, prioridades 20/80, agenda semanal con horas reservadas (exportación .ics), metas SMART con plan de acción, repetitivas, semana ideal, reuniones y delegación. |
-| `intervencion.html` | Auditoría integral (plan Consultora): primera sesión como un triaje, auditoría integral por áreas y plan de intervención con sesiones. |
+| `intervencion.html` | Auditoría integral (planes Consultora y Grupos): primera sesión como un triaje, auditoría integral por áreas y plan de intervención con sesiones. |
 | `libro.html` | Libro corporativo: los informes de todos los mundos en un libro de la empresa con índice interactivo por secciones y PDF completo o por sección. |
 | `test.html` | Página pública de un cuestionario de personas: se abre con un enlace personal, sin cuenta; la persona da su consentimiento y responde una pregunta por pantalla. |
 | `reloj.html` | Reloj de tareas en ventana aparte, para tenerlo abierto en el ordenador de cada persona. |
@@ -25,7 +25,7 @@ Plataforma para que una empresa decida si puede afrontar una inversión **sin ro
 
 ## Personas y equipos (`personas.html`)
 
-Tercer mundo, exclusivo del plan Consultora (el resto lo ve y se le ofrece; el servidor rechaza guardar en otros planes). Análisis, auditoría y estructura de las personas: sin control horario, nóminas ni seguimiento del día a día. Datos por empresa (`atalaya.personas.v1`, en el servidor `personas` / `personas--id`).
+Tercer mundo, de los planes Consultora y Grupos (el resto lo ve y se le ofrece; el servidor rechaza guardar en otros planes). Análisis, auditoría y estructura de las personas: sin control horario, nóminas ni seguimiento del día a día. Datos por empresa (`atalaya.personas.v1`, en el servidor `personas` / `personas--id`).
 
 - **Herramientas**: DISC (12 bloques de «más» y «menos», o valores de un test externo), mapa de aportaciones al equipo (27 frases y nueve aportaciones con nombres propios: inventor, explorador, orquestador, motor, analista, conciliador, constructor, garante y experto) y eneagrama (27 frases: tipo, ala y centro). Cuestionarios propios con su lectura: qué aporta, qué necesita, cómo comunicarse, bajo presión, cómo liderarle.
 - **Consentimiento**: no se pasa un cuestionario sin marcarlo; aviso de uso responsable (no son diagnósticos ni criterio único para decisiones sobre personas).
@@ -40,7 +40,7 @@ Tercer mundo, exclusivo del plan Consultora (el resto lo ve y se le ofrece; el s
 
 ## Informes con consultor (`js/consultor-informe.js`)
 
-En el plan Consultora cada informe tiene dos partes: **para la empresa** (hoja de ruta de implantación en tres fases con la señal de cada paso, pautas y reglas de seguimiento, reparto empresa-consultor) y **cuaderno del consultor**, interno (ficha del encargo, datos clave, plan de trabajo por sesiones, comprobaciones, notas, resistencias y próxima sesión), editable en el propio informe y guardado por empresa (`atalaya.consultor.v1`, en el servidor `consultor--id`). En el resto de planes, los informes del sistema estratégico llevan el apartado «Con su consultor».
+En los planes Consultora y Grupos cada informe tiene dos partes: **para la empresa** (hoja de ruta de implantación en tres fases con la señal de cada paso, pautas y reglas de seguimiento, reparto empresa-consultor) y **cuaderno del consultor**, interno (ficha del encargo, datos clave, plan de trabajo por sesiones, comprobaciones, notas, resistencias y próxima sesión), editable en el propio informe y guardado por empresa (`atalaya.consultor.v1`, en el servidor `consultor--id`). En el resto de planes, los informes del sistema estratégico llevan el apartado «Con su consultor».
 
 ## Cifras, triaje y cartera del consultor
 
@@ -72,11 +72,11 @@ Mundo de todos los planes, con la misma sesión y el mismo selector de empresa q
 - `js/mapa/plataforma.js`: documentos «colección/id» por empresa en el servidor (`/api/mapa/<empresa>`), IA por `/api/mapa/<empresa>/ia` con la cuota de siempre y el contador del uso real. Los archivos se eligen desde el ordenador y se leen en el navegador: se guarda el texto extraído y los datos confirmados, no el archivo. La empresa modelo usa un grupo de ejemplo guardado solo en el navegador.
 - `js/mapa/conocimiento.js` (base normativa y fiscal de partida, a validar con la asesoría) y `js/mapa/ejemplo.js` (grupos ficticios para la empresa modelo y la demostración).
 - Servidor: documentos en la tabla de datos con la clave `mapa/<empresa>/<colección>/<id>`; la empresa tiene que estar en el registro de la cuenta. Límites `MAPA_MAX_DOC_KB` (512), `MAPA_MAX_EMPRESA_MB` (12), `MAPA_MAX_DOCS` (4.000) y `MAPA_IA_MAX_MB` (12), además de `DATA_MAX_CUENTA_MB`. Pesos de IA: pregunta 1, lectura o redacción a fondo 2, +1 cada cuatro páginas como imagen, +1 si el texto pasa de 100.000 caracteres (máximo 6). Borrar una empresa borra su mapa; «Descargar todos mis datos» lo incluye (`mapa`).
-- Demostración: un grupo ficticio por plan en `server/demo-semilla.json` (`node server/generar-semilla-demo.mjs`).
+- Demostración: un grupo ficticio por plan en `server/demo-semilla.json` (`node server/generar-semilla-demo.mjs`), con tres vistas que se eligen en el menú de la cuenta: Consultora, Grupos (grupo empresarial y cartera con un cliente con mapa) y Mapa societario (solo el mapa).
 
 ## Pruebas (`pruebas/`)
 
-`bash pruebas/todo.sh` comprueba la sintaxis de todos los JS y lanza las pruebas del servidor (`node --test pruebas/servidor-mapa.test.mjs`) y las del navegador con Playwright (`pruebas/navegador/humo.mjs`, `mapa.mjs` y `portada.mjs`). Cada una arranca el servidor real con una base temporal y una API de Anthropic simulada (`pruebas/util/anthropic-falso.mjs`): sin claves ni datos reales. `CAPTURAS=<carpeta> bash pruebas/todo.sh` deja además las capturas del mapa (`pruebas/navegador/capturas.mjs`).
+`bash pruebas/todo.sh` comprueba la sintaxis de todos los JS y lanza las pruebas del servidor (`node --test pruebas/servidor-mapa.test.mjs` y `servidor-planes.test.mjs`, qué abre cada plan) y las del navegador con Playwright (`pruebas/navegador/humo.mjs`, `mapa.mjs`, `portada.mjs` y `planes.mjs`: plan Mapa societario, cartera con el mapa de cada cliente, Grupos con sus dos vistas y la demostración). `PLANES_CAPTURAS=<carpeta>` deja las capturas de los planes. Cada una arranca el servidor real con una base temporal y una API de Anthropic simulada (`pruebas/util/anthropic-falso.mjs`): sin claves ni datos reales. `CAPTURAS=<carpeta> bash pruebas/todo.sh` deja además las capturas del mapa (`pruebas/navegador/capturas.mjs`).
 
 ## Manual en el lateral y asistente guía
 
@@ -87,7 +87,7 @@ Mundo de todos los planes, con la misma sesión y el mismo selector de empresa q
 
 Nota del 1 al 10 en la cabecera de cada mundo: global (media de los mundos del plan) y del mundo actual. Comprobaciones con peso y estado (verde 1, ámbar 0,5, rojo 0) por mundo; el simulador y el sistema estratégico se calculan con su motor al abrirlos y se guardan por empresa (clave `nota`); personas y mesa se calculan siempre con sus datos. El desplegable lista los puntos a tratar y lleva a cada zona (en la mesa, a la meta concreta).
 
-## Auditoría integral (`intervencion.html`, plan Consultora)
+## Auditoría integral (`intervencion.html`, planes Consultora y Grupos)
 
 - `js/intervencion/datos.js`: áreas, constantes vitales, los siete huecos que delata el lenguaje (señales, vacío, coste y artefacto), léxico, resignificaciones, guion de 60 minutos, causas tipo, fases, líneas de trabajo con acciones y verificaciones por área.
 - `js/intervencion/escucha.js`: lectura de transcripciones (texto, SRT, VTT, Word y PDF; hablantes), análisis local del lenguaje y lectura en profundidad con Claude (`/api/escucha` en el servidor o el visor).
@@ -234,4 +234,8 @@ atalaya/
 
 ## Planes y varias empresas
 
-Esencial 49 €/mes y Profesional 129 €/mes (una empresa), Consultora por tramos de empresas cliente (349 €/mes hasta 5, 549 € de 6 a 10 y 749 € de 11 a 15; máximo 15 y sin contar la empresa propia) y Grupos por tramos de sociedades: 690 € (1-5), 970 € (6-10) y 1.790 € (más de 10). Pago anual con un 30 % de descuento. Cada empresa guarda sus datos aparte: en el servidor, las claves `simulador` y `estrategia` llevan el sufijo `--<id>` salvo la empresa principal; el registro de empresas es la clave `empresas` y los datos del grupo, `grupo`. Detalle en `PLAN-GRUPOS.md`.
+Esencial 49 €/mes y Profesional 129 €/mes (una empresa), Consultora por tramos de empresas cliente (349 €/mes hasta 5, 549 € de 6 a 10 y 749 € de 11 a 15; máximo 15 y sin contar la empresa propia) y Grupos por tramos de sociedades: 690 € (1-5), 970 € (6-10) y 1.790 € (más de 10), a medida. Pago anual con un 30 % de descuento.
+
+**Grupos lo incluye todo**: lo de Consultora (personas y equipos, auditoría integral con su lectura con IA, cuaderno del consultor, test por enlace y cartera de clientes) y el grupo empresarial con su consolidado. Las empresas cliente llevan `rol: 'cliente'` en el registro de empresas (las sociedades, `holding` o `filial`): no entran en el consolidado y se ven en la pestaña «Cartera de clientes» de `grupo.html`. Grupos no tiene límite de empresas; sociedades y clientes cuentan en el mismo número, y los tramos de referencia siguen siendo de sociedades (la cuota de Grupos se pacta).
+
+**Plan Mapa societario** (`mapa`): el producto suelto de `mapa-societario.html`. La cuenta solo abre el Mapa societario (más la cuenta, el acceso y su empresa): una empresa, que es el grupo familiar con todas sus sociedades dentro del mismo mapa. El servidor rechaza los datos de los demás mundos (`PUT /api/data/*` salvo `empresas`), su IA (extracción, escucha, mercado, test por enlace) y el asistente fuera del mapa (`/api/chat` solo con `page: 'mapa'`); la lectura de los datos propios sigue permitida para «Descargar todos mis datos». En el navegador, `P.soloMapa()` deja en los menús solo el mapa, la guía no ofrece otros mundos y cualquier otra página (`P.guard`) lleva a `mapa.html` con un aviso que ofrece los planes completos. No tiene precio público: alta con la prueba de 14 días; al terminar, «Solicitar la activación» avisa al equipo y la administración usa «Conceder acceso» con la cuota pactada. Si algún día tiene precio en Stripe: `STRIPE_PRECIO_MAPA_MENSUAL` y `STRIPE_PRECIO_MAPA_ANUAL`. Al pasar a un plan completo, el mapa se conserva (sus documentos van por empresa, no por plan). Cada empresa guarda sus datos aparte: en el servidor, las claves `simulador` y `estrategia` llevan el sufijo `--<id>` salvo la empresa principal; el registro de empresas es la clave `empresas` y los datos del grupo, `grupo`. Detalle en `PLAN-GRUPOS.md`.

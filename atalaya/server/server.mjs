@@ -31,10 +31,19 @@ const ADMIN_HOURS = 12;
 const APP_URL = (env.APP_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
 const SECURE = env.COOKIE_SECURE === '1';
 const PRUEBA_DIAS = 14;
-const PLANES = ['esencial', 'profesional', 'consultora', 'grupos'];
-const PLANES_LIBRES = ['esencial', 'profesional', 'consultora']; // los que el cliente elige solo; Grupos lo concede la administración
-const ORDEN_PLAN = { esencial: 1, profesional: 2, consultora: 3, grupos: 4 };
-const NOMBRE_PLAN = { esencial: 'Esencial', profesional: 'Profesional', consultora: 'Consultora', grupos: 'Grupos' };
+/* Planes. «mapa» (Mapa societario) es el producto suelto: la cuenta solo abre el mundo del Mapa societario (con sus
+   empresas, su cuenta y su IA). Se da de alta solo con la prueba de 14 días; su precio no se publica: para seguir, la
+   administración concede el acceso con la cuota pactada («Conceder acceso»), como Grupos. Si algún día tiene precio en
+   Stripe, basta con STRIPE_PRECIO_MAPA_MENSUAL y STRIPE_PRECIO_MAPA_ANUAL (o «mapa-mensual» en STRIPE_PRECIOS). */
+const PLANES = ['mapa', 'esencial', 'profesional', 'consultora', 'grupos'];
+const PLANES_LIBRES = ['mapa', 'esencial', 'profesional', 'consultora']; // los que el cliente elige solo al darse de alta; Grupos lo concede la administración
+const ORDEN_PLAN = { mapa: 0, esencial: 1, profesional: 2, consultora: 3, grupos: 4 };
+const NOMBRE_PLAN = { mapa: 'Mapa societario', esencial: 'Esencial', profesional: 'Profesional', consultora: 'Consultora', grupos: 'Grupos' };
+// Plan Mapa societario: solo el mundo del mapa. Qué datos de cuenta puede guardar (el resto de mundos, no) y el aviso
+const CLAVES_PLAN_MAPA = ['empresas'];
+const MSG_PLAN_MAPA = 'Su plan Mapa societario incluye solo el Mapa societario. El resto de Atalaya 360° está en los planes Esencial, Profesional, Consultora y Grupos.';
+// Planes con las herramientas del consultor (personas y equipos, auditoría integral, cuaderno, test por enlace)
+const PLANES_CONSULTOR = ['consultora', 'grupos'];
 const PERIODOS = ['mensual', 'anual'];
 /* Consultora cobra por tramos de empresas cliente (hasta 5, de 6 a 10 y de 11 a 15; máximo 15). La empresa principal, la del
    propio consultor, no cuenta ni para el límite ni para el tramo. El tramo se nombra por su tope: 5, 10 o 15. */
@@ -1178,8 +1187,8 @@ const IA_DEMO_EUR_DIA = num('IA_DEMO_EUR_DIA', 1.5);
 const MSG_IA_DEMO = 'Por hoy se ha alcanzado el uso de IA previsto para la demostración. Vuelve a estar disponible mañana.';
 // Qué funciones de IA abre cada plan (como P.puede en js/platform.js); null = todos los planes
 const IA_PLAN = {
-  chat: null, extract: null, mapa: null, // el mapa societario, en todos los planes
-  escucha: { planes: ['consultora'], msg: 'La lectura con IA de la auditoría integral está incluida en el plan Consultora.' },
+  chat: null, extract: null, mapa: null, // el mapa societario, en todos los planes (en el plan Mapa societario, solo el mapa: ver conIA)
+  escucha: { planes: PLANES_CONSULTOR, msg: 'La lectura con IA de la auditoría integral está incluida en los planes Consultora y Grupos.' },
   mercado: { planes: ['profesional', 'consultora', 'grupos'], msg: 'El agente de mercado forma parte del sistema estratégico, incluido desde el plan Profesional.' }
 };
 /* Cuota por empresa en los planes con varias empresas (Consultora y Grupos): además de la diaria de la cuenta, cada empresa
@@ -1215,6 +1224,8 @@ function purgarUsoEmpresa(u) {
 }
 async function conIA(u, funcion, peso, chars, fn, req) {
   const p = IA_PLAN[funcion]; if (p && !p.planes.includes(u.plan)) throw fallo(403, p.msg);
+  // Plan Mapa societario: solo la IA del mapa (y la guía dentro del propio mapa, que la ruta /api/chat comprueba)
+  if (u.plan === 'mapa' && !['mapa', 'chat'].includes(funcion)) throw fallo(403, MSG_PLAN_MAPA);
   if (!(await claude())) throw fallo(503, 'La IA no está configurada en el servidor');
   const tipo = u.demo ? 'demo' : access(u).motivo === 'pagado' ? 'pago' : 'prueba', lim = CUOTA_IA[tipo];
   u.usoIA = u.usoIA || {}; const d = (u.usoIA[today()] = u.usoIA[today()] || { n: 0, c: 0 });
@@ -1381,6 +1392,8 @@ route('PATCH', /^\/api\/me$/, async (req, res, body, u) => {
   if (PLANES.includes(body.plan) && body.plan !== u.plan) {
     const nuevo = body.plan;
     if (nuevo === 'grupos') throw fallo(403, 'El plan Grupos se contrata a medida: pida la propuesta con «Contactar con nuestro equipo».');
+    // Al plan Mapa societario se pasa en la prueba; con el acceso pagado, su cuota la pacta nuestro equipo
+    if (nuevo === 'mapa' && u.pagado) throw fallo(403, 'El plan Mapa societario se activa con nuestro equipo: pídalo con «Contactar con nuestro equipo».');
     // Bajar a un plan con menos empresas exige borrar antes las que sobran
     const lim = LIMITE_EMPRESAS[nuevo];
     const nCu = cuentanEmpresas(nuevo, nEmpresas(u));
@@ -1451,8 +1464,8 @@ route('POST', /^\/api\/me\/solicitar-pago$/, async (req, res, body, u) => {
   u.solicitudPago = now(); save();
   if (nueva) {
     anotarActividad(req, 'pago.solicitud', u, { quien: 'cliente', despues: { plan: u.plan, periodo: u.periodo || 'mensual' } });
-    avisarEquipo(`Solicitud de activación: ${u.nombre || u.email}`, [`${u.nombre || ''} <${u.email}> quiere activar el plan ${NOMBRE_PLAN[u.plan] || u.plan} (pago ${u.periodo || 'mensual'}).`, u.telefono ? `Teléfono: ${u.telefono}` : '', 'Envíele el enlace de pago y regístrelo en el gestor de usuarios al cobrar.']);
-    aHubspot({ clave: `activacion:${u.id}:${today()}`, origen: 'Atalaya · solicitud de activación', nombre: u.nombre, email: u.email, telefono: u.telefono, empresa: u.empresa, cuenta: u.id, mensaje: `Quiere activar el plan ${NOMBRE_PLAN[u.plan] || u.plan} (pago ${u.periodo || 'mensual'}). Enviarle el enlace de pago.` });
+    avisarEquipo(`Solicitud de activación: ${u.nombre || u.email}`, [`${u.nombre || ''} <${u.email}> quiere activar el plan ${NOMBRE_PLAN[u.plan] || u.plan} (pago ${u.periodo || 'mensual'}).`, u.telefono ? `Teléfono: ${u.telefono}` : '', (u.plan === 'mapa' && !(u.cuotaPactada > 0) ? 'El plan Mapa societario no tiene precio público: envíele la propuesta y, al aceptarla, use «Conceder acceso» en el gestor de usuarios con la cuota pactada.' : 'Envíele el enlace de pago y regístrelo en el gestor de usuarios al cobrar.')]);
+    aHubspot({ clave: `activacion:${u.id}:${today()}`, origen: 'Atalaya · solicitud de activación', nombre: u.nombre, email: u.email, telefono: u.telefono, empresa: u.empresa, cuenta: u.id, mensaje: `Quiere activar el plan ${NOMBRE_PLAN[u.plan] || u.plan} (pago ${u.periodo || 'mensual'}). ${u.plan === 'mapa' && !(u.cuotaPactada > 0) ? 'Plan sin precio público: enviarle la propuesta con la cuota y concederle el acceso.' : 'Enviarle el enlace de pago.'}` });
   }
   return { ok: true };
 }, { noAccess: true });
@@ -1714,7 +1727,7 @@ route('POST', /^\/api\/admin\/conceder$/, async (req, res, body) => {
   anotarActividad(req, creado ? 'cuenta.crear' : 'plan.conceder', u, Object.assign({ nota: `Plan a medida concedido: ${cuota} €/mes, ${meses} meses` }, diferencias(antes, foto(u), CAMPOS_CUENTA) || {}));
   const token = creado ? newResetToken(u, 'invitación', 7 * 24 * 60) : null;
   const link = token ? `${APP_URL}/acceso.html#reset=${token}` : null;
-  const enviado = body.enviar ? await sendMail(u.email, 'Atalaya 360° · Su acceso está listo', `Hola${u.nombre ? ' ' + u.nombre : ''}:\n\nYa tiene acceso a Atalaya 360° con el plan ${plan === 'grupos' ? 'Grupos' : plan}.\n${link ? 'Para elegir su contraseña abra este enlace (válido 7 días):\n' + link : 'Entre con su correo y su contraseña de siempre en ' + APP_URL + '/acceso.html'}\n\nEquipo de Business Avance`) : false;
+  const enviado = body.enviar ? await sendMail(u.email, 'Atalaya 360° · Su acceso está listo', `Hola${u.nombre ? ' ' + u.nombre : ''}:\n\nYa tiene acceso a Atalaya 360° con el plan ${NOMBRE_PLAN[plan] || plan}.\n${link ? 'Para elegir su contraseña abra este enlace (válido 7 días):\n' + link : 'Entre con su correo y su contraseña de siempre en ' + APP_URL + '/acceso.html'}\n\nEquipo de Business Avance`) : false;
   save();
   return { user: pub(u), creado, token, minutos: token ? 7 * 24 * 60 : 0, enviado };
 }, { admin: true });
@@ -1733,9 +1746,9 @@ const CLAVES = {
   // Resumen de avisos de cada empresa (recuentos, nombres y fechas, sin cifras): lo calcula el navegador al guardar y lo usa el resumen semanal
   avisos: null,
   estrategia: { planes: ['profesional', 'consultora', 'grupos'], msg: 'El sistema estratégico está incluido desde el plan Profesional.' },
-  personas: { planes: ['consultora'], msg: 'Personas y equipos está incluido en el plan Consultora.' },
-  intervencion: { planes: ['consultora'], msg: 'La auditoría integral está incluida en el plan Consultora.' },
-  consultor: { planes: ['consultora'], msg: 'El cuaderno del consultor está incluido en el plan Consultora.' },
+  personas: { planes: PLANES_CONSULTOR, msg: 'Personas y equipos está incluido en los planes Consultora y Grupos.' },
+  intervencion: { planes: PLANES_CONSULTOR, msg: 'La auditoría integral está incluida en los planes Consultora y Grupos.' },
+  consultor: { planes: PLANES_CONSULTOR, msg: 'El cuaderno del consultor está incluido en los planes Consultora y Grupos.' },
   grupo: { planes: ['consultora', 'grupos'], msg: 'La vista de grupo y la cartera de clientes están en los planes Consultora y Grupos.' }
 };
 const POR_EMPRESA = ['simulador', 'estrategia', 'personas', 'consultor', 'agenda', 'nota', 'libro', 'intervencion', 'avisos'];
@@ -1753,13 +1766,17 @@ const versionDe = (v) => (v == null ? '' : crypto.createHash('sha1').update(JSON
 route('GET', /^\/api\/data\/([A-Za-z0-9_-]{1,80})$/, async (req, res, body, u, m) => { if (access(u).motivo === 'bloqueado') throw fallo(402, 'Su acceso está suspendido'); claveDe(m[1]); const data = D.get(u.id, m[1]); return { data, ver: versionDe(data) }; }, { noAccess: true });
 // Empresas por plan: el servidor también lo comprueba (no basta con el navegador)
 // Consultora: 15 empresas cliente, sin contar la principal (ver cuentanEmpresas)
-const LIMITE_EMPRESAS = { esencial: 1, profesional: 1, consultora: 15, grupos: Infinity };
+// Mapa societario: una empresa (un grupo familiar, con todas sus sociedades dentro del mismo mapa), como Profesional.
+// Grupos: sin límite; sus empresas cliente (rol «cliente», fuera del grupo) cuentan en el mismo número, que no tiene tope.
+const LIMITE_EMPRESAS = { mapa: 1, esencial: 1, profesional: 1, consultora: 15, grupos: Infinity };
 route('PUT', /^\/api\/data\/([A-Za-z0-9_-]{1,80})$/, async (req, res, body, u, m) => {
   const key = m[1], { base, empresa } = claveDe(key);
   const borrar = body === null;
   const regla = CLAVES[base];
   let pasoTramo = null;
   if (regla && !borrar && !regla.planes.includes(u.plan)) throw fallo(403, regla.msg);
+  // Plan Mapa societario: los mundos completos no guardan nada (el mapa va por /api/mapa)
+  if (u.plan === 'mapa' && !borrar && !CLAVES_PLAN_MAPA.includes(base)) throw fallo(403, MSG_PLAN_MAPA);
   if (key === 'empresas') {
     const lista = body && Array.isArray(body.lista) ? body.lista : null;
     if (!lista || !lista.length || lista.length > 500 || !lista.some((e) => e && e.id === 'principal')) throw fallo(400, 'Registro de empresas no válido');
@@ -1959,7 +1976,7 @@ function nuevaInv(u, body) {
   return v;
 }
 route('POST', /^\/api\/invitaciones$/, async (req, res, body, u) => {
-  if (u.plan !== 'consultora') throw fallo(403, 'Los test por enlace están incluidos en el plan Consultora.');
+  if (!PLANES_CONSULTOR.includes(u.plan)) throw fallo(403, 'Los test por enlace están incluidos en los planes Consultora y Grupos.');
   const lista = Array.isArray(body.lista) ? body.lista : [body];
   if (!lista.length || lista.length > 100) throw fallo(400, 'Entre 1 y 100 invitaciones por envío');
   if (Object.values(db.invitaciones).filter((x) => x.owner === u.id).length + lista.length > 5000) throw fallo(413, 'Ha llegado al máximo de invitaciones guardadas. Borre las antiguas.');
@@ -2797,6 +2814,8 @@ route('POST', /^\/api\/chat$/, async (req, res, body, u) => {
   const pagina = String(body.page || '').replace(/[^a-z]/g, '').slice(0, 20);
   // Modo que indica el navegador: «guia» (guía y navegación) va al modelo ligero y pesa menos en la cuota; lo demás, al principal
   const guia = body.modo === 'guia';
+  // Plan Mapa societario: el asistente solo responde dentro del propio mapa
+  if (u.plan === 'mapa' && pagina !== 'mapa') throw fallo(403, MSG_PLAN_MAPA);
   const params = { system: SYSTEM_CHAT + (pagina ? `\nEl usuario está ahora en: ${pagina}.` : ''), tools, messages, output_config: { effort: 'low' } };
   const r = await conIA(u, 'chat', guia ? PESO_GUIA : 1, largo + JSON.stringify(tools).length, () => (guia ? askGuia(params) : ask(params)), req);
   return { content: r.content, stop_reason: r.stop_reason };
@@ -2833,7 +2852,7 @@ route('POST', /^\/api\/extract$/, async (req, res, body, u) => {
 // Agente de mercado: análisis 360 con fuentes oficiales, guardado por usuario. Cuenta como 5 consultas (hace búsquedas web)
 const PESO_MERCADO = 5;
 const PESO_GUIA = 0.25; // consulta de guía o navegación del asistente (modelo ligero)
-route('GET', /^\/api\/mercado$/, async (req, res, body, u) => ({ analisis: D.mercado(u.id) }));
+route('GET', /^\/api\/mercado$/, async (req, res, body, u) => { if (u.plan === 'mapa') throw fallo(403, MSG_PLAN_MAPA); return { analisis: D.mercado(u.id) }; });
 route('POST', /^\/api\/mercado\/actualizar$/, async (req, res, body, u) => {
   const perfil = { sector: body.sector, actividad: body.actividad, region: body.region, productos: body.productos, clientes: body.clientes, ventas: body.ventas };
   if (JSON.stringify(perfil).length > 20000) throw fallo(400, 'El perfil de la empresa es demasiado largo');
@@ -3062,8 +3081,9 @@ const DEMO_EMAIL = String(env.DEMO_EMAIL || 'demo@businessavance.es').trim().toL
 const DEMO_PLAN = PLANES.includes(String(env.DEMO_PLAN || '').toLowerCase()) ? String(env.DEMO_PLAN).toLowerCase() : 'consultora';
 if (env.DEMO_PLAN && !PLANES.includes(String(env.DEMO_PLAN).toLowerCase())) console.warn(`DEMO_PLAN=${env.DEMO_PLAN} no es un plan conocido (${PLANES.join(', ')}); se usa consultora.`);
 const DEMO_HORA = (() => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(env.DEMO_HORA || '04:00').trim()); return m && +m[1] < 24 && +m[2] < 60 ? [+m[1], +m[2]] : [4, 0]; })();
-// Vistas entre las que puede cambiar la demostración sin tocar ningún cobro (los dos planes con varias empresas)
-const VISTAS_DEMO = ['consultora', 'grupos'];
+// Vistas entre las que puede cambiar la demostración sin tocar ningún cobro: los dos planes con varias empresas
+// y el Mapa societario suelto, para enseñar el producto de la página mapa-societario.html
+const VISTAS_DEMO = ['consultora', 'grupos', 'mapa'];
 const SEMILLA_DEMO = (() => {
   try { const j = JSON.parse(fs.readFileSync(path.join(here, 'demo-semilla.json'), 'utf8')); if (j && j.planes) return j; } catch (e) { if (env.DEMO_PASSWORD) console.warn('No se puede leer server/demo-semilla.json: la demostración se queda sin datos de partida.', e.message); }
   return { planes: {} };
@@ -3194,7 +3214,7 @@ route('POST', /^\/api\/admin\/users\/([\w-]+)\/demo\/restablecer$/, async (req, 
 // sus datos de partida, así que cambiar de vista restablece la demostración. No toca ningún cobro ni avisa a nadie.
 route('POST', /^\/api\/me\/demo\/vista$/, async (req, res, body, u) => {
   if (!u.demo) throw fallo(403, 'Solo la cuenta de demostración cambia de vista.');
-  if (!VISTAS_DEMO.includes(body.plan) || !VISTAS_DEMO.includes(u.plan)) throw fallo(400, 'La demostración puede enseñarse como Consultora o como Grupos.');
+  if (!VISTAS_DEMO.includes(body.plan) || !VISTAS_DEMO.includes(u.plan)) throw fallo(400, 'La demostración puede enseñarse como Consultora, como Grupos o como Mapa societario.');
   if (body.plan !== u.plan) restablecerDemo(u, `vista ${NOMBRE_PLAN[body.plan]} elegida en la aplicación`, req, body.plan);
   return { user: pub(u) };
 });

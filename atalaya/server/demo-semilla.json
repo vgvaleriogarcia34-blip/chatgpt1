@@ -3553,6 +3553,390 @@
      ]
     }
    },
+   "simulador--dgc1": {
+    "empresaNombre": "Mecanizados Brezovia, S.L.",
+    "ejemplo": false,
+    "proyecto": "Centro de mecanizado de cinco ejes",
+    "sector": "industria",
+    "empresa": {
+     "ventas": 3700000,
+     "margen": 44,
+     "personal": 1030000,
+     "plantilla": 28,
+     "fijos": 315000,
+     "caja": 210000,
+     "deudaViva": 1101254,
+     "cuotaDeuda": 8200,
+     "fondosPropios": 1361875,
+     "polizaLimite": 300000,
+     "polizaDispuesta": 120000,
+     "polizaTipo": 5.5,
+     "polizaComision": 0.6,
+     "dso": 78,
+     "dio": 66,
+     "dpo": 55,
+     "crecimiento": 4,
+     "impuesto": 25
+    },
+    "inversion": {
+     "importe": 680000,
+     "pctFin": 80,
+     "tipo": 5.2,
+     "plazo": 7,
+     "carencia": 6,
+     "mesInicio": 3,
+     "aportacion": 0,
+     "incVentas": 14,
+     "rampa": 9,
+     "margenNuevo": 44,
+     "contrataciones": 3,
+     "salario": 33000,
+     "anticipo": 2,
+     "fijosNuevos": 40000,
+     "vidaUtil": 12,
+     "lineas": []
+    },
+    "opciones": [],
+    "humano": {
+     "mandos": 3,
+     "mandosFormados": 35,
+     "dependencia": 70,
+     "procesos": 35,
+     "rotacion": 12,
+     "clima": 5,
+     "tiempoContratacion": 3,
+     "costeSeleccion": 3500,
+     "curva": 5,
+     "formacion": 14,
+     "sucesion": 30,
+     "polivalencia": 25,
+     "absentismo": 4.5,
+     "horasExtra": 9
+    },
+    "meta": {
+     "cajaMin": 150000,
+     "paybackMax": 5,
+     "dscrMin": 1.25,
+     "deudaEbitdaMax": 3,
+     "pesoSalarialMax": 26,
+     "plazoObjetivo": 24,
+     "contarPoliza": true
+    },
+    "estructura": "directa",
+    "escenario": "base",
+    "custom": {
+     "ventasF": 0.9,
+     "retraso": 2,
+     "margenDelta": -1,
+     "sobrecoste": 5,
+     "dsoDelta": 10,
+     "tipoDelta": 0.5
+    },
+    "hipotesis": [],
+    "sinDatos": false,
+    "historico": {
+     "ejemplo": false,
+     "anios": [
+      {
+       "anio": 2021,
+       "ventas": 2900000,
+       "costeVentas": 1595000,
+       "personal": 820000,
+       "otrosGastos": 260000,
+       "amortizacion": 110000,
+       "gastosFinancieros": 26000,
+       "impuestos": 22250,
+       "beneficio": 66750,
+       "dividendos": 13000,
+       "plantilla": 24,
+       "inmovilizado": 1300000,
+       "existencias": 253452,
+       "clientes": 556164,
+       "tesoreria": 310000,
+       "fondosPropios": 1100000,
+       "deudaLP": 520000,
+       "deudaCP": 528684,
+       "proveedores": 270932
+      },
+      {
+       "anio": 2022,
+       "ventas": 3150000,
+       "costeVentas": 1732500,
+       "personal": 880000,
+       "otrosGastos": 275000,
+       "amortizacion": 115000,
+       "gastosFinancieros": 28000,
+       "impuestos": 29875,
+       "beneficio": 89625,
+       "dividendos": 18000,
+       "plantilla": 25,
+       "inmovilizado": 1320000,
+       "existencias": 284795,
+       "clientes": 621370,
+       "tesoreria": 280000,
+       "fondosPropios": 1153750,
+       "deudaLP": 480000,
+       "deudaCP": 587620,
+       "proveedores": 284795
+      },
+      {
+       "anio": 2023,
+       "ventas": 3380000,
+       "costeVentas": 1892800,
+       "personal": 930000,
+       "otrosGastos": 290000,
+       "amortizacion": 120000,
+       "gastosFinancieros": 31000,
+       "impuestos": 29050,
+       "beneficio": 87150,
+       "dividendos": 17000,
+       "plantilla": 26,
+       "inmovilizado": 1360000,
+       "existencias": 321517,
+       "clientes": 685260,
+       "tesoreria": 260000,
+       "fondosPropios": 1225375,
+       "deudaLP": 520000,
+       "deudaCP": 580628,
+       "proveedores": 300774
+      },
+      {
+       "anio": 2024,
+       "ventas": 3520000,
+       "costeVentas": 1971200,
+       "personal": 980000,
+       "otrosGastos": 300000,
+       "amortizacion": 125000,
+       "gastosFinancieros": 34000,
+       "impuestos": 27450,
+       "beneficio": 82350,
+       "dividendos": 16000,
+       "plantilla": 27,
+       "inmovilizado": 1380000,
+       "existencias": 345635,
+       "clientes": 732932,
+       "tesoreria": 230000,
+       "fondosPropios": 1295525,
+       "deudaLP": 470000,
+       "deudaCP": 620611,
+       "proveedores": 302431
+      },
+      {
+       "anio": 2025,
+       "ventas": 3700000,
+       "costeVentas": 2072000,
+       "personal": 1030000,
+       "otrosGastos": 315000,
+       "amortizacion": 130000,
+       "gastosFinancieros": 36000,
+       "impuestos": 29250,
+       "beneficio": 87750,
+       "dividendos": 18000,
+       "plantilla": 28,
+       "inmovilizado": 1400000,
+       "existencias": 374663,
+       "clientes": 790685,
+       "tesoreria": 210000,
+       "fondosPropios": 1361875,
+       "deudaLP": 430000,
+       "deudaCP": 671254,
+       "proveedores": 312219
+      }
+     ]
+    }
+   },
+   "simulador--dgc2": {
+    "empresaNombre": "Clínica Nervola Salud, S.L.",
+    "ejemplo": false,
+    "proyecto": "Resonancia magnética propia",
+    "sector": "salud",
+    "empresa": {
+     "ventas": 1900000,
+     "margen": 81,
+     "personal": 930000,
+     "plantilla": 28,
+     "fijos": 300000,
+     "caja": 330000,
+     "deudaViva": 308077,
+     "cuotaDeuda": 4100,
+     "fondosPropios": 852800,
+     "polizaLimite": 120000,
+     "polizaDispuesta": 0,
+     "polizaTipo": 5.5,
+     "polizaComision": 0.6,
+     "dso": 27,
+     "dio": 5,
+     "dpo": 35,
+     "crecimiento": 6,
+     "impuesto": 25
+    },
+    "inversion": {
+     "importe": 750000,
+     "pctFin": 70,
+     "tipo": 5.1,
+     "plazo": 7,
+     "carencia": 6,
+     "mesInicio": 4,
+     "aportacion": 0,
+     "incVentas": 22,
+     "rampa": 8,
+     "margenNuevo": 78,
+     "contrataciones": 3,
+     "salario": 38000,
+     "anticipo": 1,
+     "fijosNuevos": 70000,
+     "vidaUtil": 10,
+     "lineas": []
+    },
+    "opciones": [],
+    "humano": {
+     "mandos": 3,
+     "mandosFormados": 35,
+     "dependencia": 70,
+     "procesos": 35,
+     "rotacion": 12,
+     "clima": 5,
+     "tiempoContratacion": 3,
+     "costeSeleccion": 3500,
+     "curva": 5,
+     "formacion": 14,
+     "sucesion": 30,
+     "polivalencia": 25,
+     "absentismo": 4.5,
+     "horasExtra": 9
+    },
+    "meta": {
+     "cajaMin": 150000,
+     "paybackMax": 5,
+     "dscrMin": 1.25,
+     "deudaEbitdaMax": 2.5,
+     "pesoSalarialMax": 44,
+     "plazoObjetivo": 24,
+     "contarPoliza": true
+    },
+    "estructura": "directa",
+    "escenario": "base",
+    "custom": {
+     "ventasF": 0.9,
+     "retraso": 2,
+     "margenDelta": -1,
+     "sobrecoste": 5,
+     "dsoDelta": 10,
+     "tipoDelta": 0.5
+    },
+    "hipotesis": [],
+    "sinDatos": false,
+    "historico": {
+     "ejemplo": false,
+     "anios": [
+      {
+       "anio": 2021,
+       "ventas": 1350000,
+       "costeVentas": 243000,
+       "personal": 690000,
+       "otrosGastos": 240000,
+       "amortizacion": 70000,
+       "gastosFinancieros": 12000,
+       "impuestos": 23750,
+       "beneficio": 71250,
+       "dividendos": 14000,
+       "plantilla": 22,
+       "inmovilizado": 650000,
+       "existencias": 3329,
+       "clientes": 92466,
+       "tesoreria": 180000,
+       "fondosPropios": 520000,
+       "deudaLP": 280000,
+       "deudaCP": 102494,
+       "proveedores": 23301
+      },
+      {
+       "anio": 2022,
+       "ventas": 1480000,
+       "costeVentas": 266400,
+       "personal": 750000,
+       "otrosGastos": 255000,
+       "amortizacion": 72000,
+       "gastosFinancieros": 11000,
+       "impuestos": 31400,
+       "beneficio": 94200,
+       "dividendos": 19000,
+       "plantilla": 24,
+       "inmovilizado": 660000,
+       "existencias": 3649,
+       "clientes": 101370,
+       "tesoreria": 210000,
+       "fondosPropios": 577250,
+       "deudaLP": 240000,
+       "deudaCP": 132224,
+       "proveedores": 25545
+      },
+      {
+       "anio": 2023,
+       "ventas": 1620000,
+       "costeVentas": 307800,
+       "personal": 810000,
+       "otrosGastos": 270000,
+       "amortizacion": 74000,
+       "gastosFinancieros": 10000,
+       "impuestos": 37050,
+       "beneficio": 111150,
+       "dividendos": 22000,
+       "plantilla": 25,
+       "inmovilizado": 680000,
+       "existencias": 4216,
+       "clientes": 115397,
+       "tesoreria": 250000,
+       "fondosPropios": 652450,
+       "deudaLP": 200000,
+       "deudaCP": 167648,
+       "proveedores": 29515
+      },
+      {
+       "anio": 2024,
+       "ventas": 1760000,
+       "costeVentas": 334400,
+       "personal": 870000,
+       "otrosGastos": 285000,
+       "amortizacion": 76000,
+       "gastosFinancieros": 9000,
+       "impuestos": 46400,
+       "beneficio": 139200,
+       "dividendos": 28000,
+       "plantilla": 27,
+       "inmovilizado": 700000,
+       "existencias": 4581,
+       "clientes": 125370,
+       "tesoreria": 290000,
+       "fondosPropios": 741600,
+       "deudaLP": 160000,
+       "deudaCP": 186285,
+       "proveedores": 32066
+      },
+      {
+       "anio": 2025,
+       "ventas": 1900000,
+       "costeVentas": 361000,
+       "personal": 930000,
+       "otrosGastos": 300000,
+       "amortizacion": 78000,
+       "gastosFinancieros": 8000,
+       "impuestos": 55750,
+       "beneficio": 167250,
+       "dividendos": 33000,
+       "plantilla": 28,
+       "inmovilizado": 720000,
+       "existencias": 4945,
+       "clientes": 140548,
+       "tesoreria": 330000,
+       "fondosPropios": 852800,
+       "deudaLP": 120000,
+       "deudaCP": 188077,
+       "proveedores": 34616
+      }
+     ]
+    }
+   },
    "empresas": {
     "inicio": {
      "eleccion": "luego"
@@ -3637,8 +4021,215 @@
       "datosRealesTs": "2021-01-01T00:00:00.000Z",
       "datosRealesOrigen": "demostracion",
       "matriz": "principal"
+     },
+     {
+      "id": "dgc1",
+      "nombre": "Mecanizados Brezovia, S.L.",
+      "forma": "Sociedad limitada (S.L.)",
+      "cif": "",
+      "constitucion": 1989,
+      "sector": "industria",
+      "actividad": "Mecanizado de precisión y montaje de componentes para maquinaria agrícola",
+      "provincia": "Valladolid",
+      "plantilla": 28,
+      "socios": [],
+      "rol": "cliente",
+      "participacion": 100,
+      "alta": "@t-200",
+      "datosReales": true,
+      "datosRealesDesde": "2021-01-01",
+      "datosRealesTs": "2021-01-01T00:00:00.000Z",
+      "datosRealesOrigen": "demostracion",
+      "matriz": ""
+     },
+     {
+      "id": "dgc2",
+      "nombre": "Clínica Nervola Salud, S.L.",
+      "forma": "Sociedad limitada (S.L.)",
+      "cif": "",
+      "constitucion": 2014,
+      "sector": "salud",
+      "actividad": "Clínica de especialidades, fisioterapia y diagnóstico por imagen",
+      "provincia": "Málaga",
+      "plantilla": 28,
+      "socios": [],
+      "rol": "cliente",
+      "participacion": 100,
+      "alta": "@t-200",
+      "datosReales": true,
+      "datosRealesDesde": "2021-01-01",
+      "datosRealesTs": "2021-01-01T00:00:00.000Z",
+      "datosRealesOrigen": "demostracion",
+      "matriz": ""
      }
     ]
+   },
+   "intervencion--dgc1": {
+    "v": 1,
+    "sesiones": [
+     {
+      "id": "dgc1s1",
+      "tipo": "contacto",
+      "fecha": "@d-75",
+      "hora": "10:00",
+      "dur": 90,
+      "obj": "Primera sesión: triaje",
+      "acta": "",
+      "acuerdos": []
+     },
+     {
+      "id": "dgc1s2",
+      "tipo": "auditoria",
+      "fecha": "@d-50",
+      "hora": "09:00",
+      "dur": 240,
+      "obj": "Auditoría integral por áreas",
+      "acta": "Revisión de las cinco áreas con la dirección y el jefe de taller.",
+      "acuerdos": []
+     },
+     {
+      "id": "dgc1s3",
+      "tipo": "seguimiento",
+      "fecha": "@d-20",
+      "hora": "10:00",
+      "dur": 90,
+      "obj": "Seguimiento: compras y plazos",
+      "acta": "Acordado el calendario de compras de acero.",
+      "acuerdos": []
+     },
+     {
+      "id": "dgc1s4",
+      "tipo": "seguimiento",
+      "fecha": "@d+2",
+      "hora": "10:00",
+      "dur": 90,
+      "obj": "Seguimiento: decisión del centro de mecanizado",
+      "acta": "",
+      "acuerdos": []
+     }
+    ],
+    "recorrido": {
+     "ultimo": {
+      "tab": "sesiones",
+      "fecha": "@d-2"
+     },
+     "propuesta": {
+      "estado": "aceptada",
+      "fecha": "@d-60",
+      "motivo": ""
+     },
+     "servicios": {
+      "s1": {
+       "contratado": true,
+       "estado": "entregado"
+      },
+      "s2": {
+       "contratado": true,
+       "estado": "entregado"
+      },
+      "s3": {
+       "contratado": true,
+       "estado": "curso",
+       "meses": 6
+      }
+     }
+    },
+    "triajeAreas": [
+     "warn",
+     "ok",
+     "warn"
+    ]
+   },
+   "agenda--dgc1": {
+    "v": 1,
+    "tareas": [
+     {
+      "id": "dgc1t1",
+      "t": "Pedir tres ofertas del centro de cinco ejes",
+      "fecha": "@d-4",
+      "entrada": "@d-14",
+      "tipo": "imperativa",
+      "estado": "pendiente",
+      "impacto": 3,
+      "esfuerzo": 2,
+      "area": "Dirección",
+      "mundo": "mesa"
+     },
+     {
+      "id": "dgc1t2",
+      "t": "Revisar el plan de cobros con administración",
+      "fecha": "@d+6",
+      "entrada": "@d-4",
+      "tipo": "imperativa",
+      "estado": "pendiente",
+      "impacto": 3,
+      "esfuerzo": 2,
+      "area": "Dirección",
+      "mundo": "mesa"
+     }
+    ],
+    "repetitivas": [],
+    "metas": [],
+    "semana": [],
+    "reuniones": [],
+    "delegaciones": [],
+    "descartadas": [],
+    "logros": {}
+   },
+   "intervencion--dgc2": {
+    "v": 1,
+    "sesiones": [
+     {
+      "id": "dgc2s1",
+      "tipo": "contacto",
+      "fecha": "@d+4",
+      "hora": "10:00",
+      "dur": 90,
+      "obj": "Primera sesión: triaje",
+      "acta": "",
+      "acuerdos": []
+     }
+    ],
+    "recorrido": {
+     "ultimo": {
+      "tab": "escucha",
+      "fecha": "@d-2"
+     },
+     "propuesta": {
+      "estado": "borrador",
+      "fecha": "",
+      "motivo": ""
+     },
+     "servicios": {
+      "s1": {
+       "contratado": false,
+       "estado": ""
+      },
+      "s2": {
+       "contratado": false,
+       "estado": ""
+      },
+      "s3": {
+       "contratado": false,
+       "estado": "",
+       "meses": 6
+      }
+     }
+    },
+    "triajeAreas": [
+     "ok"
+    ]
+   },
+   "agenda--dgc2": {
+    "v": 1,
+    "tareas": [],
+    "repetitivas": [],
+    "metas": [],
+    "semana": [],
+    "reuniones": [],
+    "delegaciones": [],
+    "descartadas": [],
+    "logros": {}
    },
    "grupo": {
     "elim": {
@@ -4356,6 +4947,706 @@
     "ejemplo": true,
     "contexto": "grupo empresarial de demostración (todos los datos son de ejemplo)",
     "cabecera": "holding",
+    "creada": "2026-01-01T00:00:00.000Z"
+   },
+   "mapa/dgc1/personas/andres": {
+    "id": "andres",
+    "nombre": "Andrés",
+    "completo": "Andrés Brezo Ejemplo",
+    "familia": true
+   },
+   "mapa/dgc1/personas/lucia": {
+    "id": "lucia",
+    "nombre": "Lucía",
+    "completo": "Lucía Brezo Ejemplo",
+    "familia": true
+   },
+   "mapa/dgc1/personas/marta": {
+    "id": "marta",
+    "nombre": "Marta",
+    "completo": "Marta Brezo Ejemplo",
+    "familia": true
+   },
+   "mapa/dgc1/personas/pablo": {
+    "id": "pablo",
+    "nombre": "Pablo",
+    "completo": "Pablo Brezo Ejemplo",
+    "familia": true
+   },
+   "mapa/dgc1/sociedades/patrimonial": {
+    "id": "patrimonial",
+    "nombre": "Brezovia Patrimonial, S.L.",
+    "corto": "Brezovia Patrimonial",
+    "cif": "",
+    "domicilio": "",
+    "registro": "",
+    "capital": 120000,
+    "participaciones": 12000,
+    "nominal": 10,
+    "admin": "Andrés Brezo Ejemplo",
+    "admin_cargo": "administración única",
+    "papel": "Cabecera del grupo: tiene las participaciones de la familia",
+    "documentada": true,
+    "socios": [
+     {
+      "nombre": "Andrés Brezo Ejemplo",
+      "pct": 45,
+      "part": 5400,
+      "tipo": "familia",
+      "ref": "andres"
+     },
+     {
+      "nombre": "Lucía Brezo Ejemplo",
+      "pct": 45,
+      "part": 5400,
+      "tipo": "familia",
+      "ref": "lucia"
+     },
+     {
+      "nombre": "Marta Brezo Ejemplo",
+      "pct": 5,
+      "part": 600,
+      "tipo": "familia",
+      "ref": "marta"
+     },
+     {
+      "nombre": "Pablo Brezo Ejemplo",
+      "pct": 5,
+      "part": 600,
+      "tipo": "familia",
+      "ref": "pablo"
+     }
+    ],
+    "patrimonial": true,
+    "valor": {
+     "bajo": 2400000,
+     "alto": 3100000,
+     "base": "Valor orientativo de ejemplo por patrimonio neto ajustado."
+    }
+   },
+   "mapa/dgc1/sociedades/mecanizados": {
+    "id": "mecanizados",
+    "nombre": "Mecanizados Brezovia, S.L.",
+    "corto": "Mecanizados Brezovia",
+    "cif": "",
+    "domicilio": "",
+    "registro": "",
+    "capital": 300000,
+    "participaciones": 30000,
+    "nominal": 10,
+    "admin": "Andrés Brezo Ejemplo",
+    "admin_cargo": "administración única",
+    "papel": "Sociedad operativa: mecanizado de precisión",
+    "documentada": true,
+    "socios": [
+     {
+      "nombre": "Brezovia Patrimonial, S.L.",
+      "pct": 80,
+      "part": 24000,
+      "tipo": "grupo",
+      "ref": "patrimonial"
+     },
+     {
+      "nombre": "Andrés Brezo Ejemplo",
+      "pct": 10,
+      "part": 3000,
+      "tipo": "familia",
+      "ref": "andres"
+     },
+     {
+      "nombre": "Inversiones Vega, S.L. (ejemplo)",
+      "pct": 10,
+      "part": 3000,
+      "tipo": "tercero",
+      "ref": null,
+      "es_sociedad": true
+     }
+    ]
+   },
+   "mapa/dgc1/sociedades/comercial": {
+    "id": "comercial",
+    "nombre": "Brezovia Comercial, S.L.",
+    "corto": "Brezovia Comercial",
+    "cif": "",
+    "domicilio": "",
+    "registro": "",
+    "capital": 60000,
+    "participaciones": 6000,
+    "nominal": 10,
+    "admin": "Marta Brezo Ejemplo",
+    "admin_cargo": "administración única",
+    "papel": "Sociedad comercial",
+    "documentada": true,
+    "socios": [
+     {
+      "nombre": "Mecanizados Brezovia, S.L.",
+      "pct": 60,
+      "part": 3600,
+      "tipo": "grupo",
+      "ref": "mecanizados"
+     },
+     {
+      "nombre": "Brezovia Patrimonial, S.L.",
+      "pct": 15,
+      "part": 900,
+      "tipo": "grupo",
+      "ref": "patrimonial"
+     },
+     {
+      "nombre": "Tomás Ruiz Ejemplo",
+      "pct": 25,
+      "part": 1500,
+      "tipo": "tercero",
+      "ref": null,
+      "es_sociedad": false
+     }
+    ]
+   },
+   "mapa/dgc1/sociedades/logistica": {
+    "id": "logistica",
+    "nombre": "Brezovia Logística, S.L.",
+    "corto": "Brezovia Logística",
+    "cif": "",
+    "domicilio": "",
+    "registro": "",
+    "capital": null,
+    "participaciones": null,
+    "nominal": null,
+    "admin": "",
+    "admin_cargo": "",
+    "papel": "Aparece en las cuentas, pero no hay escrituras",
+    "documentada": false,
+    "socios": [
+     {
+      "nombre": "Brezovia Patrimonial (según la familia)",
+      "pct": null,
+      "part": null,
+      "tipo": "sin_papel",
+      "ref": "patrimonial"
+     }
+    ]
+   },
+   "mapa/dgc1/riesgos/r1": {
+    "id": "r1",
+    "soc": "patrimonial",
+    "nivel": "rojo",
+    "alcance": "grupo",
+    "titulo": "Libro registro de socios sin actualizar",
+    "que": "La última transmisión de participaciones entre familiares no está anotada en el libro registro de socios.",
+    "porque": "Sin libro al día no se acredita quién es socio (art. 104 LSC) y la transmisión puede discutirse.",
+    "accion": "Completar el libro registro de socios y legalizarlo.",
+    "tema": "libros",
+    "area": "Titularidad y libro de socios",
+    "quien": "Abogado o asesoría",
+    "estado": "abierto",
+    "peso": 88,
+    "fuente": "Escritura de transmisión 1.234/2023 (ejemplo)",
+    "ev": {
+     "nombre": "Escritura de transmisión 1.234/2023 (ejemplo)",
+     "pagina": 3,
+     "img": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20600%20820%22%3E%3Crect%20width%3D%22600%22%20height%3D%22820%22%20fill%3D%22%23fbfaf6%22%2F%3E%3Ctext%20x%3D%22300%22%20y%3D%2270%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2215%22%20fill%3D%22%23333%22%3EEscritura%20de%20transmisi%C3%B3n%201.234%2F2023%20(ejemplo)%3C%2Ftext%3E%3Ctext%20x%3D%22300%22%20y%3D%2298%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2211%22%20fill%3D%22%23777%22%3EDOCUMENTO%20DE%20EJEMPLO%20%C2%B7%20DATOS%20INVENTADOS%3C%2Ftext%3E%3Crect%20x%3D%2270%22%20y%3D%22150%22%20width%3D%22380%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22176%22%20width%3D%22417%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22202%22%20width%3D%22454%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22228%22%20width%3D%22411%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22254%22%20width%3D%22448%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22280%22%20width%3D%22405%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22306%22%20width%3D%22442%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22332%22%20width%3D%22399%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22358%22%20width%3D%22436%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22384%22%20width%3D%22393%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22410%22%20width%3D%22430%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22514%22%20width%3D%22418%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22540%22%20width%3D%22455%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22566%22%20width%3D%22412%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22592%22%20width%3D%22449%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22618%22%20width%3D%22406%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22644%22%20width%3D%22443%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22670%22%20width%3D%22400%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22696%22%20width%3D%22437%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22722%22%20width%3D%22394%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22748%22%20width%3D%22431%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22774%22%20width%3D%22388%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22800%22%20width%3D%22425%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2260%22%20y%3D%22430%22%20width%3D%22480%22%20height%3D%2258%22%20fill%3D%22%23fff36a%22%20opacity%3D%22.55%22%20rx%3D%224%22%2F%3E%3Ctext%20x%3D%2272%22%20y%3D%22452%22%20font-family%3D%22Georgia%22%20font-size%3D%2213%22%20fill%3D%22%23222%22%3ESe%20transmiten%20participaciones%20entre%20miembros%20de%20la%3C%2Ftext%3E%3Ctext%20x%3D%2272%22%20y%3D%22472%22%20font-family%3D%22Georgia%22%20font-size%3D%2213%22%20fill%3D%22%23222%22%3Efamilia%2C%20numeradas%20en%20la%20escritura.%3C%2Ftext%3E%3Ctext%20x%3D%22300%22%20y%3D%22790%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2211%22%20fill%3D%22%23777%22%3EP%C3%A1gina%203%3C%2Ftext%3E%3C%2Fsvg%3E"
+    }
+   },
+   "mapa/dgc1/riesgos/r2": {
+    "id": "r2",
+    "soc": "mecanizados",
+    "nivel": "ambar",
+    "alcance": "fisura",
+    "titulo": "Préstamo dentro del grupo sin contrato ni interés",
+    "que": "Mecanizados Brezovia presta dinero a Brezovia Patrimonial sin contrato escrito ni interés pactado.",
+    "porque": "Operación vinculada que Hacienda puede ajustar a valor de mercado (art. 18 LIS).",
+    "accion": "Firmar un contrato de préstamo con interés de mercado y aprobarlo en junta.",
+    "tema": "vinculadas",
+    "area": "Operaciones vinculadas",
+    "quien": "Abogado o asesoría",
+    "estado": "abierto",
+    "peso": 72,
+    "fuente": "Cuentas anuales 2025 (ejemplo)",
+    "ev": {
+     "nombre": "Cuentas anuales 2025 (ejemplo)",
+     "pagina": 12,
+     "img": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20600%20820%22%3E%3Crect%20width%3D%22600%22%20height%3D%22820%22%20fill%3D%22%23fbfaf6%22%2F%3E%3Ctext%20x%3D%22300%22%20y%3D%2270%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2215%22%20fill%3D%22%23333%22%3ECuentas%20anuales%202025%20(ejemplo)%3C%2Ftext%3E%3Ctext%20x%3D%22300%22%20y%3D%2298%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2211%22%20fill%3D%22%23777%22%3EDOCUMENTO%20DE%20EJEMPLO%20%C2%B7%20DATOS%20INVENTADOS%3C%2Ftext%3E%3Crect%20x%3D%2270%22%20y%3D%22150%22%20width%3D%22380%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22176%22%20width%3D%22417%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22202%22%20width%3D%22454%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22228%22%20width%3D%22411%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22254%22%20width%3D%22448%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22280%22%20width%3D%22405%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22306%22%20width%3D%22442%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22332%22%20width%3D%22399%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22358%22%20width%3D%22436%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22384%22%20width%3D%22393%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22410%22%20width%3D%22430%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22514%22%20width%3D%22418%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22540%22%20width%3D%22455%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22566%22%20width%3D%22412%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22592%22%20width%3D%22449%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22618%22%20width%3D%22406%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22644%22%20width%3D%22443%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22670%22%20width%3D%22400%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22696%22%20width%3D%22437%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22722%22%20width%3D%22394%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22748%22%20width%3D%22431%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22774%22%20width%3D%22388%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22800%22%20width%3D%22425%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2260%22%20y%3D%22430%22%20width%3D%22480%22%20height%3D%2238%22%20fill%3D%22%23fff36a%22%20opacity%3D%22.55%22%20rx%3D%224%22%2F%3E%3Ctext%20x%3D%2272%22%20y%3D%22452%22%20font-family%3D%22Georgia%22%20font-size%3D%2213%22%20fill%3D%22%23222%22%3ECr%C3%A9ditos%20a%20empresas%20del%20grupo%2C%20sin%20devengo%20de%20intereses.%3C%2Ftext%3E%3Ctext%20x%3D%22300%22%20y%3D%22790%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2211%22%20fill%3D%22%23777%22%3EP%C3%A1gina%2012%3C%2Ftext%3E%3C%2Fsvg%3E"
+    }
+   },
+   "mapa/dgc1/riesgos/r3": {
+    "id": "r3",
+    "soc": "mecanizados",
+    "nivel": "ambar",
+    "alcance": "fisura",
+    "titulo": "El administrador cobra y los estatutos dicen que el cargo es gratuito",
+    "que": "Andrés Brezo Ejemplo cobra una nómina como administrador, pero los estatutos dicen que el cargo es gratuito.",
+    "porque": "El gasto puede no ser deducible y la retribución no tiene base estatutaria (art. 217 LSC).",
+    "accion": "Modificar los estatutos y fijar el importe máximo en junta.",
+    "tema": "retribucion",
+    "area": "Estatutos y capital",
+    "quien": "Abogado o asesoría",
+    "estado": "abierto",
+    "peso": 66,
+    "fuente": "Escritura de constitución 456/2008 (ejemplo)",
+    "ev": {
+     "nombre": "Escritura de constitución 456/2008 (ejemplo)",
+     "pagina": 5,
+     "img": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20600%20820%22%3E%3Crect%20width%3D%22600%22%20height%3D%22820%22%20fill%3D%22%23fbfaf6%22%2F%3E%3Ctext%20x%3D%22300%22%20y%3D%2270%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2215%22%20fill%3D%22%23333%22%3EEscritura%20de%20constituci%C3%B3n%20456%2F2008%20(ejemplo)%3C%2Ftext%3E%3Ctext%20x%3D%22300%22%20y%3D%2298%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2211%22%20fill%3D%22%23777%22%3EDOCUMENTO%20DE%20EJEMPLO%20%C2%B7%20DATOS%20INVENTADOS%3C%2Ftext%3E%3Crect%20x%3D%2270%22%20y%3D%22150%22%20width%3D%22380%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22176%22%20width%3D%22417%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22202%22%20width%3D%22454%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22228%22%20width%3D%22411%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22254%22%20width%3D%22448%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22280%22%20width%3D%22405%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22306%22%20width%3D%22442%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22332%22%20width%3D%22399%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22358%22%20width%3D%22436%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22384%22%20width%3D%22393%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22410%22%20width%3D%22430%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22514%22%20width%3D%22418%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22540%22%20width%3D%22455%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22566%22%20width%3D%22412%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22592%22%20width%3D%22449%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22618%22%20width%3D%22406%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22644%22%20width%3D%22443%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22670%22%20width%3D%22400%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22696%22%20width%3D%22437%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22722%22%20width%3D%22394%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22748%22%20width%3D%22431%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22774%22%20width%3D%22388%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22800%22%20width%3D%22425%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2260%22%20y%3D%22430%22%20width%3D%22480%22%20height%3D%2238%22%20fill%3D%22%23fff36a%22%20opacity%3D%22.55%22%20rx%3D%224%22%2F%3E%3Ctext%20x%3D%2272%22%20y%3D%22452%22%20font-family%3D%22Georgia%22%20font-size%3D%2213%22%20fill%3D%22%23222%22%3EArt%C3%ADculo%2012.%20El%20cargo%20de%20administrador%20ser%C3%A1%20gratuito.%3C%2Ftext%3E%3Ctext%20x%3D%22300%22%20y%3D%22790%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2211%22%20fill%3D%22%23777%22%3EP%C3%A1gina%205%3C%2Ftext%3E%3C%2Fsvg%3E"
+    }
+   },
+   "mapa/dgc1/riesgos/r4": {
+    "id": "r4",
+    "soc": "comercial",
+    "nivel": "rojo",
+    "alcance": "fisura",
+    "titulo": "Socio externo sin pacto de socios",
+    "que": "Tomás Ruiz Ejemplo tiene el 25 % y no consta pacto de socios sobre salida, valoración o arrastre.",
+    "porque": "Una salida o un desacuerdo bloquea decisiones que exigen mayoría reforzada.",
+    "accion": "Negociar un pacto de socios y reflejar en estatutos lo que proceda.",
+    "tema": "transmision",
+    "area": "Estatutos y pactos",
+    "quien": "Abogado o asesoría",
+    "estado": "abierto",
+    "peso": 80,
+    "fuente": "Escritura de ampliación 789/2021 (ejemplo)",
+    "ev": {
+     "nombre": "Escritura de ampliación 789/2021 (ejemplo)",
+     "pagina": 4,
+     "img": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20600%20820%22%3E%3Crect%20width%3D%22600%22%20height%3D%22820%22%20fill%3D%22%23fbfaf6%22%2F%3E%3Ctext%20x%3D%22300%22%20y%3D%2270%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2215%22%20fill%3D%22%23333%22%3EEscritura%20de%20ampliaci%C3%B3n%20789%2F2021%20(ejemplo)%3C%2Ftext%3E%3Ctext%20x%3D%22300%22%20y%3D%2298%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2211%22%20fill%3D%22%23777%22%3EDOCUMENTO%20DE%20EJEMPLO%20%C2%B7%20DATOS%20INVENTADOS%3C%2Ftext%3E%3Crect%20x%3D%2270%22%20y%3D%22150%22%20width%3D%22380%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22176%22%20width%3D%22417%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22202%22%20width%3D%22454%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22228%22%20width%3D%22411%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22254%22%20width%3D%22448%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22280%22%20width%3D%22405%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22306%22%20width%3D%22442%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22332%22%20width%3D%22399%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22358%22%20width%3D%22436%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22384%22%20width%3D%22393%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22410%22%20width%3D%22430%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22514%22%20width%3D%22418%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22540%22%20width%3D%22455%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22566%22%20width%3D%22412%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22592%22%20width%3D%22449%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22618%22%20width%3D%22406%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22644%22%20width%3D%22443%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22670%22%20width%3D%22400%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22696%22%20width%3D%22437%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22722%22%20width%3D%22394%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22748%22%20width%3D%22431%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22774%22%20width%3D%22388%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22800%22%20width%3D%22425%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2260%22%20y%3D%22430%22%20width%3D%22480%22%20height%3D%2258%22%20fill%3D%22%23fff36a%22%20opacity%3D%22.55%22%20rx%3D%224%22%2F%3E%3Ctext%20x%3D%2272%22%20y%3D%22452%22%20font-family%3D%22Georgia%22%20font-size%3D%2213%22%20fill%3D%22%23222%22%3EEl%20socio%20externo%20suscribe%20las%20nuevas%20participaciones%3C%2Ftext%3E%3Ctext%20x%3D%2272%22%20y%3D%22472%22%20font-family%3D%22Georgia%22%20font-size%3D%2213%22%20fill%3D%22%23222%22%3Enumeradas%20en%20la%20escritura.%3C%2Ftext%3E%3Ctext%20x%3D%22300%22%20y%3D%22790%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2211%22%20fill%3D%22%23777%22%3EP%C3%A1gina%204%3C%2Ftext%3E%3C%2Fsvg%3E"
+    }
+   },
+   "mapa/dgc1/riesgos/r5": {
+    "id": "r5",
+    "soc": "comercial",
+    "nivel": "ambar",
+    "alcance": "fisura",
+    "titulo": "Cuentas de 2024 sin depositar",
+    "que": "No consta el depósito de las cuentas de 2024 en el Registro Mercantil.",
+    "porque": "Cierre de la hoja registral y posible sanción (art. 282 LSC).",
+    "accion": "Aprobar y depositar las cuentas pendientes.",
+    "tema": "cuentas",
+    "area": "Cuentas y depósito",
+    "quien": "Abogado o asesoría",
+    "estado": "abierto",
+    "peso": 58,
+    "fuente": "Nota simple de ejemplo",
+    "ev": {
+     "nombre": "Nota simple de ejemplo",
+     "pagina": 1,
+     "img": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20600%20820%22%3E%3Crect%20width%3D%22600%22%20height%3D%22820%22%20fill%3D%22%23fbfaf6%22%2F%3E%3Ctext%20x%3D%22300%22%20y%3D%2270%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2215%22%20fill%3D%22%23333%22%3ENota%20simple%20de%20ejemplo%3C%2Ftext%3E%3Ctext%20x%3D%22300%22%20y%3D%2298%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2211%22%20fill%3D%22%23777%22%3EDOCUMENTO%20DE%20EJEMPLO%20%C2%B7%20DATOS%20INVENTADOS%3C%2Ftext%3E%3Crect%20x%3D%2270%22%20y%3D%22150%22%20width%3D%22380%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22176%22%20width%3D%22417%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22202%22%20width%3D%22454%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22228%22%20width%3D%22411%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22254%22%20width%3D%22448%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22280%22%20width%3D%22405%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22306%22%20width%3D%22442%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22332%22%20width%3D%22399%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22358%22%20width%3D%22436%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22384%22%20width%3D%22393%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22410%22%20width%3D%22430%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22514%22%20width%3D%22418%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22540%22%20width%3D%22455%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22566%22%20width%3D%22412%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22592%22%20width%3D%22449%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22618%22%20width%3D%22406%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22644%22%20width%3D%22443%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22670%22%20width%3D%22400%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22696%22%20width%3D%22437%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22722%22%20width%3D%22394%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22748%22%20width%3D%22431%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22774%22%20width%3D%22388%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22800%22%20width%3D%22425%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2260%22%20y%3D%22430%22%20width%3D%22480%22%20height%3D%2238%22%20fill%3D%22%23fff36a%22%20opacity%3D%22.55%22%20rx%3D%224%22%2F%3E%3Ctext%20x%3D%2272%22%20y%3D%22452%22%20font-family%3D%22Georgia%22%20font-size%3D%2213%22%20fill%3D%22%23222%22%3E%C3%9Altimo%20dep%C3%B3sito%20de%20cuentas%3A%20ejercicio%202023.%3C%2Ftext%3E%3Ctext%20x%3D%22300%22%20y%3D%22790%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2211%22%20fill%3D%22%23777%22%3EP%C3%A1gina%201%3C%2Ftext%3E%3C%2Fsvg%3E"
+    }
+   },
+   "mapa/dgc1/riesgos/r6": {
+    "id": "r6",
+    "soc": "patrimonial",
+    "nivel": "verde",
+    "alcance": "fisura",
+    "titulo": "Poder general amplio a una persona que ya no trabaja en el grupo",
+    "que": "Sigue vigente un poder general de 2015 a un antiguo director financiero.",
+    "porque": "Puede seguir obligando a la sociedad aunque ya no trabaje en ella.",
+    "accion": "Revocar el poder ante notario e inscribir la revocación.",
+    "tema": "administracion",
+    "area": "Poderes y administración",
+    "quien": "Abogado o asesoría",
+    "estado": "abierto",
+    "peso": 35,
+    "fuente": "Escritura de poder 321/2015 (ejemplo)",
+    "ev": {
+     "nombre": "Escritura de poder 321/2015 (ejemplo)",
+     "pagina": 2,
+     "img": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20600%20820%22%3E%3Crect%20width%3D%22600%22%20height%3D%22820%22%20fill%3D%22%23fbfaf6%22%2F%3E%3Ctext%20x%3D%22300%22%20y%3D%2270%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2215%22%20fill%3D%22%23333%22%3EEscritura%20de%20poder%20321%2F2015%20(ejemplo)%3C%2Ftext%3E%3Ctext%20x%3D%22300%22%20y%3D%2298%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2211%22%20fill%3D%22%23777%22%3EDOCUMENTO%20DE%20EJEMPLO%20%C2%B7%20DATOS%20INVENTADOS%3C%2Ftext%3E%3Crect%20x%3D%2270%22%20y%3D%22150%22%20width%3D%22380%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22176%22%20width%3D%22417%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22202%22%20width%3D%22454%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22228%22%20width%3D%22411%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22254%22%20width%3D%22448%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22280%22%20width%3D%22405%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22306%22%20width%3D%22442%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22332%22%20width%3D%22399%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22358%22%20width%3D%22436%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22384%22%20width%3D%22393%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22410%22%20width%3D%22430%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22514%22%20width%3D%22418%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22540%22%20width%3D%22455%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22566%22%20width%3D%22412%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22592%22%20width%3D%22449%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22618%22%20width%3D%22406%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22644%22%20width%3D%22443%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22670%22%20width%3D%22400%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22696%22%20width%3D%22437%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22722%22%20width%3D%22394%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22748%22%20width%3D%22431%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22774%22%20width%3D%22388%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22800%22%20width%3D%22425%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2260%22%20y%3D%22430%22%20width%3D%22480%22%20height%3D%2258%22%20fill%3D%22%23fff36a%22%20opacity%3D%22.55%22%20rx%3D%224%22%2F%3E%3Ctext%20x%3D%2272%22%20y%3D%22452%22%20font-family%3D%22Georgia%22%20font-size%3D%2213%22%20fill%3D%22%23222%22%3ESe%20confieren%20al%20apoderado%20las%20m%C3%A1s%20amplias%20facultades%20de%3C%2Ftext%3E%3Ctext%20x%3D%2272%22%20y%3D%22472%22%20font-family%3D%22Georgia%22%20font-size%3D%2213%22%20fill%3D%22%23222%22%3Eadministraci%C3%B3n%20y%20disposici%C3%B3n.%3C%2Ftext%3E%3Ctext%20x%3D%22300%22%20y%3D%22790%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2211%22%20fill%3D%22%23777%22%3EP%C3%A1gina%202%3C%2Ftext%3E%3C%2Fsvg%3E"
+    }
+   },
+   "mapa/dgc1/cuentas/mecanizados_2023": {
+    "soc": "mecanizados",
+    "ejercicio": 2023,
+    "estado": "cerrado",
+    "fuente": "Cuentas de ejemplo",
+    "cifra_negocios": 3720000,
+    "aprovisionamientos": -1860000,
+    "gastos_personal": -949000,
+    "otros_gastos": -472000,
+    "amortizacion": -132000,
+    "resultado_explotacion": 252000,
+    "gastos_financieros": -33000,
+    "resultado_antes_impuestos": 219000,
+    "impuesto": -55000,
+    "resultado_neto": 164000,
+    "resultado": 164000,
+    "activo_total": 2348000,
+    "activo_no_corriente": 1170000,
+    "existencias": 456000,
+    "deudores": 708000,
+    "creditos_grupo": 96000,
+    "tesoreria": 180000,
+    "capital": 180000,
+    "reserva_legal": 36000,
+    "otras_reservas": 780000,
+    "patrimonio_neto": 1160000,
+    "deudas_lp": 492000,
+    "deudas_cp": 258000,
+    "acreedores": 438000,
+    "empleados": 29
+   },
+   "mapa/dgc1/cuentas/mecanizados_2024": {
+    "soc": "mecanizados",
+    "ejercicio": 2024,
+    "estado": "cerrado",
+    "fuente": "Cuentas de ejemplo",
+    "cifra_negocios": 3990000,
+    "aprovisionamientos": -1995000,
+    "gastos_personal": -1017000,
+    "otros_gastos": -507000,
+    "amortizacion": -132000,
+    "resultado_explotacion": 300000,
+    "gastos_financieros": -33000,
+    "resultado_antes_impuestos": 267000,
+    "impuesto": -64000,
+    "resultado_neto": 203000,
+    "resultado": 203000,
+    "activo_total": 2552000,
+    "activo_no_corriente": 1170000,
+    "existencias": 456000,
+    "deudores": 708000,
+    "creditos_grupo": 96000,
+    "tesoreria": 180000,
+    "capital": 180000,
+    "reserva_legal": 36000,
+    "otras_reservas": 944000,
+    "patrimonio_neto": 1364000,
+    "deudas_lp": 492000,
+    "deudas_cp": 258000,
+    "acreedores": 438000,
+    "empleados": 31
+   },
+   "mapa/dgc1/cuentas/mecanizados_2025": {
+    "soc": "mecanizados",
+    "ejercicio": 2025,
+    "estado": "cerrado",
+    "fuente": "Cuentas de ejemplo",
+    "cifra_negocios": 4260000,
+    "aprovisionamientos": -2130000,
+    "gastos_personal": -1086000,
+    "otros_gastos": -541000,
+    "amortizacion": -132000,
+    "resultado_explotacion": 342000,
+    "gastos_financieros": -33000,
+    "resultado_antes_impuestos": 309000,
+    "impuesto": -71000,
+    "resultado_neto": 238000,
+    "resultado": 238000,
+    "activo_total": 2789000,
+    "activo_no_corriente": 1170000,
+    "existencias": 456000,
+    "deudores": 708000,
+    "creditos_grupo": 96000,
+    "tesoreria": 180000,
+    "capital": 180000,
+    "reserva_legal": 36000,
+    "otras_reservas": 1148000,
+    "patrimonio_neto": 1601000,
+    "deudas_lp": 492000,
+    "deudas_cp": 258000,
+    "acreedores": 438000,
+    "empleados": 33
+   },
+   "mapa/dgc1/cuentas/comercial_2024": {
+    "soc": "comercial",
+    "ejercicio": 2024,
+    "estado": "cerrado",
+    "fuente": "Cuentas de ejemplo",
+    "cifra_negocios": 1140000,
+    "aprovisionamientos": -866000,
+    "gastos_personal": -156000,
+    "otros_gastos": -66000,
+    "amortizacion": -9000,
+    "resultado_explotacion": 39000,
+    "gastos_financieros": -5000,
+    "resultado_antes_impuestos": 34000,
+    "impuesto": -8000,
+    "resultado_neto": 26000,
+    "resultado": 26000,
+    "activo_total": 522000,
+    "tesoreria": 57000,
+    "deudores": 270000,
+    "existencias": 144000,
+    "capital": 36000,
+    "reserva_legal": 5000,
+    "otras_reservas": 69000,
+    "patrimonio_neto": 137000,
+    "deudas_cp": 102000,
+    "acreedores": 252000,
+    "empleados": 5
+   },
+   "mapa/dgc1/cuentas/comercial_2025": {
+    "soc": "comercial",
+    "ejercicio": 2025,
+    "estado": "cerrado",
+    "fuente": "Cuentas de ejemplo",
+    "cifra_negocios": 1230000,
+    "aprovisionamientos": -935000,
+    "gastos_personal": -169000,
+    "otros_gastos": -71000,
+    "amortizacion": -9000,
+    "resultado_explotacion": 44000,
+    "gastos_financieros": -5000,
+    "resultado_antes_impuestos": 40000,
+    "impuesto": -9000,
+    "resultado_neto": 31000,
+    "resultado": 31000,
+    "activo_total": 522000,
+    "tesoreria": 57000,
+    "deudores": 270000,
+    "existencias": 144000,
+    "capital": 36000,
+    "reserva_legal": 5000,
+    "otras_reservas": 96000,
+    "patrimonio_neto": 168000,
+    "deudas_cp": 102000,
+    "acreedores": 252000,
+    "empleados": 6
+   },
+   "mapa/dgc1/cuentas/patrimonial_2025": {
+    "soc": "patrimonial",
+    "ejercicio": 2025,
+    "estado": "cerrado",
+    "fuente": "Cuentas de ejemplo",
+    "cifra_negocios": 186000,
+    "otros_gastos": -36000,
+    "amortizacion": -27000,
+    "resultado_explotacion": 123000,
+    "ingresos_financieros": 174000,
+    "gastos_financieros": -12000,
+    "resultado_antes_impuestos": 285000,
+    "impuesto": -24000,
+    "resultado_neto": 261000,
+    "resultado": 261000,
+    "activo_total": 1920000,
+    "activo_no_corriente": 1740000,
+    "inversiones_inmobiliarias": 960000,
+    "tesoreria": 132000,
+    "capital": 72000,
+    "reserva_legal": 14000,
+    "otras_reservas": 1380000,
+    "patrimonio_neto": 1727000,
+    "deudas_grupo": 96000,
+    "deudas_lp": 72000,
+    "empleados": 1
+   },
+   "mapa/dgc1/inmuebles/nave": {
+    "id": "nave",
+    "soc": "patrimonial",
+    "nombre": "Nave industrial (ejemplo)",
+    "direccion": "Polígono industrial (dirección de ejemplo)",
+    "superficie": 2400,
+    "valor_compra": 570000,
+    "valor_libros": 660000,
+    "valor_catastral": 366000,
+    "mercado": {
+     "bajo": 780000,
+     "alto": 930000,
+     "fuente": "Estimación de ejemplo por comparables"
+    }
+   },
+   "mapa/dgc1/inmuebles/local": {
+    "id": "local",
+    "soc": "patrimonial",
+    "nombre": "Local comercial (ejemplo)",
+    "direccion": "Centro urbano (dirección de ejemplo)",
+    "superficie": 180,
+    "valor_compra": null,
+    "indicio_compra": {
+     "importe": 144000,
+     "base": "Impuesto pagado en la escritura de aportación (ejemplo)"
+    },
+    "valor_libros": 300000,
+    "valor_catastral": 96000,
+    "mercado": {
+     "bajo": 228000,
+     "alto": 258000,
+     "fuente": "Estimación de ejemplo por comparables"
+    }
+   },
+   "mapa/dgc1/faltantes/f1": {
+    "id": "f1",
+    "soc": "logistica",
+    "documento": "Escritura de constitución y estatutos vigentes",
+    "para": "Incorporar la sociedad al mapa con sus socios reales",
+    "prioridad": "alta",
+    "motivo": "Ejemplo",
+    "estado": "pendiente"
+   },
+   "mapa/dgc1/faltantes/f2": {
+    "id": "f2",
+    "soc": "comercial",
+    "documento": "Pacto de socios, si existe",
+    "para": "Ver acuerdos sobre transmisión, valoración y salida",
+    "prioridad": "alta",
+    "motivo": "Ejemplo",
+    "estado": "pendiente"
+   },
+   "mapa/dgc1/faltantes/f3": {
+    "id": "f3",
+    "soc": "patrimonial",
+    "documento": "Libro registro de socios",
+    "para": "Cuadro de socios oficial",
+    "prioridad": "alta",
+    "motivo": "Ejemplo",
+    "estado": "pendiente"
+   },
+   "mapa/dgc1/faltantes/f4": {
+    "id": "f4",
+    "soc": "mecanizados",
+    "documento": "Contrato del préstamo a Brezovia Patrimonial",
+    "para": "Documentar la operación vinculada",
+    "prioridad": "media",
+    "motivo": "Ejemplo",
+    "estado": "pendiente"
+   },
+   "mapa/dgc1/faltantes/f5": {
+    "id": "f5",
+    "soc": "mecanizados",
+    "documento": "Escritura de constitución",
+    "para": "Estatutos y socios fundadores",
+    "prioridad": "alta",
+    "motivo": "Ejemplo",
+    "estado": "recibido",
+    "archivo": "Constitución Mecanizados Brezovia (ejemplo).pdf"
+   },
+   "mapa/dgc1/escrituras/e1": {
+    "soc": "patrimonial",
+    "nombre": "Constitución Brezovia Patrimonial (ejemplo)",
+    "fecha": "2008-03-10",
+    "protocolo": "111/2008"
+   },
+   "mapa/dgc1/escrituras/e2": {
+    "soc": "mecanizados",
+    "nombre": "Constitución Mecanizados Brezovia (ejemplo)",
+    "fecha": "2008-05-20",
+    "protocolo": "456/2008"
+   },
+   "mapa/dgc1/escrituras/e3": {
+    "soc": "patrimonial",
+    "nombre": "Transmisión de participaciones 1.234-2023 (ejemplo)",
+    "fecha": "2023-06-15",
+    "protocolo": "1.234/2023"
+   },
+   "mapa/dgc1/escrituras/e4": {
+    "soc": "comercial",
+    "nombre": "Ampliación de capital 789-2021 (ejemplo)",
+    "fecha": "2021-02-02",
+    "protocolo": "789/2021"
+   },
+   "mapa/dgc1/docsoc/d1": {
+    "soc": "patrimonial",
+    "fecha": "10/03/2008",
+    "tipo": "Escritura de constitución",
+    "ref": "111/2008",
+    "resumen": "Constitución de Brezovia Patrimonial (ejemplo)."
+   },
+   "mapa/dgc1/docsoc/d2": {
+    "soc": "mecanizados",
+    "fecha": "20/05/2008",
+    "tipo": "Escritura de constitución",
+    "ref": "456/2008",
+    "resumen": "Constitución; el art. 12 dice que el cargo de administrador es gratuito (ejemplo)."
+   },
+   "mapa/dgc1/docsoc/d3": {
+    "soc": "comercial",
+    "fecha": "02/02/2021",
+    "tipo": "Ampliación de capital",
+    "ref": "789/2021",
+    "resumen": "Entra un socio externo (ejemplo)."
+   },
+   "mapa/dgc1/docsoc/d4": {
+    "soc": "patrimonial",
+    "fecha": "15/06/2023",
+    "tipo": "Transmisión de participaciones",
+    "ref": "1.234/2023",
+    "resumen": "Transmisión de participaciones entre familiares (ejemplo)."
+   },
+   "mapa/dgc1/movimientos/m1": {
+    "id": "m1",
+    "soc": "patrimonial",
+    "titulo": "Poner al día el libro registro de socios",
+    "detalle": "Anotar la transmisión de 2023 y legalizar el libro.",
+    "plazo": "Este mes",
+    "estado": "pendiente",
+    "riesgos": [
+     "r1"
+    ]
+   },
+   "mapa/dgc1/movimientos/m2": {
+    "id": "m2",
+    "soc": "mecanizados",
+    "titulo": "Contrato de préstamo dentro del grupo",
+    "detalle": "Contrato con interés de mercado y aprobación en junta.",
+    "plazo": "30 días",
+    "estado": "en marcha",
+    "riesgos": [
+     "r2"
+    ]
+   },
+   "mapa/dgc1/tributaria/t1": {
+    "id": "t1",
+    "titulo": "Operaciones vinculadas sin documentar",
+    "calificacion": "prioridad",
+    "estado": "pendiente",
+    "plazo": "60 días",
+    "dias": 60,
+    "socs": [
+     "mecanizados",
+     "patrimonial"
+    ],
+    "situacion": "Préstamo dentro del grupo sin contrato ni interés (ejemplo).",
+    "porque": "Es de lo primero que se revisa en una comprobación.",
+    "solucion": "Contrato, interés de mercado y, si procede, modelo 232.",
+    "norma": "Art. 18 LIS",
+    "documentos": [
+     "Contrato de préstamo",
+     "Cálculo del interés"
+    ]
+   },
+   "mapa/dgc1/tributaria/t2": {
+    "id": "t2",
+    "titulo": "Retribución del administrador sin base estatutaria",
+    "calificacion": "revisar",
+    "estado": "pendiente",
+    "plazo": "90 días",
+    "dias": 90,
+    "socs": [
+     "mecanizados"
+    ],
+    "situacion": "Nómina de administrador con cargo gratuito en estatutos (ejemplo).",
+    "porque": "Puede discutirse la deducibilidad del gasto.",
+    "solucion": "Modificación estatutaria y acuerdo de junta.",
+    "norma": "Art. 15.e LIS; art. 217 LSC"
+   },
+   "mapa/dgc1/estrategias/es1": {
+    "id": "es1",
+    "titulo": "Grupo fiscal entre Brezovia Patrimonial y sus participadas (ejemplo)",
+    "objetivo": "Ahorro fiscal",
+    "que": "Si la cabecera tiene al menos el 75 % de una sociedad, pueden tributar juntas y compensar resultados.",
+    "hoy": "Hipótesis de ejemplo: falta estudiar el efecto con las cuentas de todas las sociedades.",
+    "requisitos": [
+     "≥ 75 % durante todo el ejercicio",
+     "Mismo cierre de ejercicio"
+    ],
+    "pasos": [
+     "Cálculo con la asesoría",
+     "Acuerdo de las juntas",
+     "Comunicación a Hacienda antes del inicio del ejercicio"
+    ],
+    "ojo": "Hipótesis de ejemplo: a validar con la asesoría.",
+    "cuadro": [
+     {
+      "indicador": "Sociedades en el grupo fiscal",
+      "hoy": "0",
+      "con": "Según participación",
+      "dif": ""
+     }
+    ],
+    "ahorro": 0
+   },
+   "mapa/dgc1/config/general": {
+    "ejemplo": true,
+    "contexto": "grupo familiar de demostración (todos los datos son de ejemplo)",
+    "cabecera": "patrimonial",
     "creada": "2026-01-01T00:00:00.000Z"
    }
   },
@@ -6196,6 +7487,733 @@
     "ejemplo": true,
     "contexto": "grupo familiar de demostración (todos los datos son de ejemplo)",
     "cabecera": "patrimonial",
+    "creada": "2026-01-01T00:00:00.000Z"
+   }
+  },
+  "mapa": {
+   "empresas": {
+    "inicio": {
+     "eleccion": "luego"
+    },
+    "lista": [
+     {
+      "id": "principal",
+      "nombre": "Grupo Teralba Industrial, S.L.",
+      "forma": "Sociedad limitada (S.L.)",
+      "cif": "",
+      "constitucion": 1989,
+      "sector": "industria",
+      "actividad": "Sociedad dominante: dirección, administración y servicios a las filiales",
+      "provincia": "Valladolid",
+      "plantilla": 28,
+      "socios": [],
+      "rol": "holding",
+      "participacion": 100,
+      "alta": "@t-200",
+      "datosReales": true,
+      "datosRealesDesde": "2021-01-01",
+      "datosRealesTs": "2021-01-01T00:00:00.000Z",
+      "datosRealesOrigen": "demostracion",
+      "matriz": ""
+     }
+    ]
+   },
+   "mapa/principal/personas/elena": {
+    "id": "elena",
+    "nombre": "Elena",
+    "completo": "Elena Teralba Ejemplo",
+    "familia": true
+   },
+   "mapa/principal/personas/mario": {
+    "id": "mario",
+    "nombre": "Mario",
+    "completo": "Mario Teralba Ejemplo",
+    "familia": true
+   },
+   "mapa/principal/personas/sofia": {
+    "id": "sofia",
+    "nombre": "Sofía",
+    "completo": "Sofía Teralba Ejemplo",
+    "familia": true
+   },
+   "mapa/principal/sociedades/holding": {
+    "id": "holding",
+    "nombre": "Grupo Teralba Industrial, S.L.",
+    "corto": "Grupo Teralba",
+    "cif": "",
+    "domicilio": "",
+    "registro": "",
+    "capital": 240000,
+    "participaciones": 24000,
+    "nominal": 10,
+    "admin": "Elena Teralba Ejemplo",
+    "admin_cargo": "administración única",
+    "papel": "Sociedad dominante del grupo",
+    "documentada": true,
+    "socios": [
+     {
+      "nombre": "Elena Teralba Ejemplo",
+      "pct": 50,
+      "part": 12000,
+      "tipo": "familia",
+      "ref": "elena"
+     },
+     {
+      "nombre": "Mario Teralba Ejemplo",
+      "pct": 30,
+      "part": 7200,
+      "tipo": "familia",
+      "ref": "mario"
+     },
+     {
+      "nombre": "Sofía Teralba Ejemplo",
+      "pct": 20,
+      "part": 4800,
+      "tipo": "familia",
+      "ref": "sofia"
+     }
+    ],
+    "patrimonial": false
+   },
+   "mapa/principal/sociedades/distribucion": {
+    "id": "distribucion",
+    "nombre": "Teralba Distribución, S.L.",
+    "corto": "Teralba Distribución",
+    "cif": "",
+    "domicilio": "",
+    "registro": "",
+    "capital": 120000,
+    "participaciones": 12000,
+    "nominal": 10,
+    "admin": "Mario Teralba Ejemplo",
+    "admin_cargo": "administración única",
+    "papel": "Filial operativa: distribución",
+    "documentada": true,
+    "socios": [
+     {
+      "nombre": "Grupo Teralba Industrial, S.L.",
+      "pct": 100,
+      "part": 12000,
+      "tipo": "grupo",
+      "ref": "holding"
+     }
+    ]
+   },
+   "mapa/principal/sociedades/agro": {
+    "id": "agro",
+    "nombre": "Teralba Agroalimentaria, S.L.",
+    "corto": "Teralba Agro",
+    "cif": "",
+    "domicilio": "",
+    "registro": "",
+    "capital": 90000,
+    "participaciones": 9000,
+    "nominal": 10,
+    "admin": "Elena Teralba Ejemplo",
+    "admin_cargo": "administración única",
+    "papel": "Filial con un socio externo",
+    "documentada": true,
+    "socios": [
+     {
+      "nombre": "Grupo Teralba Industrial, S.L.",
+      "pct": 80,
+      "part": 7200,
+      "tipo": "grupo",
+      "ref": "holding"
+     },
+     {
+      "nombre": "Cooperativa del Valle (ejemplo)",
+      "pct": 20,
+      "part": 1800,
+      "tipo": "tercero",
+      "ref": null,
+      "es_sociedad": true
+     }
+    ]
+   },
+   "mapa/principal/sociedades/turismo": {
+    "id": "turismo",
+    "nombre": "Teralba Turismo Rural, S.L.",
+    "corto": "Teralba Turismo",
+    "cif": "",
+    "domicilio": "",
+    "registro": "",
+    "capital": 60000,
+    "participaciones": 6000,
+    "nominal": 10,
+    "admin": "Sofía Teralba Ejemplo",
+    "admin_cargo": "administración única",
+    "papel": "Filial de turismo rural",
+    "documentada": true,
+    "socios": [
+     {
+      "nombre": "Grupo Teralba Industrial, S.L.",
+      "pct": 60,
+      "part": 3600,
+      "tipo": "grupo",
+      "ref": "holding"
+     },
+     {
+      "nombre": "Rafael Ejemplo",
+      "pct": 40,
+      "part": 2400,
+      "tipo": "tercero",
+      "ref": null,
+      "es_sociedad": false
+     }
+    ]
+   },
+   "mapa/principal/sociedades/servicios": {
+    "id": "servicios",
+    "nombre": "Teralba Servicios Comunes, S.L.",
+    "corto": "Teralba Servicios",
+    "cif": "",
+    "domicilio": "",
+    "registro": "",
+    "capital": null,
+    "participaciones": null,
+    "nominal": null,
+    "admin": "",
+    "admin_cargo": "",
+    "papel": "Aparece en las cuentas, pero no hay escrituras",
+    "documentada": false,
+    "socios": [
+     {
+      "nombre": "Grupo Teralba (según la familia)",
+      "pct": null,
+      "part": null,
+      "tipo": "sin_papel",
+      "ref": "holding"
+     }
+    ]
+   },
+   "mapa/principal/riesgos/r1": {
+    "id": "r1",
+    "soc": "holding",
+    "nivel": "rojo",
+    "alcance": "grupo",
+    "titulo": "Libro registro de socios sin actualizar",
+    "que": "La última transmisión de participaciones entre familiares no está anotada en el libro registro de socios.",
+    "porque": "Sin libro al día no se acredita quién es socio (art. 104 LSC) y la transmisión puede discutirse.",
+    "accion": "Completar el libro registro de socios y legalizarlo.",
+    "tema": "libros",
+    "area": "Titularidad y libro de socios",
+    "quien": "Abogado o asesoría",
+    "estado": "abierto",
+    "peso": 88,
+    "fuente": "Escritura de transmisión 1.234/2023 (ejemplo)",
+    "ev": {
+     "nombre": "Escritura de transmisión 1.234/2023 (ejemplo)",
+     "pagina": 3,
+     "img": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20600%20820%22%3E%3Crect%20width%3D%22600%22%20height%3D%22820%22%20fill%3D%22%23fbfaf6%22%2F%3E%3Ctext%20x%3D%22300%22%20y%3D%2270%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2215%22%20fill%3D%22%23333%22%3EEscritura%20de%20transmisi%C3%B3n%201.234%2F2023%20(ejemplo)%3C%2Ftext%3E%3Ctext%20x%3D%22300%22%20y%3D%2298%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2211%22%20fill%3D%22%23777%22%3EDOCUMENTO%20DE%20EJEMPLO%20%C2%B7%20DATOS%20INVENTADOS%3C%2Ftext%3E%3Crect%20x%3D%2270%22%20y%3D%22150%22%20width%3D%22380%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22176%22%20width%3D%22417%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22202%22%20width%3D%22454%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22228%22%20width%3D%22411%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22254%22%20width%3D%22448%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22280%22%20width%3D%22405%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22306%22%20width%3D%22442%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22332%22%20width%3D%22399%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22358%22%20width%3D%22436%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22384%22%20width%3D%22393%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22410%22%20width%3D%22430%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22514%22%20width%3D%22418%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22540%22%20width%3D%22455%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22566%22%20width%3D%22412%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22592%22%20width%3D%22449%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22618%22%20width%3D%22406%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22644%22%20width%3D%22443%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22670%22%20width%3D%22400%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22696%22%20width%3D%22437%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22722%22%20width%3D%22394%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22748%22%20width%3D%22431%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22774%22%20width%3D%22388%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22800%22%20width%3D%22425%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2260%22%20y%3D%22430%22%20width%3D%22480%22%20height%3D%2258%22%20fill%3D%22%23fff36a%22%20opacity%3D%22.55%22%20rx%3D%224%22%2F%3E%3Ctext%20x%3D%2272%22%20y%3D%22452%22%20font-family%3D%22Georgia%22%20font-size%3D%2213%22%20fill%3D%22%23222%22%3ESe%20transmiten%20participaciones%20entre%20miembros%20de%20la%3C%2Ftext%3E%3Ctext%20x%3D%2272%22%20y%3D%22472%22%20font-family%3D%22Georgia%22%20font-size%3D%2213%22%20fill%3D%22%23222%22%3Efamilia%2C%20numeradas%20en%20la%20escritura.%3C%2Ftext%3E%3Ctext%20x%3D%22300%22%20y%3D%22790%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2211%22%20fill%3D%22%23777%22%3EP%C3%A1gina%203%3C%2Ftext%3E%3C%2Fsvg%3E"
+    }
+   },
+   "mapa/principal/riesgos/r2": {
+    "id": "r2",
+    "soc": "distribucion",
+    "nivel": "ambar",
+    "alcance": "fisura",
+    "titulo": "Préstamo dentro del grupo sin contrato ni interés",
+    "que": "Teralba Distribución presta dinero a Grupo Teralba sin contrato escrito ni interés pactado.",
+    "porque": "Operación vinculada que Hacienda puede ajustar a valor de mercado (art. 18 LIS).",
+    "accion": "Firmar un contrato de préstamo con interés de mercado y aprobarlo en junta.",
+    "tema": "vinculadas",
+    "area": "Operaciones vinculadas",
+    "quien": "Abogado o asesoría",
+    "estado": "abierto",
+    "peso": 72,
+    "fuente": "Cuentas anuales 2025 (ejemplo)",
+    "ev": {
+     "nombre": "Cuentas anuales 2025 (ejemplo)",
+     "pagina": 12,
+     "img": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20600%20820%22%3E%3Crect%20width%3D%22600%22%20height%3D%22820%22%20fill%3D%22%23fbfaf6%22%2F%3E%3Ctext%20x%3D%22300%22%20y%3D%2270%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2215%22%20fill%3D%22%23333%22%3ECuentas%20anuales%202025%20(ejemplo)%3C%2Ftext%3E%3Ctext%20x%3D%22300%22%20y%3D%2298%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2211%22%20fill%3D%22%23777%22%3EDOCUMENTO%20DE%20EJEMPLO%20%C2%B7%20DATOS%20INVENTADOS%3C%2Ftext%3E%3Crect%20x%3D%2270%22%20y%3D%22150%22%20width%3D%22380%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22176%22%20width%3D%22417%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22202%22%20width%3D%22454%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22228%22%20width%3D%22411%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22254%22%20width%3D%22448%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22280%22%20width%3D%22405%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22306%22%20width%3D%22442%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22332%22%20width%3D%22399%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22358%22%20width%3D%22436%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22384%22%20width%3D%22393%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22410%22%20width%3D%22430%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22514%22%20width%3D%22418%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22540%22%20width%3D%22455%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22566%22%20width%3D%22412%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22592%22%20width%3D%22449%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22618%22%20width%3D%22406%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22644%22%20width%3D%22443%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22670%22%20width%3D%22400%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22696%22%20width%3D%22437%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22722%22%20width%3D%22394%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22748%22%20width%3D%22431%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22774%22%20width%3D%22388%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22800%22%20width%3D%22425%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2260%22%20y%3D%22430%22%20width%3D%22480%22%20height%3D%2238%22%20fill%3D%22%23fff36a%22%20opacity%3D%22.55%22%20rx%3D%224%22%2F%3E%3Ctext%20x%3D%2272%22%20y%3D%22452%22%20font-family%3D%22Georgia%22%20font-size%3D%2213%22%20fill%3D%22%23222%22%3ECr%C3%A9ditos%20a%20empresas%20del%20grupo%2C%20sin%20devengo%20de%20intereses.%3C%2Ftext%3E%3Ctext%20x%3D%22300%22%20y%3D%22790%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2211%22%20fill%3D%22%23777%22%3EP%C3%A1gina%2012%3C%2Ftext%3E%3C%2Fsvg%3E"
+    }
+   },
+   "mapa/principal/riesgos/r3": {
+    "id": "r3",
+    "soc": "distribucion",
+    "nivel": "ambar",
+    "alcance": "fisura",
+    "titulo": "El administrador cobra y los estatutos dicen que el cargo es gratuito",
+    "que": "Mario Teralba Ejemplo cobra una nómina como administrador, pero los estatutos dicen que el cargo es gratuito.",
+    "porque": "El gasto puede no ser deducible y la retribución no tiene base estatutaria (art. 217 LSC).",
+    "accion": "Modificar los estatutos y fijar el importe máximo en junta.",
+    "tema": "retribucion",
+    "area": "Estatutos y capital",
+    "quien": "Abogado o asesoría",
+    "estado": "abierto",
+    "peso": 66,
+    "fuente": "Escritura de constitución 456/2008 (ejemplo)",
+    "ev": {
+     "nombre": "Escritura de constitución 456/2008 (ejemplo)",
+     "pagina": 5,
+     "img": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20600%20820%22%3E%3Crect%20width%3D%22600%22%20height%3D%22820%22%20fill%3D%22%23fbfaf6%22%2F%3E%3Ctext%20x%3D%22300%22%20y%3D%2270%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2215%22%20fill%3D%22%23333%22%3EEscritura%20de%20constituci%C3%B3n%20456%2F2008%20(ejemplo)%3C%2Ftext%3E%3Ctext%20x%3D%22300%22%20y%3D%2298%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2211%22%20fill%3D%22%23777%22%3EDOCUMENTO%20DE%20EJEMPLO%20%C2%B7%20DATOS%20INVENTADOS%3C%2Ftext%3E%3Crect%20x%3D%2270%22%20y%3D%22150%22%20width%3D%22380%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22176%22%20width%3D%22417%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22202%22%20width%3D%22454%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22228%22%20width%3D%22411%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22254%22%20width%3D%22448%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22280%22%20width%3D%22405%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22306%22%20width%3D%22442%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22332%22%20width%3D%22399%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22358%22%20width%3D%22436%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22384%22%20width%3D%22393%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22410%22%20width%3D%22430%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22514%22%20width%3D%22418%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22540%22%20width%3D%22455%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22566%22%20width%3D%22412%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22592%22%20width%3D%22449%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22618%22%20width%3D%22406%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22644%22%20width%3D%22443%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22670%22%20width%3D%22400%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22696%22%20width%3D%22437%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22722%22%20width%3D%22394%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22748%22%20width%3D%22431%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22774%22%20width%3D%22388%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22800%22%20width%3D%22425%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2260%22%20y%3D%22430%22%20width%3D%22480%22%20height%3D%2238%22%20fill%3D%22%23fff36a%22%20opacity%3D%22.55%22%20rx%3D%224%22%2F%3E%3Ctext%20x%3D%2272%22%20y%3D%22452%22%20font-family%3D%22Georgia%22%20font-size%3D%2213%22%20fill%3D%22%23222%22%3EArt%C3%ADculo%2012.%20El%20cargo%20de%20administrador%20ser%C3%A1%20gratuito.%3C%2Ftext%3E%3Ctext%20x%3D%22300%22%20y%3D%22790%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2211%22%20fill%3D%22%23777%22%3EP%C3%A1gina%205%3C%2Ftext%3E%3C%2Fsvg%3E"
+    }
+   },
+   "mapa/principal/riesgos/r4": {
+    "id": "r4",
+    "soc": "agro",
+    "nivel": "rojo",
+    "alcance": "fisura",
+    "titulo": "Socio externo sin pacto de socios",
+    "que": "Cooperativa del Valle (ejemplo) tiene el 20 % y no consta pacto de socios sobre salida, valoración o arrastre.",
+    "porque": "Una salida o un desacuerdo bloquea decisiones que exigen mayoría reforzada.",
+    "accion": "Negociar un pacto de socios y reflejar en estatutos lo que proceda.",
+    "tema": "transmision",
+    "area": "Estatutos y pactos",
+    "quien": "Abogado o asesoría",
+    "estado": "abierto",
+    "peso": 80,
+    "fuente": "Escritura de ampliación 789/2021 (ejemplo)",
+    "ev": {
+     "nombre": "Escritura de ampliación 789/2021 (ejemplo)",
+     "pagina": 4,
+     "img": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20600%20820%22%3E%3Crect%20width%3D%22600%22%20height%3D%22820%22%20fill%3D%22%23fbfaf6%22%2F%3E%3Ctext%20x%3D%22300%22%20y%3D%2270%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2215%22%20fill%3D%22%23333%22%3EEscritura%20de%20ampliaci%C3%B3n%20789%2F2021%20(ejemplo)%3C%2Ftext%3E%3Ctext%20x%3D%22300%22%20y%3D%2298%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2211%22%20fill%3D%22%23777%22%3EDOCUMENTO%20DE%20EJEMPLO%20%C2%B7%20DATOS%20INVENTADOS%3C%2Ftext%3E%3Crect%20x%3D%2270%22%20y%3D%22150%22%20width%3D%22380%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22176%22%20width%3D%22417%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22202%22%20width%3D%22454%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22228%22%20width%3D%22411%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22254%22%20width%3D%22448%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22280%22%20width%3D%22405%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22306%22%20width%3D%22442%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22332%22%20width%3D%22399%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22358%22%20width%3D%22436%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22384%22%20width%3D%22393%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22410%22%20width%3D%22430%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22514%22%20width%3D%22418%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22540%22%20width%3D%22455%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22566%22%20width%3D%22412%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22592%22%20width%3D%22449%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22618%22%20width%3D%22406%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22644%22%20width%3D%22443%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22670%22%20width%3D%22400%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22696%22%20width%3D%22437%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22722%22%20width%3D%22394%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22748%22%20width%3D%22431%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22774%22%20width%3D%22388%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22800%22%20width%3D%22425%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2260%22%20y%3D%22430%22%20width%3D%22480%22%20height%3D%2258%22%20fill%3D%22%23fff36a%22%20opacity%3D%22.55%22%20rx%3D%224%22%2F%3E%3Ctext%20x%3D%2272%22%20y%3D%22452%22%20font-family%3D%22Georgia%22%20font-size%3D%2213%22%20fill%3D%22%23222%22%3EEl%20socio%20externo%20suscribe%20las%20nuevas%20participaciones%3C%2Ftext%3E%3Ctext%20x%3D%2272%22%20y%3D%22472%22%20font-family%3D%22Georgia%22%20font-size%3D%2213%22%20fill%3D%22%23222%22%3Enumeradas%20en%20la%20escritura.%3C%2Ftext%3E%3Ctext%20x%3D%22300%22%20y%3D%22790%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2211%22%20fill%3D%22%23777%22%3EP%C3%A1gina%204%3C%2Ftext%3E%3C%2Fsvg%3E"
+    }
+   },
+   "mapa/principal/riesgos/r5": {
+    "id": "r5",
+    "soc": "agro",
+    "nivel": "ambar",
+    "alcance": "fisura",
+    "titulo": "Cuentas de 2024 sin depositar",
+    "que": "No consta el depósito de las cuentas de 2024 en el Registro Mercantil.",
+    "porque": "Cierre de la hoja registral y posible sanción (art. 282 LSC).",
+    "accion": "Aprobar y depositar las cuentas pendientes.",
+    "tema": "cuentas",
+    "area": "Cuentas y depósito",
+    "quien": "Abogado o asesoría",
+    "estado": "abierto",
+    "peso": 58,
+    "fuente": "Nota simple de ejemplo",
+    "ev": {
+     "nombre": "Nota simple de ejemplo",
+     "pagina": 1,
+     "img": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20600%20820%22%3E%3Crect%20width%3D%22600%22%20height%3D%22820%22%20fill%3D%22%23fbfaf6%22%2F%3E%3Ctext%20x%3D%22300%22%20y%3D%2270%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2215%22%20fill%3D%22%23333%22%3ENota%20simple%20de%20ejemplo%3C%2Ftext%3E%3Ctext%20x%3D%22300%22%20y%3D%2298%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2211%22%20fill%3D%22%23777%22%3EDOCUMENTO%20DE%20EJEMPLO%20%C2%B7%20DATOS%20INVENTADOS%3C%2Ftext%3E%3Crect%20x%3D%2270%22%20y%3D%22150%22%20width%3D%22380%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22176%22%20width%3D%22417%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22202%22%20width%3D%22454%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22228%22%20width%3D%22411%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22254%22%20width%3D%22448%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22280%22%20width%3D%22405%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22306%22%20width%3D%22442%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22332%22%20width%3D%22399%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22358%22%20width%3D%22436%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22384%22%20width%3D%22393%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22410%22%20width%3D%22430%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22514%22%20width%3D%22418%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22540%22%20width%3D%22455%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22566%22%20width%3D%22412%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22592%22%20width%3D%22449%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22618%22%20width%3D%22406%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22644%22%20width%3D%22443%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22670%22%20width%3D%22400%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22696%22%20width%3D%22437%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22722%22%20width%3D%22394%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22748%22%20width%3D%22431%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22774%22%20width%3D%22388%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22800%22%20width%3D%22425%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2260%22%20y%3D%22430%22%20width%3D%22480%22%20height%3D%2238%22%20fill%3D%22%23fff36a%22%20opacity%3D%22.55%22%20rx%3D%224%22%2F%3E%3Ctext%20x%3D%2272%22%20y%3D%22452%22%20font-family%3D%22Georgia%22%20font-size%3D%2213%22%20fill%3D%22%23222%22%3E%C3%9Altimo%20dep%C3%B3sito%20de%20cuentas%3A%20ejercicio%202023.%3C%2Ftext%3E%3Ctext%20x%3D%22300%22%20y%3D%22790%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2211%22%20fill%3D%22%23777%22%3EP%C3%A1gina%201%3C%2Ftext%3E%3C%2Fsvg%3E"
+    }
+   },
+   "mapa/principal/riesgos/r6": {
+    "id": "r6",
+    "soc": "holding",
+    "nivel": "verde",
+    "alcance": "fisura",
+    "titulo": "Poder general amplio a una persona que ya no trabaja en el grupo",
+    "que": "Sigue vigente un poder general de 2015 a un antiguo director financiero.",
+    "porque": "Puede seguir obligando a la sociedad aunque ya no trabaje en ella.",
+    "accion": "Revocar el poder ante notario e inscribir la revocación.",
+    "tema": "administracion",
+    "area": "Poderes y administración",
+    "quien": "Abogado o asesoría",
+    "estado": "abierto",
+    "peso": 35,
+    "fuente": "Escritura de poder 321/2015 (ejemplo)",
+    "ev": {
+     "nombre": "Escritura de poder 321/2015 (ejemplo)",
+     "pagina": 2,
+     "img": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20600%20820%22%3E%3Crect%20width%3D%22600%22%20height%3D%22820%22%20fill%3D%22%23fbfaf6%22%2F%3E%3Ctext%20x%3D%22300%22%20y%3D%2270%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2215%22%20fill%3D%22%23333%22%3EEscritura%20de%20poder%20321%2F2015%20(ejemplo)%3C%2Ftext%3E%3Ctext%20x%3D%22300%22%20y%3D%2298%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2211%22%20fill%3D%22%23777%22%3EDOCUMENTO%20DE%20EJEMPLO%20%C2%B7%20DATOS%20INVENTADOS%3C%2Ftext%3E%3Crect%20x%3D%2270%22%20y%3D%22150%22%20width%3D%22380%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22176%22%20width%3D%22417%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22202%22%20width%3D%22454%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22228%22%20width%3D%22411%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22254%22%20width%3D%22448%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22280%22%20width%3D%22405%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22306%22%20width%3D%22442%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22332%22%20width%3D%22399%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22358%22%20width%3D%22436%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22384%22%20width%3D%22393%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22410%22%20width%3D%22430%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22514%22%20width%3D%22418%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22540%22%20width%3D%22455%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22566%22%20width%3D%22412%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22592%22%20width%3D%22449%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22618%22%20width%3D%22406%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22644%22%20width%3D%22443%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22670%22%20width%3D%22400%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22696%22%20width%3D%22437%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22722%22%20width%3D%22394%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22748%22%20width%3D%22431%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22774%22%20width%3D%22388%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2270%22%20y%3D%22800%22%20width%3D%22425%22%20height%3D%227%22%20rx%3D%223%22%20fill%3D%22%23c9c4b8%22%2F%3E%3Crect%20x%3D%2260%22%20y%3D%22430%22%20width%3D%22480%22%20height%3D%2258%22%20fill%3D%22%23fff36a%22%20opacity%3D%22.55%22%20rx%3D%224%22%2F%3E%3Ctext%20x%3D%2272%22%20y%3D%22452%22%20font-family%3D%22Georgia%22%20font-size%3D%2213%22%20fill%3D%22%23222%22%3ESe%20confieren%20al%20apoderado%20las%20m%C3%A1s%20amplias%20facultades%20de%3C%2Ftext%3E%3Ctext%20x%3D%2272%22%20y%3D%22472%22%20font-family%3D%22Georgia%22%20font-size%3D%2213%22%20fill%3D%22%23222%22%3Eadministraci%C3%B3n%20y%20disposici%C3%B3n.%3C%2Ftext%3E%3Ctext%20x%3D%22300%22%20y%3D%22790%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%22%20font-size%3D%2211%22%20fill%3D%22%23777%22%3EP%C3%A1gina%202%3C%2Ftext%3E%3C%2Fsvg%3E"
+    }
+   },
+   "mapa/principal/cuentas/distribucion_2023": {
+    "soc": "distribucion",
+    "ejercicio": 2023,
+    "estado": "cerrado",
+    "fuente": "Cuentas de ejemplo",
+    "cifra_negocios": 8680000,
+    "aprovisionamientos": -4340000,
+    "gastos_personal": -2213000,
+    "otros_gastos": -1102000,
+    "amortizacion": -308000,
+    "resultado_explotacion": 588000,
+    "gastos_financieros": -77000,
+    "resultado_antes_impuestos": 511000,
+    "impuesto": -127000,
+    "resultado_neto": 384000,
+    "resultado": 384000,
+    "activo_total": 5480000,
+    "activo_no_corriente": 2730000,
+    "existencias": 1064000,
+    "deudores": 1652000,
+    "creditos_grupo": 224000,
+    "tesoreria": 420000,
+    "capital": 168000,
+    "reserva_legal": 34000,
+    "otras_reservas": 2122000,
+    "patrimonio_neto": 2708000,
+    "deudas_lp": 1148000,
+    "deudas_cp": 602000,
+    "acreedores": 1022000,
+    "empleados": 67
+   },
+   "mapa/principal/cuentas/distribucion_2024": {
+    "soc": "distribucion",
+    "ejercicio": 2024,
+    "estado": "cerrado",
+    "fuente": "Cuentas de ejemplo",
+    "cifra_negocios": 9310000,
+    "aprovisionamientos": -4655000,
+    "gastos_personal": -2374000,
+    "otros_gastos": -1182000,
+    "amortizacion": -308000,
+    "resultado_explotacion": 700000,
+    "gastos_financieros": -77000,
+    "resultado_antes_impuestos": 623000,
+    "impuesto": -149000,
+    "resultado_neto": 474000,
+    "resultado": 474000,
+    "activo_total": 5954000,
+    "activo_no_corriente": 2730000,
+    "existencias": 1064000,
+    "deudores": 1652000,
+    "creditos_grupo": 224000,
+    "tesoreria": 420000,
+    "capital": 168000,
+    "reserva_legal": 34000,
+    "otras_reservas": 2506000,
+    "patrimonio_neto": 3182000,
+    "deudas_lp": 1148000,
+    "deudas_cp": 602000,
+    "acreedores": 1022000,
+    "empleados": 73
+   },
+   "mapa/principal/cuentas/distribucion_2025": {
+    "soc": "distribucion",
+    "ejercicio": 2025,
+    "estado": "cerrado",
+    "fuente": "Cuentas de ejemplo",
+    "cifra_negocios": 9940000,
+    "aprovisionamientos": -4970000,
+    "gastos_personal": -2535000,
+    "otros_gastos": -1262000,
+    "amortizacion": -308000,
+    "resultado_explotacion": 798000,
+    "gastos_financieros": -77000,
+    "resultado_antes_impuestos": 721000,
+    "impuesto": -167000,
+    "resultado_neto": 554000,
+    "resultado": 554000,
+    "activo_total": 6508000,
+    "activo_no_corriente": 2730000,
+    "existencias": 1064000,
+    "deudores": 1652000,
+    "creditos_grupo": 224000,
+    "tesoreria": 420000,
+    "capital": 168000,
+    "reserva_legal": 34000,
+    "otras_reservas": 2980000,
+    "patrimonio_neto": 3736000,
+    "deudas_lp": 1148000,
+    "deudas_cp": 602000,
+    "acreedores": 1022000,
+    "empleados": 77
+   },
+   "mapa/principal/cuentas/agro_2024": {
+    "soc": "agro",
+    "ejercicio": 2024,
+    "estado": "cerrado",
+    "fuente": "Cuentas de ejemplo",
+    "cifra_negocios": 2660000,
+    "aprovisionamientos": -2022000,
+    "gastos_personal": -364000,
+    "otros_gastos": -154000,
+    "amortizacion": -21000,
+    "resultado_explotacion": 91000,
+    "gastos_financieros": -11000,
+    "resultado_antes_impuestos": 80000,
+    "impuesto": -18000,
+    "resultado_neto": 62000,
+    "resultado": 62000,
+    "activo_total": 1218000,
+    "tesoreria": 133000,
+    "deudores": 630000,
+    "existencias": 336000,
+    "capital": 126000,
+    "reserva_legal": 18000,
+    "otras_reservas": 114000,
+    "patrimonio_neto": 319000,
+    "deudas_cp": 238000,
+    "acreedores": 589000,
+    "empleados": 13
+   },
+   "mapa/principal/cuentas/agro_2025": {
+    "soc": "agro",
+    "ejercicio": 2025,
+    "estado": "cerrado",
+    "fuente": "Cuentas de ejemplo",
+    "cifra_negocios": 2870000,
+    "aprovisionamientos": -2181000,
+    "gastos_personal": -393000,
+    "otros_gastos": -166000,
+    "amortizacion": -21000,
+    "resultado_explotacion": 104000,
+    "gastos_financieros": -11000,
+    "resultado_antes_impuestos": 92000,
+    "impuesto": -20000,
+    "resultado_neto": 72000,
+    "resultado": 72000,
+    "activo_total": 1218000,
+    "tesoreria": 133000,
+    "deudores": 630000,
+    "existencias": 336000,
+    "capital": 126000,
+    "reserva_legal": 18000,
+    "otras_reservas": 176000,
+    "patrimonio_neto": 391000,
+    "deudas_cp": 238000,
+    "acreedores": 589000,
+    "empleados": 14
+   },
+   "mapa/principal/cuentas/holding_2025": {
+    "soc": "holding",
+    "ejercicio": 2025,
+    "estado": "cerrado",
+    "fuente": "Cuentas de ejemplo",
+    "cifra_negocios": 434000,
+    "otros_gastos": -84000,
+    "amortizacion": -63000,
+    "resultado_explotacion": 287000,
+    "ingresos_financieros": 406000,
+    "gastos_financieros": -28000,
+    "resultado_antes_impuestos": 665000,
+    "impuesto": -56000,
+    "resultado_neto": 609000,
+    "resultado": 609000,
+    "activo_total": 4480000,
+    "activo_no_corriente": 4060000,
+    "inversiones_inmobiliarias": 2240000,
+    "tesoreria": 308000,
+    "capital": 336000,
+    "reserva_legal": 67000,
+    "otras_reservas": 3018000,
+    "patrimonio_neto": 4031000,
+    "deudas_grupo": 224000,
+    "deudas_lp": 168000,
+    "empleados": 1
+   },
+   "mapa/principal/inmuebles/nave": {
+    "id": "nave",
+    "soc": "holding",
+    "nombre": "Nave industrial (ejemplo)",
+    "direccion": "Polígono industrial (dirección de ejemplo)",
+    "superficie": 2400,
+    "valor_compra": 1330000,
+    "valor_libros": 1540000,
+    "valor_catastral": 854000,
+    "mercado": {
+     "bajo": 1820000,
+     "alto": 2170000,
+     "fuente": "Estimación de ejemplo por comparables"
+    }
+   },
+   "mapa/principal/inmuebles/local": {
+    "id": "local",
+    "soc": "holding",
+    "nombre": "Local comercial (ejemplo)",
+    "direccion": "Centro urbano (dirección de ejemplo)",
+    "superficie": 180,
+    "valor_compra": null,
+    "indicio_compra": {
+     "importe": 336000,
+     "base": "Impuesto pagado en la escritura de aportación (ejemplo)"
+    },
+    "valor_libros": 700000,
+    "valor_catastral": 224000,
+    "mercado": {
+     "bajo": 532000,
+     "alto": 602000,
+     "fuente": "Estimación de ejemplo por comparables"
+    }
+   },
+   "mapa/principal/faltantes/f1": {
+    "id": "f1",
+    "soc": "servicios",
+    "documento": "Escritura de constitución y estatutos vigentes",
+    "para": "Incorporar la sociedad al mapa con sus socios reales",
+    "prioridad": "alta",
+    "motivo": "Ejemplo",
+    "estado": "pendiente"
+   },
+   "mapa/principal/faltantes/f2": {
+    "id": "f2",
+    "soc": "agro",
+    "documento": "Pacto de socios, si existe",
+    "para": "Ver acuerdos sobre transmisión, valoración y salida",
+    "prioridad": "alta",
+    "motivo": "Ejemplo",
+    "estado": "pendiente"
+   },
+   "mapa/principal/faltantes/f3": {
+    "id": "f3",
+    "soc": "holding",
+    "documento": "Libro registro de socios",
+    "para": "Cuadro de socios oficial",
+    "prioridad": "alta",
+    "motivo": "Ejemplo",
+    "estado": "pendiente"
+   },
+   "mapa/principal/faltantes/f4": {
+    "id": "f4",
+    "soc": "distribucion",
+    "documento": "Contrato del préstamo a Grupo Teralba",
+    "para": "Documentar la operación vinculada",
+    "prioridad": "media",
+    "motivo": "Ejemplo",
+    "estado": "pendiente"
+   },
+   "mapa/principal/faltantes/f5": {
+    "id": "f5",
+    "soc": "distribucion",
+    "documento": "Escritura de constitución",
+    "para": "Estatutos y socios fundadores",
+    "prioridad": "alta",
+    "motivo": "Ejemplo",
+    "estado": "recibido",
+    "archivo": "Constitución Teralba Distribución (ejemplo).pdf"
+   },
+   "mapa/principal/escrituras/e1": {
+    "soc": "holding",
+    "nombre": "Constitución Grupo Teralba (ejemplo)",
+    "fecha": "2008-03-10",
+    "protocolo": "111/2008"
+   },
+   "mapa/principal/escrituras/e2": {
+    "soc": "distribucion",
+    "nombre": "Constitución Teralba Distribución (ejemplo)",
+    "fecha": "2008-05-20",
+    "protocolo": "456/2008"
+   },
+   "mapa/principal/escrituras/e3": {
+    "soc": "holding",
+    "nombre": "Transmisión de participaciones 1.234-2023 (ejemplo)",
+    "fecha": "2023-06-15",
+    "protocolo": "1.234/2023"
+   },
+   "mapa/principal/escrituras/e4": {
+    "soc": "agro",
+    "nombre": "Ampliación de capital 789-2021 (ejemplo)",
+    "fecha": "2021-02-02",
+    "protocolo": "789/2021"
+   },
+   "mapa/principal/escrituras/e5": {
+    "soc": "turismo",
+    "nombre": "Constitución Teralba Turismo (ejemplo)",
+    "fecha": "2015-09-01",
+    "protocolo": "222/2015"
+   },
+   "mapa/principal/docsoc/d1": {
+    "soc": "holding",
+    "fecha": "10/03/2008",
+    "tipo": "Escritura de constitución",
+    "ref": "111/2008",
+    "resumen": "Constitución de Grupo Teralba (ejemplo)."
+   },
+   "mapa/principal/docsoc/d2": {
+    "soc": "distribucion",
+    "fecha": "20/05/2008",
+    "tipo": "Escritura de constitución",
+    "ref": "456/2008",
+    "resumen": "Constitución; el art. 12 dice que el cargo de administrador es gratuito (ejemplo)."
+   },
+   "mapa/principal/docsoc/d3": {
+    "soc": "agro",
+    "fecha": "02/02/2021",
+    "tipo": "Ampliación de capital",
+    "ref": "789/2021",
+    "resumen": "Entra un socio externo (ejemplo)."
+   },
+   "mapa/principal/docsoc/d4": {
+    "soc": "holding",
+    "fecha": "15/06/2023",
+    "tipo": "Transmisión de participaciones",
+    "ref": "1.234/2023",
+    "resumen": "Transmisión de participaciones entre familiares (ejemplo)."
+   },
+   "mapa/principal/movimientos/m1": {
+    "id": "m1",
+    "soc": "holding",
+    "titulo": "Poner al día el libro registro de socios",
+    "detalle": "Anotar la transmisión de 2023 y legalizar el libro.",
+    "plazo": "Este mes",
+    "estado": "pendiente",
+    "riesgos": [
+     "r1"
+    ]
+   },
+   "mapa/principal/movimientos/m2": {
+    "id": "m2",
+    "soc": "distribucion",
+    "titulo": "Contrato de préstamo dentro del grupo",
+    "detalle": "Contrato con interés de mercado y aprobación en junta.",
+    "plazo": "30 días",
+    "estado": "en marcha",
+    "riesgos": [
+     "r2"
+    ]
+   },
+   "mapa/principal/tributaria/t1": {
+    "id": "t1",
+    "titulo": "Operaciones vinculadas sin documentar",
+    "calificacion": "prioridad",
+    "estado": "pendiente",
+    "plazo": "60 días",
+    "dias": 60,
+    "socs": [
+     "distribucion",
+     "holding"
+    ],
+    "situacion": "Préstamo dentro del grupo sin contrato ni interés (ejemplo).",
+    "porque": "Es de lo primero que se revisa en una comprobación.",
+    "solucion": "Contrato, interés de mercado y, si procede, modelo 232.",
+    "norma": "Art. 18 LIS",
+    "documentos": [
+     "Contrato de préstamo",
+     "Cálculo del interés"
+    ]
+   },
+   "mapa/principal/tributaria/t2": {
+    "id": "t2",
+    "titulo": "Retribución del administrador sin base estatutaria",
+    "calificacion": "revisar",
+    "estado": "pendiente",
+    "plazo": "90 días",
+    "dias": 90,
+    "socs": [
+     "distribucion"
+    ],
+    "situacion": "Nómina de administrador con cargo gratuito en estatutos (ejemplo).",
+    "porque": "Puede discutirse la deducibilidad del gasto.",
+    "solucion": "Modificación estatutaria y acuerdo de junta.",
+    "norma": "Art. 15.e LIS; art. 217 LSC"
+   },
+   "mapa/principal/estrategias/es1": {
+    "id": "es1",
+    "titulo": "Grupo fiscal entre Grupo Teralba y sus participadas (ejemplo)",
+    "objetivo": "Ahorro fiscal",
+    "que": "Si la cabecera tiene al menos el 75 % de una sociedad, pueden tributar juntas y compensar resultados.",
+    "hoy": "Hipótesis de ejemplo: falta estudiar el efecto con las cuentas de todas las sociedades.",
+    "requisitos": [
+     "≥ 75 % durante todo el ejercicio",
+     "Mismo cierre de ejercicio"
+    ],
+    "pasos": [
+     "Cálculo con la asesoría",
+     "Acuerdo de las juntas",
+     "Comunicación a Hacienda antes del inicio del ejercicio"
+    ],
+    "ojo": "Hipótesis de ejemplo: a validar con la asesoría.",
+    "cuadro": [
+     {
+      "indicador": "Sociedades en el grupo fiscal",
+      "hoy": "0",
+      "con": "Según participación",
+      "dif": ""
+     }
+    ],
+    "ahorro": 0
+   },
+   "mapa/principal/config/general": {
+    "ejemplo": true,
+    "contexto": "grupo empresarial de demostración (todos los datos son de ejemplo)",
+    "cabecera": "holding",
     "creada": "2026-01-01T00:00:00.000Z"
    }
   }

@@ -4,7 +4,8 @@ Estado: **propuesta para decidir**. No hay nada construido de este plan.
 
 ## 1. Punto de partida
 
-- Cuatro planes: Esencial 49 €, Profesional 129 €, Consultora por tramos de empresas cliente (349 € hasta 5, 549 € de 6 a 10 y 749 € de 11 a 15; la empresa propia del consultor no cuenta) y Grupos por tramos (690, 970 y 1.790 €, a medida). Pago anual con un 30 % de descuento. Precios sin IVA.
+- Plan suelto **Mapa societario** (desde la página `mapa-societario.html`): solo el mapa, una empresa (el grupo familiar con todas sus sociedades), prueba de 14 días y **precio por decidir**: hoy se pacta con «Conceder acceso». Es la puerta de entrada para empresas familiares y asesorías que solo quieren ordenar socios y escrituras; desde él se sube a un plan completo sin perder el mapa.
+- Cuatro planes completos: Esencial 49 €, Profesional 129 €, Consultora por tramos de empresas cliente (349 € hasta 5, 549 € de 6 a 10 y 749 € de 11 a 15; la empresa propia del consultor no cuenta) y Grupos por tramos (690, 970 y 1.790 €, a medida). Pago anual con un 30 % de descuento. Precios sin IVA.
 - IA: además de la cuota diaria por cuenta, en Consultora y Grupos cada empresa tiene 300 consultas al mes y 40 al día (`IA_MENSUAL_EMPRESA`, `IA_DIARIA_EMPRESA`), ampliables por cuenta desde la administración. Así el coste de IA crece con las empresas y con el tramo.
 - Prueba de 14 días. Con Stripe configurado, la prueba se hace con tarjeta: se pide al darse de alta, no se cobra nada hasta el día 15, el cliente puede cancelar antes sin coste y el cobro activa el acceso solo (ver `PUESTA-EN-MARCHA.md`, apartados 5 y 5.1). Sin Stripe, la prueba es sin tarjeta y el administrador activa el acceso a mano. Precios sin IVA (21 %).
 - Hoy cada plan lo incluye todo lo suyo. Los módulos de la hoja de ruta (`AUDITORIA-MODULOS.md`) añaden mucho valor, pero meterlos todos en Profesional regala justo lo que más vale.
@@ -26,7 +27,7 @@ Estado: **propuesta para decidir**. No hay nada construido de este plan.
 | Esencial · 49 € | Simulador de inversión. Puede añadir el pack Banca. |
 | Profesional · 129 € | Simulador y sistema estratégico con sus 21 módulos (Evolución, Cobros y Valoración incluidos), zona de origen, informes 360 y calendario de obligaciones legales cuando exista. Incluye la propiedad y **2 perfiles de equipo**. |
 | Consultora · 349 € / 549 € / 749 € | Lo de Profesional con **todos los packs**, hasta 15 empresas cliente por tramos (hasta 5, de 6 a 10 y de 11 a 15) y 10 perfiles. |
-| Grupos · por tramos | Lo de Profesional con **todos los packs**, grupo empresarial y 10 perfiles. |
+| Grupos · por tramos | Lo de Consultora (personas, auditoría integral, cuaderno del consultor y cartera de clientes) con **todos los packs**, grupo empresarial y 10 perfiles. |
 
 El calendario de obligaciones va en el núcleo: cuesta poco mantenerlo, se valora mucho y hace que el cliente vuelva cada mes.
 
@@ -98,6 +99,7 @@ Si además una de cada cinco cuentas añade un perfil de equipo, son 240 € má
 - **Precios de los packs:** 39 y 49 €, o un precio único (por ejemplo, 45 €) para simplificar.
 - **Profesional Completo a 199 €:** sí o no.
 - **Consultora y Grupos con todos los packs incluidos** (recomendado), o packs aparte por empresa.
+- **Precio del plan Mapa societario** (mensual y anual) y si la prueba de ese plan pide tarjeta: hoy no hay precio público y la cuota se pacta. Con precio, se dan `STRIPE_PRECIO_MAPA_MENSUAL` y `STRIPE_PRECIO_MAPA_ANUAL` y se publica en `js/platform.js` y en `mapa-societario.html`.
 - **Perfiles de equipo:** 2 incluidos en Profesional y 12 €/mes por perfil adicional, o sin límite.
 - **Esencial:** si puede añadir el pack Banca (recomendado: es el complemento natural del simulador).
 - **Comparación sectorial:** la básica en el núcleo y el informe detallado en Banca, o todo en el núcleo.

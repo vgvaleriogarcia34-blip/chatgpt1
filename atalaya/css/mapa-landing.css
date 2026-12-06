@@ -94,6 +94,13 @@ h2 { font-size: clamp(1.8rem, 4.2vw, 3rem); font-weight: 700; margin: 10px 0 18p
 .ml-plan .precio { font-family: var(--f-display); font-size: 1.7rem; font-weight: 700; margin: 6px 0 10px; }
 .ml-plan .precio span { font-size: .9rem; color: var(--muted); font-weight: 500; margin: 0 4px; }
 .ml-plan .ml-btn { margin-top: auto; }
+.ml-plan.ml-solo { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); column-gap: 28px; align-items: start; }
+.ml-plan.ml-solo > .ml-solo-a, .ml-plan.ml-solo > .ml-solo-b { display: flex; flex-direction: column; gap: 6px; }
+.ml-plan.ml-solo .ml-incl { columns: 2; column-gap: 24px; display: block; }
+.ml-plan.ml-solo .ml-incl li { break-inside: avoid; margin-bottom: 4px; }
+@media (max-width: 760px) { .ml-plan.ml-solo { grid-template-columns: 1fr; } .ml-plan.ml-solo .ml-incl { columns: 1; } }
+.ml-plan .ml-etq { text-transform: uppercase; letter-spacing: .08em; font-size: .72rem; color: var(--lima); }
+.ml-plan .ml-incl { margin: 0 0 10px; padding-left: 18px; color: var(--muted); font-size: .9rem; display: grid; gap: 4px; }
 .ml-faq { display: grid; gap: 10px; max-width: 860px; }
 .ml-faq details { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 14px 18px; }
 .ml-faq summary { cursor: pointer; font-weight: 600; }

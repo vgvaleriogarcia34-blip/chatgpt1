@@ -16,18 +16,20 @@ Objetivo: que cada plan prometa lo que da, que se pueda subir o bajar de plan si
 
 ## 2. Qué da cada plan
 
-| | Esencial | Profesional | Consultora | Grupos |
-|---|---|---|---|---|
-| Precio | 49 €/mes | 129 €/mes | 349 €/mes hasta 5 empresas cliente · 549 € de 6 a 10 · 749 € de 11 a 15 | A medida: «Contactar con nuestro equipo» |
-| Simulador de inversión | Sí | Sí | Sí | Sí |
-| Sistema estratégico (21 módulos, origen, informes 360) | No: se ve y se ofrece | Sí | Sí | Sí |
-| Mapa societario (escrituras, socios, riesgos, cuentas, informes y actas) | Sí | Sí | Sí, uno por empresa cliente | Sí |
-| Personas y equipos (DISC, aportaciones al equipo, eneagrama, encaje, equipos, estructura, liderazgo, tablillas) | No: se ve y se ofrece | No: se ve y se ofrece | Sí | No, de momento |
-| Empresas | 1 | 1 | Hasta 15 empresas cliente, independientes | Sociedades sin límite |
-| Mapa de empresas | Ficha de su empresa | Ficha de su empresa | Empresas cliente en tarjetas | Holding arriba, filiales debajo con su % |
-| Vista de conjunto | — | — | Cartera de clientes | Grupo empresarial: consolidado, intragrupo, tesorería, objetivos en cascada |
+| | Mapa societario | Esencial | Profesional | Consultora | Grupos |
+|---|---|---|---|---|---|
+| Precio | A consultar: prueba de 14 días y cuota pactada con «Conceder acceso» | 49 €/mes | 129 €/mes | 349 €/mes hasta 5 empresas cliente · 549 € de 6 a 10 · 749 € de 11 a 15 | A medida: «Contactar con nuestro equipo» |
+| Simulador, mesa, tablero y libro | No: no se ofrecen en los menús | Sí | Sí | Sí | Sí |
+| Sistema estratégico (21 módulos, origen, informes 360) | No | No: se ve y se ofrece | Sí | Sí | Sí |
+| Mapa societario (escrituras, socios, riesgos, cuentas, informes y actas) | Sí: es su único mundo y su página de inicio | Sí | Sí | Sí, uno por empresa cliente | Sí, uno por sociedad y por cliente |
+| Personas y equipos, auditoría integral (con su IA) y cuaderno del consultor | No | No: se ve y se ofrece | No: se ve y se ofrece | Sí | Sí |
+| Empresas | 1: el grupo familiar, con todas sus sociedades en el mapa | 1 | 1 | Hasta 15 empresas cliente, independientes | Sociedades y empresas cliente sin límite |
+| Mapa de empresas | — | Ficha de su empresa | Ficha de su empresa | Empresas cliente en tarjetas | Holding arriba, filiales debajo con su %, y las empresas cliente aparte |
+| Vista de conjunto | — | — | — | Cartera de clientes | Grupo empresarial (consolidado, intragrupo, tesorería, objetivos en cascada) y cartera de clientes, en dos pestañas |
 
-La regla en el código está en un solo sitio (`P.puede` y `P.PLAN_RESUMEN` en `js/platform.js`; el servidor comprueba el límite de empresas y la bajada de plan).
+La regla en el código está en un solo sitio (`P.puede`, `P.soloMapa` y `P.PLAN_RESUMEN` en `js/platform.js`; el servidor comprueba lo mismo en `CLAVES`, `CLAVES_PLAN_MAPA`, `IA_PLAN` y `conIA`, además del límite de empresas y la bajada de plan).
+
+**Plan Mapa societario → plan completo.** Desde «Mi plan» (o el aviso que sale al intentar abrir otro mundo) se pasa a Esencial, Profesional o Consultora como cualquier cambio de plan; el mapa se conserva porque sus documentos van por empresa (`mapa/<empresa>/…`), no por plan. Volver al plan Mapa societario solo se puede en la prueba; con el acceso pagado, lo concede el equipo.
 
 ## 3. Recorrido
 

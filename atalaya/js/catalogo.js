@@ -84,7 +84,9 @@
   const P = () => A.platform;
   // ¿La cuenta es del plan Grupos (grupo empresarial) o de varias empresas sin grupo (cartera de clientes)?
   const planGrupo = () => { const p = P(), u = p && p.user, pl = u && p.PLANES && p.PLANES[u.plan]; return !!(pl && pl.grupo); };
-  const enPlan = (marca) => (!marca ? true : marca === 'G' ? planGrupo() : marca === 'C' ? !planGrupo() : true);
+  // «C» (cartera de clientes): Consultora y también Grupos, que tiene las dos vistas
+  const puedeCartera = () => { const p = P(); return !!(p && p.puede && p.user && p.puede('cartera', p.user, true)); };
+  const enPlan = (marca) => (!marca ? true : marca === 'G' ? planGrupo() : marca === 'C' ? !planGrupo() || puedeCartera() : true);
   const mundoP = (k) => ((P() && P().mundos ? P().mundos() : (P() && P().MUNDOS) || []).find((m) => m.k === k)) || ((P() && P().MUNDOS) || []).find((m) => m.k === k) || { k, n: k, c: '#9ba4ba' };
   /* Un mundo «unico» (el puesto de mando) es una entrada sola en el archivador; si tiene «entradas», el buscador las encuentra.
      Mundo completo con sus áreas y módulos: [{ k, n, c, d, href, lock, secuencial, unico, areas: [{ k, n, modulos: [{ k, n, pregunta, href }] }], aparte: [módulos fuera del recorrido] }]

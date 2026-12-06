@@ -61,11 +61,16 @@ try {
   });
   await T.paso('la guía: «llévame al mapa societario»', async () => {
     await p.goto('/portal.html'); await p.waitForSelector('#asFab', { timeout: 20000 });
+    // En la demostración de Consultora, el mapa de ejemplo es el del primer cliente: se trabaja con él (la empresa activa
+    // que quedó de los pasos anteriores puede ser la principal, cuyo mapa está vacío y no tiene pestañas)
+    await p.evaluate(() => Atalaya.platform.ponerEmpresa('dc1'));
     await p.click('#asFab'); await p.fill('#asInput', 'llévame al mapa societario');
     await Promise.all([p.waitForURL(/mapa\.html/, { timeout: 20000 }), p.press('#asInput', 'Enter')]);
   });
   await T.paso('en el mapa, la guía cambia de pestaña («abre las actas»)', async () => {
     await p.waitForSelector('#asFab', { timeout: 20000 });
+    // El mapa tiene que haber terminado de cargar (pestañas a la vista) antes de pedir una de ellas
+    await p.waitForFunction(() => window.A360 && window.A360.listo && document.querySelector('#tabs:not([hidden]) button'), null, { timeout: 20000 });
     if (await p.locator('#asPanel').isHidden()) await p.click('#asFab');
     await p.fill('#asInput', 'abre las actas'); await p.press('#asInput', 'Enter');
     await p.waitForSelector('#v-actas:not([hidden])', { timeout: 10000 });

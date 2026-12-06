@@ -2,6 +2,8 @@
 
 Actualización: **Grupos ya no publica precio**. Se contrata a medida con el equipo (formulario «Contactar con nuestro equipo», que llega a administración); los tramos de abajo quedan como referencia interna.
 
+Actualización: **Grupos lo incluye todo**. Además del grupo empresarial, tiene lo de Consultora: personas y equipos, auditoría integral con su lectura con IA, cuaderno del consultor, test por enlace y cartera de clientes. En `grupo.html`, dos pestañas: «Grupo empresarial» (sociedades `holding` y `filial`, con consolidado) y «Cartera de clientes» (empresas con `rol: 'cliente'`, fuera del consolidado). Sin límite de empresas: sociedades y clientes cuentan en el mismo número; los tramos de referencia de abajo siguen contando sociedades, porque la cuota se pacta con el equipo.
+
 Estado: **decidido y construido** (fases 1 a 5). Pendiente: cobro automático (fase 6), ver opciones en `PUESTA-EN-MARCHA.md`.
 
 ## Decisiones tomadas

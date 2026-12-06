@@ -114,6 +114,12 @@ const GRUPO = [
   Object.assign({}, CLIENTES[4], { id: 'dg2', nombre: 'Teralba Agroalimentaria, S.L.', rol: 'filial', participacion: 80 }),
   Object.assign({}, CLIENTES[2], { id: 'dg3', nombre: 'Teralba Turismo Rural, S.L.', rol: 'filial', participacion: 60 })
 ];
+/* Cartera de clientes del plan Grupos (lo incluye todo): empresas que el grupo acompaña y que no son del grupo, con rol
+   «cliente». No entran en el consolidado; una tiene su propio mapa societario y su recorrido de la auditoría integral. */
+const CARTERA_GRUPO = [
+  Object.assign({}, CLIENTES[0], { id: 'dgc1', rol: 'cliente' }),
+  Object.assign({}, CLIENTES[5], { id: 'dgc2', rol: 'cliente' })
+];
 
 function plan(empresas, conIv) {
   const out = {}, lista = [];
@@ -131,9 +137,11 @@ const semilla = {
   nota: 'Datos de la cuenta de demostración (ficticios). Se generan con server/generar-semilla-demo.mjs. «@d+N» y «@t+N» son fechas relativas al día del restablecimiento.',
   planes: {
     consultora: plan([DESPACHO].concat(CLIENTES), true),
-    grupos: Object.assign(plan(GRUPO, false), { grupo: { elim: { ventas: 420000, margen: 35000, prestamos: 250000 }, objetivos: [], tes: { prestamos: [{ de: 'principal', a: 'dg3', importe: 250000, interes: 3, contrato: true }], resp: {} } } }),
+    grupos: Object.assign(plan(GRUPO.concat(CARTERA_GRUPO), false), CARTERA_GRUPO.reduce((o, c) => Object.assign(o, { ['intervencion--' + c.id]: intervencion(c), ['agenda--' + c.id]: agenda(c) }), {}), { grupo: { elim: { ventas: 420000, margen: 35000, prestamos: 250000 }, objetivos: [], tes: { prestamos: [{ de: 'principal', a: 'dg3', importe: 250000, interes: 3, contrato: true }], resp: {} } } }),
     profesional: plan([CLIENTES[0]].map((c) => Object.assign({}, c, { id: 'principal' })), false),
-    esencial: plan([CLIENTES[0]].map((c) => Object.assign({}, c, { id: 'principal' })), false)
+    esencial: plan([CLIENTES[0]].map((c) => Object.assign({}, c, { id: 'principal' })), false),
+    // Mapa societario suelto: una empresa (el grupo familiar) y su mapa; sin datos de los demás mundos, que el plan no abre
+    mapa: (() => { const d = plan([GRUPO[0]], false); delete d.simulador; d.empresas.lista[0].rol = 'holding'; return d; })()
   }
 };
 /* Mapa societario de ejemplo (js/mapa/ejemplo.js): un grupo familiar inventado por plan, en la empresa que se enseña.
@@ -141,6 +149,8 @@ const semilla = {
 const conMapa = (datos, emp, variante) => { for (const [ruta, d] of Object.entries(ctx.window.A360.ejemploMapa(variante))) datos[`mapa/${emp}/${ruta}`] = d; };
 conMapa(semilla.planes.consultora, 'dc1', 'brezovia');
 conMapa(semilla.planes.grupos, 'principal', 'teralba');
+conMapa(semilla.planes.grupos, 'dgc1', 'brezovia');
+conMapa(semilla.planes.mapa, 'principal', 'teralba');
 conMapa(semilla.planes.profesional, 'principal', 'brezovia');
 conMapa(semilla.planes.esencial, 'principal', 'brezovia');
 // Comprobación: el veredicto del simulador de cada empresa (para que la cartera tenga verdes, ámbar y rojos)
