@@ -88,8 +88,9 @@
     o.headers = Object.assign(cab, (opts && opts.headers) || {});
     const r = await fetch('/api' + path, o);
     let body = null; try { body = await r.json(); } catch (e) { /* sin cuerpo */ }
-    // Cuota de IA agotada (no otros 429, como los de guardados o entradas): diálogo con lo que se ha agotado y los créditos extra
-    if (r.status === 429 && body && body.cuota && P.dialogoTope) { try { P.dialogoTope(body); } catch (e) { /* el error sigue su curso */ } }
+    // Cuota de IA agotada (no otros 429, como los de guardados o entradas): diálogo con lo que se ha agotado y los créditos extra.
+    // Una pantalla que ya explica la pausa (la lectura en bloque del mapa) lo evita con P.topeAjeno y lo abre con su botón
+    if (r.status === 429 && body && body.cuota && P.dialogoTope && !(P.topeAjeno && P.topeAjeno(body))) { try { P.dialogoTope(body); } catch (e) { /* el error sigue su curso */ } }
     if (!r.ok) throw Object.assign(new Error((body && body.error) || 'Error del servidor (' + r.status + ')'), { status: r.status, body });
     // Cada respuesta buena es una ocasión para reenviar lo que quedó pendiente
     if (hayPend && !reenviando) setTimeout(reenviar, 0);
