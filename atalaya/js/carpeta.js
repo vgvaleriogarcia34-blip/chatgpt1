@@ -42,6 +42,23 @@
   const huella = async (f) => hex(await f.arrayBuffer());
   const idArchivo = async (ruta) => 'a' + (await hex(new TextEncoder().encode(ruta))).slice(0, 40);
 
+  /* Progreso visible mientras se recorre la carpeta y se sacan las huellas (una carpeta grande tarda) */
+  let progEl = null;
+  function progreso(t) {
+    if (!t) { if (progEl) { progEl.remove(); progEl = null; } return; }
+    if (!progEl) { progEl = document.createElement('div'); progEl.className = 'carpeta-progreso'; progEl.setAttribute('role', 'status'); progEl.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483000;background:#181c25;color:#f5f3ee;border:1px solid #c9f24d;border-radius:8px;padding:10px 16px;font:500 14px/1.4 system-ui,sans-serif;max-width:90vw;box-shadow:0 10px 30px #0008'; document.body.append(progEl); }
+    progEl.textContent = t;
+  }
+  // Elegir carpetas: Chrome y Edge (recuerdan la carpeta); otros navegadores de escritorio con <input webkitdirectory>.
+  // En móviles y tabletas (iPhone, iPad, Android) no se pueden elegir carpetas.
+  const movil = () => /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  function soporte() {
+    if (window.showDirectoryPicker) return null;
+    if (movil() || !('webkitdirectory' in document.createElement('input'))) return 'En este dispositivo no se pueden elegir carpetas. Use un ordenador con Chrome o Edge, o añada los archivos uno a uno con «Añadir archivos».';
+    return null;
+  }
+  const errorPicker = (e) => { if (e && e.name === 'AbortError') return null; throw new Error(e && e.name === 'SecurityError' ? 'El navegador no ha dejado abrir la carpeta. Vuelva a pulsar el botón; si es una carpeta del sistema (Escritorio, Documentos o Descargas enteras), elija una subcarpeta.' : 'No se ha podido abrir la carpeta: ' + ((e && e.message) || e)); };
+
   function bloqueo(emp) {
     const u = P().user || {};
     if (emp === 'modelo') return 'En la empresa modelo no se conectan carpetas: sus datos son un ejemplo guardado en este navegador.';
@@ -56,10 +73,11 @@
     for await (const e of dir.values()) {
       if (e.name.startsWith('.')) continue;
       const ruta = base ? base + '/' + e.name : e.name;
-      if (e.kind === 'directory') await recorrer(e, ruta, out); else out.push({ ruta, file: await e.getFile() });
+      if (e.kind === 'directory') await recorrer(e, ruta, out); else { out.push({ ruta, file: await e.getFile() }); if (out.length % 25 === 0) progreso(`Leyendo la carpeta… ${out.length} archivos`); }
     }
     return out;
   }
+  async function recorrerTodo(hd) { progreso('Leyendo la carpeta «' + hd.name + '»…'); try { return await recorrer(hd, '', []); } finally { progreso(null); } }
   function elegirDirectorio() {
     return new Promise((res) => {
       const i = document.createElement('input'); i.type = 'file'; i.webkitdirectory = true; i.multiple = true; i.hidden = true;
@@ -69,21 +87,23 @@
     });
   }
   async function conectarLocal(emp) {
+    const no = soporte(); if (no) throw new Error(no);
     if (window.showDirectoryPicker) {
-      let hd; try { hd = await window.showDirectoryPicker({ id: 'atalaya-carpeta', mode: 'read' }); } catch (e) { return null; }
-      memoria[clave(emp)] = hd; await idbSet(clave(emp), { tipo: 'local', handle: hd });
-      return { conexion: { tipo: 'local', modo: 'acceso', nombre: hd.name }, lista: await recorrer(hd, '', []) };
+      let hd; try { hd = await window.showDirectoryPicker({ id: 'atalaya-carpeta', mode: 'read' }); } catch (e) { return errorPicker(e); }
+      memoria[clave(emp)] = hd; try { await idbSet(clave(emp), { tipo: 'local', handle: hd }); } catch (e) { /* sin IndexedDB: se elegirá de nuevo */ }
+      return { conexion: { tipo: 'local', modo: 'acceso', nombre: hd.name }, lista: await recorrerTodo(hd) };
     }
     const L = await elegirDirectorio(); if (!L) return null;
     return { conexion: { tipo: 'local', modo: 'eleccion', nombre: (L[0] && L[0].raiz) || 'Carpeta' }, lista: L };
   }
   async function listarLocal(con, emp, avisar) {
+    const no = soporte(); if (no) throw new Error(no);
     if (!window.showDirectoryPicker || con.modo === 'eleccion') { avisar('Elija de nuevo la carpeta: su navegador no permite recordarla.'); return elegirDirectorio(); }
     let hd = memoria[clave(emp)]; if (!hd) { const g = await idbGet(clave(emp)); hd = g && g.handle; }
-    if (!hd) { avisar('Este navegador no recuerda la carpeta: elíjala de nuevo.'); try { hd = await window.showDirectoryPicker({ id: 'atalaya-carpeta', mode: 'read' }); } catch (e) { return null; } await idbSet(clave(emp), { tipo: 'local', handle: hd }); }
+    if (!hd) { avisar('Este navegador no recuerda la carpeta: elíjala de nuevo.'); try { hd = await window.showDirectoryPicker({ id: 'atalaya-carpeta', mode: 'read' }); } catch (e) { return errorPicker(e); } try { await idbSet(clave(emp), { tipo: 'local', handle: hd }); } catch (e) { /* sin IndexedDB */ } }
     memoria[clave(emp)] = hd;
     if (hd.queryPermission && (await hd.queryPermission({ mode: 'read' })) !== 'granted' && (await hd.requestPermission({ mode: 'read' })) !== 'granted') { avisar('Sin permiso para leer la carpeta.'); return null; }
-    return recorrer(hd, '', []);
+    return recorrerTodo(hd);
   }
 
   /* Google Drive */
@@ -146,17 +166,21 @@
   /* Qué hay de nuevo: compara cada archivo reconocido con el registro (huella) */
   async function comparar(lista, o) {
     const reg = o.registro || [], res = { nuevos: [], modificados: [], iguales: 0, noReconocidos: [] };
+    const total = (lista || []).filter((x) => o.clasificar(x.ruta)).length; let i = 0;
+    try {
     for (const x of lista || []) {
       const destino = o.clasificar(x.ruta); if (!destino) { res.noReconocidos.push(x.ruta); continue; }
+      i++; if (total > 3) progreso(`Comprobando qué hay de nuevo… ${i} de ${total} documentos`);
       const id = await idArchivo(x.ruta), h = x.huella || await huella(x.file), previo = reg.find((a) => a.id === id) || null;
       if ((previo && previo.huella === h) || (o.enCurso && o.enCurso(id, h))) { res.iguales++; continue; }
       (previo ? res.modificados : res.nuevos).push({ id, ruta: x.ruta, huella: h, destino, previo, archivo: async () => x.file || x.obtener() });
     }
+    } finally { progreso(null); }
     const n = res.nuevos.length, m = res.modificados.length, k = res.noReconocidos.length;
     res.texto = `${n} ${n === 1 ? 'nuevo' : 'nuevos'} · ${m} ${m === 1 ? 'modificado' : 'modificados'} · ${res.iguales} sin cambios${k ? ` · ${k} ${k === 1 ? 'no reconocido' : 'no reconocidos'}` : ''}`;
     return res;
   }
   const entradaRegistro = (x, o) => Object.assign({ id: x.id, ruta: x.ruta, huella: x.huella, destino: x.destino || null, fecha: new Date().toISOString() }, o || {});
 
-  window.AtalayaCarpeta = { bloqueo, google, conectarLocal, conectarDrive, listar, comparar, entradaRegistro, olvidar: (emp) => { delete memoria[clave(emp)]; return idbDel(clave(emp)); }, idArchivo, huella };
+  window.AtalayaCarpeta = { bloqueo, soporte, google, conectarLocal, conectarDrive, listar, comparar, entradaRegistro, olvidar: (emp) => { delete memoria[clave(emp)]; return idbDel(clave(emp)); }, idArchivo, huella };
 })();

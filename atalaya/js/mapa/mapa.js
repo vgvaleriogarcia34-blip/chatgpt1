@@ -1776,7 +1776,7 @@ function abrirCarpeta(){
   const R=C.resultado;
   $('#dlgCuerpo').replaceChildren(h('div',{class:'modal-txt',id:'carpetaPanel'},h('div',{class:'eyebrow',text:'Documentos del mapa · '+GRP.nombre}),h('h2',{class:'cola-tit',text:hay?'Carpeta conectada':'Conectar la carpeta del grupo'}),
     h('p',{class:'nota',text:'Conecte la carpeta donde guarda las escrituras y las cuentas del grupo. «Actualizar» la recorre entera, con sus subcarpetas, y solo pasa a la cola de lectura lo nuevo o lo modificado: lo que no ha cambiado no gasta IA. Atalaya solo lee la carpeta; nunca escribe en ella.'}),
-    blq?h('p',{class:'aviso-modo',text:blq}):null,
+    blq?h('p',{class:'aviso-modo',text:blq}):(AC().soporte&&AC().soporte())?h('p',{class:'aviso-modo',text:AC().soporte()}):null,
     hay?h('dl',{class:'ficha'},h('dt',{text:'Carpeta'}),h('dd',{text:`${C.nombre}${C.tipo==='drive'?' (Google Drive)':' (este ordenador)'}`}),h('dt',{text:'Última actualización'}),h('dd',{text:C.actualizada?fechaHora(C.actualizada):'Todavía no'}),h('dt',{text:'Último resultado'}),h('dd',{id:'carpetaResultado',text:R?R.texto:'—'})):null,
     R&&R.no_reconocidos&&R.no_reconocidos.length?h('p',{class:'nota',text:'No reconocidos (no son escrituras ni cuentas; se saltan): '+R.no_reconocidos.join(', ')}):null,
     h('div',{class:'fila'},hay?bAct:null,bLocal,bDrive,bDes),
