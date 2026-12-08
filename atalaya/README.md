@@ -64,6 +64,15 @@ Un solo sitio para organizar el trabajo que sale del ecosistema y el que apunta 
 - Informe del plan de trabajo con membrete y PDF.
 - Envío desde cada mundo con `Atalaya.mesa.enviar(items)` / `Atalaya.mesa.boton(fn)` (`js/mesa-comun.js`, sin duplicados por `oid`): plan de corrección del simulador, plan de acción 360 del sistema estratégico y plan de desarrollo de liderazgo.
 
+## Carpeta de la empresa (`js/carpeta-empresa.js`)
+
+Cada empresa de la cuenta (la principal, cada cliente de la cartera y cada sociedad) puede tener una carpeta conectada (local con File System Access o, si está configurado, Google Drive; `js/carpeta.js`) de la que Atalaya alimenta todos los mundos. La conexión y el registro de lo ya tratado son de la empresa, no del mundo: se guardan en los documentos del mapa de la empresa (`config/carpeta` y `archivos/<id>` en `/api/mapa/<empresa>`), así que la píldora del Mapa societario usa la misma carpeta.
+
+- **Reparto**: escrituras → cola del Mapa societario; cuentas y balances → simulador y sistema estratégico; listados → sistema estratégico; plantilla → sistema estratégico y personas; transcripciones y actas de reunión → Escucha de la auditoría (pendientes de «¿Quién es quién?»); otros documentos → documento de contexto; lo demás → «No reconocido». Primero el nombre y la extensión, después el contenido en el navegador y la IA (`/api/mapa/<empresa>/ia`, una consulta por archivo) solo para lo que sigue dudoso. Lo que el plan no abre sale como «No incluido en su plan» y no se apunta.
+- **«Actualizar desde la carpeta»**: compara con el registro por huella, enseña el resumen por destino con la IA prevista y solo procesa, tras «Empezar», lo nuevo o modificado. Lo que se termina en otra pantalla (escrituras, transcripciones) queda «pendiente» y se completa en el Mapa societario o en la Documentación de la auditoría. Procedencia: `archivo` en `origen.archivos`, `origen.docs` y en cada transcripción.
+- **Dónde**: tarjeta de primer acceso (opción clave en los planes de una empresa; en Consultora y Grupos, tras la ficha del primer cliente), «Configuración» y columna «Carpeta» en la cartera y en el grupo, Origen de datos y Documentación de la auditoría. En la demostración y en la empresa modelo se ve desactivada.
+- Servidor: `GET /api/mapa` devuelve además `carpetas` (estado por empresa) y `GET /api/mapa/<empresa>/c/<colección>` lee una colección.
+
 ## Mapa societario (`mapa.html`)
 
 Mundo de todos los planes, con la misma sesión y el mismo selector de empresa que el resto. Viene del artefacto «Mapa societario» y funciona sobre Atalaya:
@@ -76,7 +85,7 @@ Mundo de todos los planes, con la misma sesión y el mismo selector de empresa q
 
 ## Pruebas (`pruebas/`)
 
-`bash pruebas/todo.sh` comprueba la sintaxis de todos los JS y lanza las pruebas del servidor (`node --test pruebas/servidor-mapa.test.mjs` y `servidor-planes.test.mjs`, qué abre cada plan) y las del navegador con Playwright (`pruebas/navegador/humo.mjs`, `mapa.mjs`, `portada.mjs` y `planes.mjs`: plan Mapa societario, cartera con el mapa de cada cliente, Grupos con sus dos vistas y la demostración). `PLANES_CAPTURAS=<carpeta>` deja las capturas de los planes. Cada una arranca el servidor real con una base temporal y una API de Anthropic simulada (`pruebas/util/anthropic-falso.mjs`): sin claves ni datos reales. `CAPTURAS=<carpeta> bash pruebas/todo.sh` deja además las capturas del mapa (`pruebas/navegador/capturas.mjs`).
+`bash pruebas/todo.sh` comprueba la sintaxis de todos los JS y lanza las pruebas del servidor (`node --test pruebas/servidor-mapa.test.mjs` y `servidor-planes.test.mjs`, qué abre cada plan) y las del navegador con Playwright (`pruebas/navegador/humo.mjs`, `mapa.mjs`, `portada.mjs`, `planes.mjs`: plan Mapa societario, cartera con el mapa de cada cliente, Grupos con sus dos vistas y la demostración; y `carpeta-empresa.mjs`: carpeta de la empresa, con `CARPETA_CAPTURAS=<carpeta>` para sus capturas). `PLANES_CAPTURAS=<carpeta>` deja las capturas de los planes. Cada una arranca el servidor real con una base temporal y una API de Anthropic simulada (`pruebas/util/anthropic-falso.mjs`): sin claves ni datos reales. `CAPTURAS=<carpeta> bash pruebas/todo.sh` deja además las capturas del mapa (`pruebas/navegador/capturas.mjs`).
 
 ## Manual en el lateral y asistente guía
 

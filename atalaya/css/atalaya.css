@@ -1545,3 +1545,29 @@ body.arch-on .ar-cab + :is(#ivHero, #msHero, #lbHero):not(.ar-plegada) { margin-
 .paper.rp.rp-copiando .rp-leg li > *, .paper.rp.rp-copiando .rp-hb > * { display: inline; }
 .rp-dp { display: none; font-style: normal; }
 .paper.rp.rp-copiando .rp-dp { display: inline; }
+
+/* Carpeta de la empresa (js/carpeta-empresa.js): panel, resumen por destino y control compacto */
+.ce-card { width: min(780px, 100%); }
+.ce-card .ce-x { position: absolute; top: 12px; right: 12px; }
+.ce-t { margin: 0; padding-right: 36px; }
+.ce-p { margin: 0; }
+.ce-aviso { margin: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--warn); background: rgba(250, 178, 25, 0.08); font-size: var(--t-s); }
+.ce-ok { margin: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--go); background: rgba(47, 178, 74, 0.08); font-size: var(--t-s); }
+.ce-ficha { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; font-size: var(--t-s); }
+.ce-ficha dt { color: var(--muted); } .ce-ficha dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.ce-bots { display: flex; flex-wrap: wrap; gap: 8px; }
+.ce-resumen { display: grid; gap: 10px; border-top: 1px solid var(--line-strong); padding-top: 12px; }
+.ce-resumen h4 { margin: 0; }
+.ce-resumen p { margin: 0; }
+.ce-lista { display: grid; gap: 6px; }
+.ce-fila { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 4px 14px; padding: 9px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: rgba(255, 255, 255, 0.03); overflow-wrap: anywhere; }
+.ce-fila.ce-no { opacity: 0.85; border-style: dashed; }
+.ce-n { display: inline-block; min-width: 22px; padding: 0 6px; border-radius: 999px; background: rgba(201, 242, 77, 0.14); color: var(--gold); font-size: var(--t-xs); text-align: center; }
+.ce-va { color: var(--fg); font-weight: 600; }
+.ce-err { color: var(--stop); }
+.ce-ia { display: flex; gap: 8px; align-items: flex-start; }
+.ce-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 12px; margin: 8px 0; }
+.ce-ctl-t { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.gr-carpeta { text-align: left; white-space: normal; min-width: 120px; }
+.pa-op[disabled] { opacity: 0.6; cursor: not-allowed; }
+@media (max-width: 560px) { .ce-fila { grid-template-columns: 1fr; } .ce-ficha { grid-template-columns: 1fr; } .ce-ficha dt { margin-top: 4px; } }

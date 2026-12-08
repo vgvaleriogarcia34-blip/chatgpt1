@@ -1116,7 +1116,7 @@
     },
     async elegir(eleccion) {
       await P.empresas.cargar(); REG.inicio = { eleccion, fecha: new Date().toISOString() };
-      const real = eleccion === 'datos' || eleccion === 'preguntas';
+      const real = eleccion === 'datos' || eleccion === 'preguntas' || eleccion === 'carpeta';
       if (real) { ponerAct('principal'); try { await P.activarModoReal('inicio'); } catch (e) { /* se guarda abajo */ } }
       // Consultora o Grupos con clientes o sociedades reales: la principal tampoco muestra datos de ejemplo
       if (eleccion === 'cliente') { const pr = REG.lista.find((e) => e.id === 'principal'); if (pr && !pr.datosReales) Object.assign(pr, { datosReales: true, datosRealesDesde: new Date().toISOString().slice(0, 10), datosRealesTs: new Date().toISOString(), datosRealesOrigen: 'inicio' }); }
@@ -1128,7 +1128,13 @@
       else if (eleccion === 'cliente') {
         // Consultora: la ficha del primer cliente y, al guardarla, se trabaja con él
         const e = await P.fichaEmpresa(null, { nuevo: true });
-        if (e && e.id) { P.primerAcceso.recordar(e.id); P.empresas.cambiar(e.id); }
+        if (e && e.id) {
+          P.primerAcceso.recordar(e.id);
+          // Con la ficha guardada se ofrece conectar la carpeta del cliente (js/carpeta-empresa.js): sus documentos van solos a cada mundo
+          const CE = A.carpetaEmpresa;
+          if (CE && !CE.bloqueo(e.id)) { ponerAct(e.id); await CE.ofrecer(e); location.reload(); return true; }
+          P.empresas.cambiar(e.id);
+        }
         return !!e;
       }
       return true;
@@ -1142,11 +1148,15 @@
        desde «Cómo empezar», en el menú de la cuenta. En los planes con varias empresas, la acción clave es el primer cliente */
     tarjeta() {
       if (document.querySelector('.pa-back')) return;
+      // La carpeta de la empresa, la acción clave: todo lo de la empresa desde una carpeta (en la demostración y en la empresa
+      // modelo se ve, pero no se conecta)
+      const CE = A.carpetaEmpresa, blqC = CE ? CE.bloqueo('principal') : 'No disponible en esta página.';
+      const opCarpeta = () => (CE ? `<button type="button" class="pa-op pa-clave" data-ini="carpeta"${blqC ? ' disabled aria-disabled="true"' : ''}><b>Conectar la carpeta de la empresa</b><small>${blqC ? escH(blqC) : 'Elija la carpeta donde guarda sus documentos (cuentas, listados, escrituras, plantilla…). Atalaya los lee y lleva cada uno a su sitio; antes de cargar nada verá qué ha encontrado y adónde va.'}</small></button>` : '');
       const lim = P.limiteEmpresas(), grupo = !!(PLANES[(P.user && P.user.plan) || ''] || {}).grupo;
       const ops = lim > 1
-        ? `<button type="button" class="pa-op pa-clave" data-ini="cliente"><b>${grupo ? 'Dar de alta su primera sociedad' : 'Dar de alta su primer cliente'}</b><small>${grupo ? 'Su ficha (holding o filial y participación) y, después, sus cuentas: cada sociedad con sus datos por separado.' : 'Su ficha y, después, sus cuentas o la transcripción de la primera sesión. Cada cliente con sus datos por separado y sin datos de ejemplo.'}</small></button>
+        ? `<button type="button" class="pa-op pa-clave" data-ini="cliente"><b>${grupo ? 'Dar de alta su primera sociedad' : 'Dar de alta su primer cliente'}</b><small>${grupo ? 'Su ficha (holding o filial y participación) y, después, su carpeta de documentos o sus cuentas: cada sociedad con sus datos por separado.' : 'Su ficha y, después, su carpeta de documentos, sus cuentas o la transcripción de la primera sesión. Cada cliente con sus datos por separado y sin datos de ejemplo.'}</small></button>
           <button type="button" class="pa-op" data-ini="modelo"><b>Ver el ejemplo</b><small>Una empresa ficticia completa para ver qué hace cada mundo antes de dar de alta ${grupo ? 'las suyas' : 'a sus clientes'}.</small></button>`
-        : `<button type="button" class="pa-op pa-clave" data-ini="datos"><b>Cargar mis cuentas</b><small>Suba el balance y la cuenta de resultados y el simulador toma sus cifras. Su empresa empieza sin datos de ejemplo.</small></button>
+        : `${opCarpeta()}<button type="button" class="pa-op" data-ini="datos"><b>Cargar mis cuentas</b><small>Suba el balance y la cuenta de resultados y el simulador toma sus cifras. Su empresa empieza sin datos de ejemplo.</small></button>
           <button type="button" class="pa-op" data-ini="preguntas"><b>Responder unas preguntas</b><small>Ventas, gastos, caja y deuda en lenguaje llano. Lo que no sepa se estima con los valores de su sector y queda marcado como estimado.</small></button>
           <button type="button" class="pa-op" data-ini="modelo"><b>Ver el ejemplo</b><small>Una empresa ficticia completa para ver qué hace cada mundo antes de cargar la suya.</small></button>`;
       const back = document.createElement('div'); back.className = 'ef-back pa-back';
@@ -1160,6 +1170,18 @@
       document.body.appendChild(back);
       const bs = Array.from(back.querySelectorAll('[data-ini]'));
       bs.forEach((b) => b.onclick = async () => {
+        if (b.dataset.ini === 'carpeta') {
+          // El selector de carpetas necesita el gesto del usuario: se abre antes de guardar nada
+          if (blqC) return;
+          ponerAct('principal');
+          let r = null; try { r = await CE.conectar('principal', 'local'); } catch (e) { P.toast(e.message || String(e), 6000); }
+          if (!r) return;
+          bs.forEach((x) => { x.disabled = true; });
+          await P.primerAcceso.elegir('carpeta');
+          back.remove();
+          CE.panel('principal', { lista: r.lista, alCerrar: () => location.reload() });
+          return;
+        }
         bs.forEach((x) => { x.disabled = true; });
         if (b.dataset.ini === 'cliente') back.hidden = true;
         const r = await P.primerAcceso.elegir(b.dataset.ini);

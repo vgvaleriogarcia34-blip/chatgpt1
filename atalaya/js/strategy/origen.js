@@ -209,7 +209,9 @@
   /* ---------- Procesar un archivo ---------- */
   let ultimaFoto = null;
   async function procesar(file, forzar) {
-    const o = O(), reg = { nombre: file.name, fecha: new Date().toISOString(), tam: file.size, cargas: [], estado: 'ok' };
+    // archivo: identificador del archivo en la carpeta de la empresa (procedencia), si viene de ella
+    const arch = file.__atalayaArchivo || null;
+    const o = O(), reg = { nombre: file.name, fecha: new Date().toISOString(), tam: file.size, cargas: [], estado: 'ok', archivo: arch };
     const doc = await A.docs.read(file);
     let hechas = 0;
     for (const h of doc.hojas) {
@@ -227,18 +229,18 @@
     }
     if (!hechas && doc.texto && doc.texto.trim().length > 40) {
       const t = temas(doc.texto);
-      o.docs = o.docs.filter((d) => d.nombre !== file.name);
-      o.docs.push({ nombre: file.name, fecha: reg.fecha, chars: doc.texto.length, temas: t, texto: doc.texto.slice(0, 40000) });
+      o.docs = o.docs.filter((d) => d.nombre !== file.name && (!arch || d.archivo !== arch));
+      o.docs.push({ nombre: file.name, fecha: reg.fecha, chars: doc.texto.length, temas: t, texto: doc.texto.slice(0, 40000), archivo: arch });
       o.cargado.documentos = { fecha: reg.fecha, archivo: file.name, filas: o.docs.length };
       reg.cargas.push({ tipo: 'documentos', filas: 1, txt: `Documento de contexto${t.length ? ' · trata de ' + t.map((k) => (S.mod(k) || {}).nombre || k).join(', ') : ''}`, mods: t.length ? t : TIPOS.documentos.mods });
       hechas++;
     }
     if (!hechas) { reg.estado = 'error'; reg.error = 'No se ha reconocido el contenido. Revise que la primera fila tenga los nombres de las columnas.'; }
-    o.archivos = o.archivos.filter((a) => a.nombre !== file.name); o.archivos.unshift(reg); o.archivos = o.archivos.slice(0, 80);
+    o.archivos = o.archivos.filter((a) => a.nombre !== file.name && (!arch || a.archivo !== arch)); o.archivos.unshift(reg); o.archivos = o.archivos.slice(0, 80);
     return reg;
   }
   async function cargar(files) {
-    const o = O(); const msg = $('#orMsg');
+    const o = O(); const msg = $('#orMsg'); S.origenPlantilla = null;
     ultimaFoto = JSON.stringify({ state: S.state, sim: S.sim });
     const out = [];
     for (const f of files) {
@@ -251,14 +253,27 @@
     S.rerender();
     const m = $('#orMsg'); if (m) m.innerHTML = `<span style="color:var(--go)">${ok} de ${out.length} archivo(s) cargados y repartidos.</span>${ok ? ' <button class="btn ghost" id="orUndo">Deshacer esta carga</button>' : ''}`;
     const u = $('#orUndo'); if (u) u.onclick = deshacer;
+    return out;
   }
+  /* Carpeta de la empresa (js/carpeta-empresa.js): en esta página, lo de la carpeta entra por la misma carga, con su
+     «Deshacer esta carga» */
+  const guardarYa = async () => { if (A.platform) { try { await A.platform.saveData('estrategia', S.state); await A.platform.saveData('simulador', S.sim); } catch (e) { /* queda pendiente */ } } };
+  if (A.carpetaEmpresa) A.carpetaEmpresa.manejar('estrategia', async (files) => {
+    const out = await unaVezSim(() => cargar(files)); await guardarYa();
+    return { out, plantilla: S.origenPlantilla, TIPOS, deshacer: ultimaFoto ? async () => { await unaVezSim(async () => deshacer()); await guardarYa(); } : null };
+  });
   /* Carga desde otra página (pestaña Documentación de la auditoría): procesa y guarda sin pintar */
+  /* Mientras se procesan varios archivos, el simulador no se manda al servidor a cada paso (varios envíos a la vez chocan
+     entre sí, 409): se guarda una sola vez al final, esperando la respuesta */
+  const unaVezSim = async (fn) => { const ss = S.saveSim; S.saveSim = () => {}; try { return await fn(); } finally { S.saveSim = ss; } };
   S.origenCargar = async (files) => {
     const o = O(), out = []; S.origenPlantilla = null;
-    for (const f of files) {
-      try { out.push(await procesar(f)); } catch (e) { const r = { nombre: f.name, fecha: new Date().toISOString(), estado: 'error', error: e.message, cargas: [] }; out.push(r); o.archivos.unshift(r); }
-    }
-    S.save(); S.saveSim();
+    await unaVezSim(async () => {
+      for (const f of files) {
+        try { out.push(await procesar(f)); } catch (e) { const r = { nombre: f.name, fecha: new Date().toISOString(), estado: 'error', error: e.message, cargas: [] }; out.push(r); o.archivos.unshift(r); }
+      }
+    });
+    S.save();
     if (A.platform) { try { await A.platform.saveData('estrategia', S.state); await A.platform.saveData('simulador', S.sim); } catch (e) { /* queda en local */ } }
     return { out, plantilla: S.origenPlantilla };
   };
@@ -303,6 +318,7 @@
           <b>Arrastre aquí sus archivos</b><span class="small muted">o toque para elegirlos · Excel, CSV, PDF, Word, texto · varios a la vez</span>
           <input type="file" id="orFile" multiple hidden accept=".xlsx,.xls,.ods,.csv,.tsv,.txt,.md,.pdf,.docx,.json">
         </label>
+        <div id="orCarpeta"></div>
         <p class="small" id="orMsg"></p>
         ${last ? `<div class="glass pad stack"><h4>Lo que se acaba de cargar</h4>${last.map(fila).join('')}</div>` : ''}
         ${S.kpiTiles([
@@ -323,6 +339,7 @@
       ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
       ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
       drop.addEventListener('drop', (e) => { const fs = Array.from((e.dataTransfer && e.dataTransfer.files) || []); if (fs.length) cargar(fs); });
+      if (A.carpetaEmpresa) A.carpetaEmpresa.control($('#orCarpeta', host), null, { alCerrar: () => S.rerender() });
       $$('[data-go]', host).forEach((b) => b.onclick = () => S.show(b.dataset.go));
       $$('[data-deldoc]', host).forEach((b) => b.onclick = (e) => { e.preventDefault(); o.docs.splice(+b.dataset.deldoc, 1); if (!o.docs.length) delete o.cargado.documentos; S.save(); S.rerender(); });
       $$('[data-delarch]', host).forEach((b) => b.onclick = () => { o.archivos.splice(+b.dataset.delarch, 1); S.save(); S.rerender(); });

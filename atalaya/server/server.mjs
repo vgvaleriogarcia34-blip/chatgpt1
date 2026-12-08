@@ -1901,8 +1901,14 @@ const pesoMapa = (complejo, nImg, chars) => Math.min(6, (complejo ? 2 : 1) + Mat
 const SYSTEM_MAPA = 'Eres el asistente del Mapa societario de Atalaya 360°: ayudas a empresarios, asesorías y consultores de empresas familiares españolas a leer escrituras, socios, cuentas y riesgos de sus sociedades. Escribes en español de España, tratas de usted, con frases cortas y sin superlativos. No inventas datos, nombres, NIF, domicilios ni cifras: si algo no está en el documento o en el contexto, lo dices o devuelves null. Todo lo legal y lo fiscal es orientativo y a validar con la asesoría o el abogado de la empresa. Si te piden JSON, respondes solo con el JSON pedido.';
 route('GET', /^\/api\/mapa$/, async (req, res, body, u) => {
   mapaLeerAcceso(u);
-  const n = {}; for (const r of D.prefijo(u.id, 'mapa/')) { const p = r.clave.split('/'); if (p[2] === 'sociedades') n[p[1]] = (n[p[1]] || 0) + 1; }
-  return { empresas: n };
+  // Sociedades del mapa de cada empresa y, para la cartera, el estado de la carpeta de cada empresa (sin listas largas)
+  const n = {}, carpetas = {};
+  for (const r of D.prefijo(u.id, 'mapa/')) {
+    const p = r.clave.split('/');
+    if (p[2] === 'sociedades') n[p[1]] = (n[p[1]] || 0) + 1;
+    else if (p[2] === 'config' && p[3] === 'carpeta' && r.v && r.v.tipo) { const R = r.v.resultado || null; carpetas[p[1]] = { tipo: r.v.tipo, nombre: r.v.nombre || '', conectada: r.v.conectada || null, actualizada: r.v.actualizada || null, resultado: R ? { texto: R.texto || '', porDestino: R.porDestino || null } : null }; }
+  }
+  return { empresas: n, carpetas };
 }, { noAccess: true });
 route('GET', /^\/api\/mapa\/([\w-]{1,40})$/, async (req, res, body, u, m) => {
   mapaLeerAcceso(u); const emp = mapaEmpresa(u, m[1]), pref = mapaPref(emp), docs = {}; let bytes = 0, n = 0;
@@ -1911,6 +1917,14 @@ route('GET', /^\/api\/mapa\/([\w-]{1,40})$/, async (req, res, body, u, m) => {
 }, { noAccess: true });
 route('GET', /^\/api\/mapa\/([\w-]{1,40})\/d\/([\w-]{1,40}\/[\w.-]{1,120})$/, async (req, res, body, u, m) => {
   mapaLeerAcceso(u); const emp = mapaEmpresa(u, m[1]); return { v: D.get(u.id, mapaPref(emp) + mapaRuta(m[2])) };
+}, { noAccess: true });
+// Una colección entera de una empresa (la carpeta de la empresa lee así su registro, «archivos», sin cargar todo el mapa)
+route('GET', /^\/api\/mapa\/([\w-]{1,40})\/c\/([\w-]{1,40})$/, async (req, res, body, u, m) => {
+  mapaLeerAcceso(u); const emp = mapaEmpresa(u, m[1]);
+  if (!MAPA_COLS.includes(m[2]) || MAPA_SOLO_ESCRITURA.includes(m[2])) throw fallo(400, 'Colección no válida');
+  const pref = mapaPref(emp) + m[2] + '/', docs = {};
+  for (const r of D.prefijo(u.id, pref)) docs[r.clave.slice(pref.length)] = r.v;
+  return { docs };
 }, { noAccess: true });
 route('PUT', /^\/api\/mapa\/([\w-]{1,40})\/d\/([\w-]{1,40}\/[\w.-]{1,120})$/, async (req, res, body, u, m) => {
   const emp = mapaEmpresa(u, m[1]); return mapaEscribir(u, emp, { [m[2]]: body === null ? null : body && body.v !== undefined ? body.v : null });

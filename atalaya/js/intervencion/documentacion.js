@@ -17,42 +17,10 @@
   /* ¿Es una conversación? Dos voces o más y varios turnos */
   const esConversacion = (texto) => { try { const p = E.parse(texto); return p.hablantes.length >= 2 && p.turnos.length >= 6; } catch (e) { return false; } };
 
-  /* Sistema estratégico sin verse: abre su zona de origen en un marco oculto y le pasa los archivos */
-  const enEstrategia = (files) => new Promise((ok, ko) => {
-    const fr = document.createElement('iframe');
-    fr.src = 'estrategia.html#origen'; fr.setAttribute('aria-hidden', 'true'); fr.tabIndex = -1;
-    fr.style.cssText = 'position:fixed;width:2px;height:2px;left:-50px;top:-50px;opacity:0;border:0;pointer-events:none';
-    document.body.appendChild(fr);
-    const fin = (f, v) => { clearInterval(t); setTimeout(() => fr.remove(), 300); f(v); };
-    let n = 0;
-    const t = setInterval(async () => {
-      n++;
-      let St = null; try { St = fr.contentWindow.Atalaya && fr.contentWindow.Atalaya.strat; } catch (e) { /* aún cargando */ }
-      if (St && St.state && St.origenCargar) {
-        clearInterval(t);
-        try { const r = await St.origenCargar(files); r.TIPOS = fr.contentWindow.Atalaya.C360_TIPOS || {}; fin(ok, r); } catch (e) { fin(ko, e); }
-      } else if (n > 150) fin(ko, new Error('El sistema estratégico no ha respondido. Compruebe que su plan lo incluye y vuelva a probar.'));
-    }, 200);
-  });
-
-  /* Plantilla → mundo de personas: alta de quien no esté, con su puesto y área */
-  const aPersonas = async (rows) => {
-    const Pl = P(), k = Pl && Pl.k ? Pl.k('atalaya.personas.v1') : 'atalaya.personas.v1';
-    let st = null; try { st = JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { /* sin almacenamiento */ }
-    if (Pl) { try { const r = await Pl.loadData('personas'); if (r) st = r; } catch (e) { /* sin servidor */ } }
-    st = Object.assign({ v: 1, personas: [], puestos: [], equipos: [] }, st || {});
-    ['personas', 'puestos', 'equipos'].forEach((x) => { if (!Array.isArray(st[x])) st[x] = []; });
-    const n0 = st.personas.length, q0 = st.puestos.length, id = (p) => p + Math.random().toString(36).slice(2, 9);
-    rows.filter((r) => r.nombre && String(r.nombre).trim()).forEach((r) => {
-      const nombre = String(r.nombre).trim(), area = r.area ? String(r.area).trim() : '', pu = r.puesto ? String(r.puesto).trim() : '';
-      let q = pu ? st.puestos.find((x) => x.nombre.toLowerCase() === pu.toLowerCase()) : null;
-      if (pu && !q) { q = { id: id('q'), nombre: pu, area, mision: '', disc: null, roles: [], critico: false, sucesor: '' }; st.puestos.push(q); }
-      if (!st.personas.some((x) => x.nombre.toLowerCase() === nombre.toLowerCase())) st.personas.push({ id: id('p'), nombre, puestoId: q ? q.id : '', area, responsable: '', alta: hoy(), consentimiento: false });
-    });
-    try { localStorage.setItem(k, JSON.stringify(st)); } catch (e) { /* sin almacenamiento */ }
-    if (Pl) { try { await Pl.saveData('personas', st); } catch (e) { /* queda en local */ } }
-    return { personas: st.personas.length - n0, puestos: st.puestos.length - q0 };
-  };
+  /* Sistema estratégico sin verse y plantilla → personas: los mismos que usa la carpeta de la empresa (js/carpeta-empresa.js) */
+  const CE = () => A.carpetaEmpresa;
+  const enEstrategia = (files) => CE().enEstrategia(files);
+  const aPersonas = (rows) => CE().aPersonas(rows);
 
   /* Subir y repartir */
   async function subir(files, host) {
@@ -96,6 +64,25 @@
     toast(`${pl(ok, 'pieza repartida', 'piezas repartidas')}${mal ? ` · ${pl(mal, 'archivo sin cargar', 'archivos sin cargar')}` : ''}.`);
   }
 
+  /* Carpeta de la empresa: las transcripciones de la carpeta entran por la misma puerta que las subidas a mano (V.cruce.nuevaTr),
+     pendientes de «¿Quién es quién?». Si el archivo ha cambiado, se sustituye la transcripción que salió de él. */
+  if (CE()) CE().manejar('transcripcion', async (items) => {
+    const ST = S(), C = V.cruce, fase = ST.faseSubida || 'primera', out = [], nuevas = [], filas = [];
+    for (const it of items) {
+      ST.transcripciones = (ST.transcripciones || []).filter((t) => t.archivo !== it.id);
+      let texto = ''; try { texto = await E.leerArchivo(it.file); } catch (e) { /* sin texto */ }
+      const t = texto ? C.nuevaTr(it.file.name.replace(/\.[^.]+$/, ''), texto, C.fechaDelNombre(it.file.name), fase, { archivo: it.id }) : null;
+      if (t) { t.archivo = it.id; nuevas.push(t); out.push({ id: it.id, estado: 'procesado', det: `${pl(t.turnos.length, 'turno', 'turnos')} de palabra · pendiente de «¿Quién es quién?»` }); filas.push({ nombre: it.ruta, que: 'Conversación', destino: 'Escucha · ' + (C.FASE_N[t.momento] || 'Diagnóstico inicial'), det: 'De la carpeta de la empresa · confirme quién es quién', ir: 'escucha' }); }
+      else out.push({ id: it.id, estado: 'error', det: 'No tiene texto o ya estaba cargada' });
+    }
+    if (nuevas.length) C.procesar(nuevas);
+    const L = lista(), fecha = new Date().toISOString();
+    filas.slice().reverse().forEach((x) => L.unshift(Object.assign({ id: uid(), fecha }, x)));
+    ST.documentacion = L.slice(0, 200); if (filas.length) ST.docUltima = fecha;
+    guardar(); render();
+    return out;
+  });
+
   /* ---------- Vista ---------- */
   VISTAS.documentacion = (host) => {
     const ST = S(), L = lista(), C = V.cruce, ult = ST.docUltima;
@@ -103,6 +90,7 @@
     host.innerHTML = `<section class="glass pad stack">
       <div class="eyebrow">Documentación de la empresa</div>
       <h3 style="margin:0">Súbalo todo aquí: Atalaya lo lleva a su sitio</h3>
+      <div id="dcCarpeta"></div>
       <ol class="small dc-pasos"><li><b>Pida</b> a la empresa lo de la lista de la derecha.</li><li><b>Súbalo</b> aquí, todo junto: no hace falta separarlo.</li><li><b>Revise</b> la tabla de abajo: dice qué es cada archivo y adónde ha ido.</li></ol>
       <div class="dc-grid">
         <div class="stack">
@@ -118,6 +106,7 @@
       <div class="row"><h4 style="margin:0">Adónde ha ido cada archivo</h4><span class="spacer"></span>${L.length ? `<span class="small muted">Última subida: ${ult ? fCorta(ult.slice(0, 10)) : '—'}</span>` : ''}</div>
       ${L.length ? `<div class="table-wrap"><table class="ms-tab"><thead><tr><th style="text-align:left">Archivo</th><th style="text-align:left">Qué es</th><th style="text-align:left">Adónde ha ido</th><th style="text-align:left">Detalle</th><th>Fecha</th></tr></thead><tbody>${L.map((x) => `<tr class="${x.err ? 'dc-err' : ''}"><td style="text-align:left">${esc(x.nombre)}</td><td style="text-align:left">${esc(x.que)}</td><td style="text-align:left">${x.ir ? `<a href="#${x.ir}" data-dcir="${x.ir}">${esc(x.destino)}</a>` : x.href ? `<a href="${esc(x.href)}">${esc(x.destino)}</a>` : esc(x.destino)}</td><td style="text-align:left" class="small">${esc(x.det)}</td><td>${fCorta(String(x.fecha).slice(0, 10))}</td></tr>`).join('')}</tbody></table></div>` : '<p class="small muted">Todavía no ha subido nada. Empiece por las conversaciones de la primera sesión y las cuentas del último año.</p>'}
     </section>`;
+    if (CE()) CE().control($('#dcCarpeta', host), null, { alCerrar: () => render() });
     const inp = $('#dcFile', host), drop = $('#dcDrop', host);
     inp.onchange = (e) => { const fs = [...(e.target.files || [])]; e.target.value = ''; if (fs.length) subir(fs, host); };
     ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));

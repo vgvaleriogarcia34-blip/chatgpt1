@@ -38,6 +38,8 @@ function respuesta(body) {
     const c = linea('CONSULTOR'), e = linea('EMPRESA');
     return JSON.stringify({ respuestas: [qs[0] && { k: qs[0].k, respuesta: 'Respuesta sacada del consultor', cita: c }, qs[1] && { k: qs[1].k, respuesta: 'Respuesta de la empresa', cita: e }].filter(Boolean) });
   }
+  // Carpeta de la empresa: clasificación de un archivo dudoso. El archivo de prueba lleva «TIPO_PRUEBA=<tipo>»; sin marca, documento
+  if (/Clasifique este archivo de la carpeta/.test(t)) { const m = t.match(/TIPO_PRUEBA=(\w+)/); return JSON.stringify({ tipo: m ? m[1] : 'documento' }); }
   if (/SOLO JSON/i.test(t)) return '{}';
   return 'Respuesta de prueba del asistente: sin datos reales.';
 }

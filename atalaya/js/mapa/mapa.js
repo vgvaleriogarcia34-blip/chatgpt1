@@ -1728,7 +1728,12 @@ function abrirNota(id){const nt=(ST.not||[]).find(x=>x.id===id);if(!nt)return;co
 let colaOrigen='';
 const AC=()=>window.AtalayaCarpeta;
 // Clasificador del mapa: escrituras (PDF e imágenes) y cuentas (Excel o PDF con nombre de cuentas); lo demás, no reconocido
-const TIPO_ARCH=n=>/\.(pdf|jpe?g|png|webp)$/i.test(n)?(/cuentas|balance|pyg|p[eé]rdidas|ganancias/i.test(n.split('/').pop())?'cuentas':'escritura'):/\.(xlsx|xls|csv)$/i.test(n)?'cuentas':null;
+const TIPO_ARCH0=n=>/\.(pdf|jpe?g|png|webp)$/i.test(n)?(/cuentas|balance|pyg|p[eé]rdidas|ganancias/i.test(n.split('/').pop())?'cuentas':'escritura'):/\.(xlsx|xls|csv)$/i.test(n)?'cuentas':null;
+// La carpeta es la de la empresa (js/carpeta-empresa.js): el mapa solo toma lo que el reparto común le da (escrituras; y las
+// cuentas en el plan Mapa societario). Listados, plantilla, transcripciones y documentos son de los demás mundos.
+const CE=()=>window.Atalaya&&window.Atalaya.carpetaEmpresa;
+const TIPO_ARCH=n=>CE()?CE().destinoMapa(n):TIPO_ARCH0(n);
+const soloMapaPlan=()=>{const PL=window.Atalaya&&window.Atalaya.platform;return !!(PL&&PL.soloMapa&&PL.soloMapa())};
 const empCarpeta=()=>(window.A360.empresa||{}).id||'principal';
 const cfgCarpeta=()=>ST.cfgCarpeta||{};
 const GCFG=()=>AC()?AC().google():null;
@@ -1746,12 +1751,19 @@ async function actualizarCarpeta(){
   if(!L)return null;return procesarCarpeta(L)}
 async function procesarCarpeta(L){
   const C=cfgCarpeta();
-  const res=await AC().comparar(L,{clasificar:TIPO_ARCH,registro:(ST.arc||[]).filter(a=>!a.destino||['escritura','cuentas'].includes(a.destino)),enCurso:(id,hh)=>COLA.some(it=>it.ctx.archivo&&it.ctx.archivo.id===id&&it.ctx.archivo.huella===hh&&it.estado!=='saltada')});
-  const txt=res.texto,noRec=res.noReconocidos;
-  await cfgCarpetaGuardar({actualizada:new Date().toISOString(),resultado:{texto:txt,nuevos:res.nuevos.length,modificados:res.modificados.length,iguales:res.iguales,no_reconocidos:noRec.slice(0,40)}});
+  // Registro común de la empresa: lo que otro mundo ya cargó no vuelve a entrar; una escritura que la carpeta de la empresa dejó
+  // «pendiente» para el mapa sí (con su lectura anterior, si la hubo, para sustituir lo que salió de ella)
+  const regMapa=(ST.arc||[]).map(a=>a.estado==='pendiente'&&['escritura','cuentas'].includes(a.destino)?(a.antes||null):a).filter(Boolean);
+  const res=await AC().comparar(L,{clasificar:TIPO_ARCH,registro:regMapa,enCurso:(id,hh)=>COLA.some(it=>it.ctx.archivo&&it.ctx.archivo.id===id&&it.ctx.archivo.huella===hh&&it.estado!=='saltada')});
+  let txt=res.texto,noRec=res.noReconocidos,otros=[];
+  // Lo que es de otros mundos no es «no reconocido»: se dice adónde va (o que el plan no lo incluye)
+  if(CE()){otros=noRec.filter(r=>CE().otroMundo(r));noRec=noRec.filter(r=>!otros.includes(r));
+    if(otros.length){const k=noRec.length;txt=`${res.nuevos.length} ${res.nuevos.length===1?'nuevo':'nuevos'} · ${res.modificados.length} ${res.modificados.length===1?'modificado':'modificados'} · ${res.iguales} sin cambios${k?` · ${k} ${k===1?'no reconocido':'no reconocidos'}`:''} · ${otros.length} ${soloMapaPlan()?(otros.length===1?'no incluido en su plan':'no incluidos en su plan'):(otros.length===1?'para otro mundo':'para otros mundos')}`}}
+  const nomOtro=r=>{const d=CE().otroMundo(r),D=CE().DEST(d);return `${r} (${D.n.toLowerCase()})`};
+  await cfgCarpetaGuardar({actualizada:new Date().toISOString(),resultado:{texto:txt,nuevos:res.nuevos.length,modificados:res.modificados.length,iguales:res.iguales,no_reconocidos:noRec.slice(0,40),otros:otros.slice(0,40).map(nomOtro),no_incluidos:soloMapaPlan(),origen:'mapa'}});
   await log(`Carpeta «${C.nombre||'carpeta'}» actualizada: ${txt}`);
   const pasan=[...res.nuevos,...res.modificados];
-  colaOrigen=`Carpeta «${C.nombre||'carpeta'}»: ${txt}.`+(noRec.length?` No reconocidos (se saltan): ${noRec.slice(0,6).join(', ')}${noRec.length>6?'…':''}.`:'');
+  colaOrigen=`Carpeta «${C.nombre||'carpeta'}»: ${txt}.`+(noRec.length?` No reconocidos (se saltan): ${noRec.slice(0,6).join(', ')}${noRec.length>6?'…':''}.`:'')+(otros.length?(soloMapaPlan()?` No incluido en su plan (no son escrituras ni cuentas): ${otros.slice(0,6).map(nomOtro).join(', ')}${otros.length>6?'…':''}.`:` Para otros mundos (se reparten con «Actualizar desde la carpeta» de la empresa): ${otros.slice(0,6).join(', ')}${otros.length>6?'…':''}.`):'');
   if(!pasan.length){toast(`Carpeta al día: ${txt}. No hace falta leer nada.`);pintarCarpeta();return res}
   for(const p of pasan){let f;try{f=await p.archivo()}catch(e){toast('No se ha podido descargar '+p.ruta);continue}
     encolar([f],{archivo:{id:p.id,ruta:p.ruta,huella:p.huella,destino:p.destino,prev:p.previo?{esc:p.previo.esc||null,fecha:p.previo.fecha||null}:null},tipo:p.destino})}
@@ -1764,7 +1776,8 @@ async function limpiarProcedencia(it,escId){const a=it.ctx&&it.ctx.archivo;if(!a
   for(const n of (ST.not||[]))if(n.archivo===a.id)await db.doc('notas/'+n.id).delete();
   const e=a.prev.esc&&ST.esc.find(x=>x.id===a.prev.esc);if(e&&e.id!==escId&&e.paginas)for(const n of e.paginas.ok)await db.doc(`paginas/${e.id}_${n}`).delete()}
 function pintarCarpeta(){const b=$('#btnCarpeta');if(!b)return;const C=cfgCarpeta(),blq=carpetaBloqueada();
-  $('#carpetaTxt').textContent=blq?'Carpeta: no disponible':C.tipo?`Carpeta: ${C.nombre||'conectada'}${C.actualizada?' · '+fechaHora(C.actualizada):''}`:'Carpeta: sin conectar';
+  const pend=(ST.arc||[]).filter(a=>a.estado==='pendiente'&&['escritura','cuentas'].includes(a.destino)).length;
+  $('#carpetaTxt').textContent=blq?'Carpeta: no disponible':C.tipo?`Carpeta: ${C.nombre||'conectada'}${C.actualizada?' · '+fechaHora(C.actualizada):''}${pend?` · ${pend} por leer`:''}`:'Carpeta: sin conectar';
   b.title=blq||(C.tipo?`Carpeta conectada${C.tipo==='drive'?' de Google Drive':''}: ${C.nombre}. ${C.resultado?C.resultado.texto:''}`:'Conectar la carpeta con los documentos del grupo');
   const a=$('#btnCarpetaAct');a.hidden=!C.tipo||!!blq}
 function abrirCarpeta(){
@@ -1779,6 +1792,8 @@ function abrirCarpeta(){
     blq?h('p',{class:'aviso-modo',text:blq}):(AC().soporte&&AC().soporte())?h('p',{class:'aviso-modo',text:AC().soporte()}):null,
     hay?h('dl',{class:'ficha'},h('dt',{text:'Carpeta'}),h('dd',{text:`${C.nombre}${C.tipo==='drive'?' (Google Drive)':' (este ordenador)'}`}),h('dt',{text:'Última actualización'}),h('dd',{text:C.actualizada?fechaHora(C.actualizada):'Todavía no'}),h('dt',{text:'Último resultado'}),h('dd',{id:'carpetaResultado',text:R?R.texto:'—'})):null,
     R&&R.no_reconocidos&&R.no_reconocidos.length?h('p',{class:'nota',text:'No reconocidos (no son escrituras ni cuentas; se saltan): '+R.no_reconocidos.join(', ')}):null,
+    R&&R.otros&&R.otros.length?h('p',{class:'nota',id:'carpetaOtros',text:(soloMapaPlan()?'No incluido en su plan (su plan solo abre el Mapa societario): ':'Para otros mundos: ')+R.otros.join(', ')}):null,
+    CE()&&!soloMapaPlan()?h('p',{class:'nota',text:'Es la carpeta de la empresa: la misma que alimenta los demás mundos. El mapa toma de ella las escrituras; las cuentas, los listados, la plantilla y las transcripciones se reparten con «Actualizar desde la carpeta» en la cartera, en Origen de datos o en la Documentación de la auditoría.'}):null,
     h('div',{class:'fila'},hay?bAct:null,bLocal,bDrive,bDes),
     !window.showDirectoryPicker?h('p',{class:'nota',text:'Su navegador no permite recordar una carpeta: en cada actualización tendrá que elegirla de nuevo.'}):null,
     C.tipo==='drive'?h('p',{class:'nota',text:'Con Google Drive se pide el permiso mínimo (solo los archivos que usted elige o que Atalaya abre); el acceso se queda en este navegador.'}):null,
@@ -1859,7 +1874,7 @@ async function arrancar(){
   db.doc('config/general').onSnapshot(s=>{const d=(s&&s.data&&s.data())||{};ST.cfg=d;ST.carpetaGrupo='';ST.ultAct=d.ultima_actualizacion||null;pintarUltAct();programar()});
   db.doc('config/carpeta').onSnapshot(s=>{ST.cfgCarpeta=(s&&s.data&&s.data())||{};pintarCarpeta()});
   db.doc('config/estrategia').onSnapshot(s=>{const d=s&&s.data&&s.data();if(d){ST.cfgEst=d;ST.estAct=d.actualizado?String(d.actualizado).slice(0,16).replace('T',' '):null;programar()}});
-  for(const [col,k] of Object.entries(COLS)){db.collection(col).onSnapshot(snap=>{ST[k]=snap.docs.map(d=>({id:d.id,...d.data()}));if(k==='soc')ST._cargado=true;programar()},err=>{toast('Error al leer '+col+': '+(err.message||err.code))})}
+  for(const [col,k] of Object.entries(COLS)){db.collection(col).onSnapshot(snap=>{ST[k]=snap.docs.map(d=>({id:d.id,...d.data()}));if(k==='soc')ST._cargado=true;if(k==='arc')pintarCarpeta();programar()},err=>{toast('Error al leer '+col+': '+(err.message||err.code))})}
   const AT=window.Atalaya;if(AT&&AT.assistant&&window.top===window.self)AT.assistant.init({page:'mapa'});
   window.A360.listo=true;
 }
