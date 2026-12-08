@@ -3013,6 +3013,13 @@ function serveStatic(req, res, url) {
           res.end(req.method === 'HEAD' ? undefined : html);
         });
       }
+      // El código y los estilos se revalidan siempre (no-cache + If-Modified-Since → 304): sin esto el navegador podía seguir
+      // usando un JS antiguo con un HTML nuevo tras un despliegue, y los botones nuevos no hacían nada
+      if (/^(text\/javascript|text\/css)/.test(tipo)) {
+        h['Cache-Control'] = 'no-cache';
+        const ims = Date.parse(req.headers['if-modified-since'] || '');
+        if (ims && Math.floor(st.mtimeMs / 1000) * 1000 <= ims) { res.writeHead(304, h); return res.end(); }
+      }
       // Rangos de bytes (los vídeos los piden para avanzar y Safari los exige)
       h['Accept-Ranges'] = 'bytes';
       let a = 0, b = st.size - 1, code = 200;
