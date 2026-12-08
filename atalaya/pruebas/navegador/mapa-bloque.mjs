@@ -4,7 +4,7 @@
 // página: las lecturas vuelven y, al añadir otra vez los archivos, no se leen de nuevo → un solo borrador del mapa con el
 // resumen, lo que no cuadra y la escritura que no se pudo leer (nada escrito en el mapa todavía) → se desmarca un hallazgo →
 // «Crear el mapa» → 3 sociedades sin repetir, páginas guardadas y «líneas a corregir» ordenadas → empresa modelo sin IA →
-// 390 px sin desplazamiento horizontal.
+// 390 px sin desplazamiento horizontal → con un límite de espacio pequeño, «Páginas guardadas: X de Y» y por qué.
 // Uso: node pruebas/navegador/mapa-bloque.mjs [carpeta de capturas]
 import fs from 'node:fs';
 import os from 'node:os';
@@ -80,9 +80,9 @@ try {
   await p.click('#vacioGrupoGuardar');
   await p.waitForFunction(() => document.querySelector('#titMapa em') && document.querySelector('#titMapa em').textContent.includes('Grupo Alba'), null, { timeout: 10000 });
 
-  // La 4.ª consulta de IA se queda sin cuota (429), como cuando se acaba la IA del día
+  // La 4.ª y la 7.ª consultas de IA se quedan sin cuota (429), como cuando se acaba la IA del día
   let consultas = 0, con429 = true;
-  await p.route('**/api/mapa/principal/ia', (ruta) => { consultas++; if (con429 && consultas === 4) return ruta.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ error: 'Ha llegado al límite diario de IA de su cuenta (prueba).' }) }); return ruta.continue(); });
+  await p.route('**/api/mapa/principal/ia', (ruta) => { consultas++; if (con429 && (consultas === 4 || consultas === 7)) return ruta.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ error: 'Ha llegado al límite diario de IA de su cuenta (prueba).', cuota: 'cuenta-dia', creditos: 0, necesarios: 2 }) }); return ruta.continue(); });
 
   await T.paso('ocho escrituras: «Leer todas» con la estimación total (lectura, borrador y líneas a corregir)', async () => {
     const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('#vacioSubir')]);
@@ -105,37 +105,45 @@ try {
     await p.waitForSelector('#colaPausa', { timeout: 30000 });
     const t = await p.textContent('#colaPausa');
     afirmar(t.includes('Sin IA disponible: faltan 4 escrituras. Puede seguir cuando haya cuota o créditos.'), 'aviso: ' + t);
+    afirmar(/Saldo de créditos de IA: 0 \(hacen falta unos 2\)/.test(t) && /comprar créditos/.test(t), 'saldo de créditos en la pausa: ' + t);
     afirmar(/3 de 7 leídas/.test(await p.textContent('#colaProgresoTxt')), 'progreso en pausa: ' + await p.textContent('#colaProgresoTxt'));
     afirmar(lecturas().length === 3, 'lecturas antes de la pausa: ' + lecturas().join(', '));
     afirmar(await p.isVisible('#colaSeguir') && !(await p.$('#colaEmpezar')), 'falta «Seguir leyendo»');
     await capt(p, 'pausa-sin-ia-1440.png');
     await a390(p, 'pausa-sin-ia-390.png', 'pausa a 390 px');
     const g = await nadaEscrito(p, 'en la pausa');
-    afirmar(g === 'error,propuesta,propuesta,propuesta', 'deben quedar guardadas las 3 lecturas y la que no se pudo abrir: ' + g);
+    afirmar(g === 'error,pendiente,pendiente,pendiente,pendiente,propuesta,propuesta,propuesta', 'deben quedar guardadas las 3 lecturas, las 4 sin leer y la que no se pudo abrir: ' + g);
   });
 
-  await T.paso('se sigue leyendo sin volver a leer nada y al terminar se abre un solo borrador del mapa', async () => {
-    con429 = false;
+  await T.paso('«Seguir leyendo» no vuelve a leer nada; la IA se acaba otra vez y faltan 2', async () => {
     await p.click('#colaSeguir');
-    await p.waitForSelector('#colaBorResumen', { timeout: 40000 });
+    await p.waitForFunction(() => /faltan 2 escrituras/.test((document.querySelector('#colaPausa') || {}).textContent || ''), null, { timeout: 30000 });
     const L = lecturas();
-    afirmar(L.length === 7 && new Set(L).size === 7, 'cada escritura se lee una vez: ' + L.join(', '));
-    afirmar(!L.includes('alba-ilegible.pdf'), 'la dañada no debe ir a la IA');
-    await nadaEscrito(p, 'con el borrador abierto');
+    afirmar(L.length === 5 && new Set(L).size === 5, 'cada escritura se lee una vez: ' + L.join(', '));
+    afirmar(/5 de 7 leídas/.test(await p.textContent('#colaProgresoTxt')), 'el progreso sigue la misma tanda: ' + await p.textContent('#colaProgresoTxt'));
+    await nadaEscrito(p, 'en la segunda pausa');
   });
 
-  await T.paso('al cerrar la página, las lecturas vuelven; al añadir los archivos no se leen otra vez', async () => {
+  await T.paso('al cerrar la página: vuelven las 5 leídas y se avisa de las 2 que faltan; al añadir los archivos solo se leen esas 2', async () => {
+    con429 = false;
     await p.reload();
     await p.waitForSelector('#colaChip:not([hidden])', { timeout: 15000 });
-    afirmar(/7 leídas · borrador del mapa listo/.test(await p.textContent('#colaChip')), 'chip: ' + await p.textContent('#colaChip'));
+    afirmar(/5 leídas · faltan 2 por leer: vuelva a añadir sus archivos/.test(await p.textContent('#colaChip')), 'chip: ' + await p.textContent('#colaChip'));
     const c = await cola(p);
-    afirmar(c.filter((x) => x.estado === 'propuesta' && x.sinArchivo).length === 7 && c.filter((x) => x.estado === 'error').length === 1, 'cola recuperada: ' + JSON.stringify(c));
-    const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('#vacioSubir')]);
-    await fc.setFiles(rutas);
-    await p.waitForFunction(() => { const c = window.A360.cola(); return c.length === 8 && c.filter((x) => x.estado === 'propuesta' && !x.sinArchivo).length === 7; }, null, { timeout: 30000 });
-    afirmar(lecturas().length === 7, 'se ha vuelto a leer: ' + lecturas().length);
-    await p.click('#colaBorrador');
-    await p.waitForSelector('#colaBorResumen');
+    afirmar(c.filter((x) => x.estado === 'propuesta' && x.sinArchivo).length === 5 && c.filter((x) => x.estado === 'falta_archivo').length === 2 && c.filter((x) => x.estado === 'error').length === 1, 'cola recuperada: ' + JSON.stringify(c));
+    await p.click('#colaChip');
+    await p.waitForSelector('#dlgCola[open] #colaFaltaArchivo');
+    afirmar(/Faltan 2 escrituras por leer/.test(await p.textContent('#colaFaltaArchivo')), 'aviso de las que faltan');
+    afirmar(/sin las 2 que faltan/.test(await p.textContent('#colaBorrador')), 'el borrador no debe ofrecerse como completo: ' + await p.textContent('#colaBorrador'));
+    await p.setInputFiles('#colaFichero', rutas);
+    await p.waitForFunction(() => { const c = window.A360.cola(); return c.length === 8 && c.filter((x) => x.estado === 'propuesta' && !x.sinArchivo).length === 5 && c.filter((x) => x.estado === 'pendiente').length === 2; }, null, { timeout: 30000 });
+    afirmar(lecturas().length === 5, 'se ha vuelto a leer: ' + lecturas().length);
+    await p.click('#colaEmpezar');
+    await p.waitForSelector('#colaBorResumen', { timeout: 40000 });
+    const L = lecturas();
+    afirmar(L.length === 7 && new Set(L).size === 7, 'cada escritura se lee una sola vez en total: ' + L.join(', '));
+    afirmar(!L.includes('alba-ilegible.pdf'), 'la dañada no debe ir a la IA');
+    await nadaEscrito(p, 'con el borrador abierto');
   });
 
   await T.paso('borrador: resumen, lo que no cuadra, la escritura que no se pudo leer y la vista previa (nada escrito)', async () => {
@@ -223,8 +231,46 @@ try {
     await p.evaluate(() => { sessionStorage.removeItem('atalaya.empresa.tab'); localStorage.removeItem('atalaya.empresa.activa'); });
   });
 
-  await T.paso('sin errores de consola', async () => { const e = errores.filter((x) => !/status of 429|Invalid PDF|PDF|pdf/.test(x)); afirmar(!e.length, e.join('\n')); });
+  await T.paso('sin errores de consola', async () => { const e = errores.filter((x) => !/status of 429|Invalid PDF structure/.test(x)); afirmar(!e.length, e.join('\n')); });
 } finally {
-  await nav.close(); await S.parar(); await IA.cerrar(); fs.rmSync(DIR, { recursive: true, force: true });
+  await nav.close(); await S.parar();
+}
+
+// Límite de espacio por empresa (MAPA_MAX_EMPRESA_MB) pequeño: el borrador avisa de cuántas páginas caben y, al crear el
+// mapa, se dice cuántas se han guardado y por qué no el resto (los datos sí entran)
+const LARGA = ['alba-poderes-larga.pdf', Array.from({ length: 12 }, (_, i) => pagina(`ESCRITURA DE PODERES DE ALBA PATRIMONIAL PRUEBA, S.L. Pagina ${i + 1}. En Madrid, a 5 de mayo de 2024.`)),
+  { sociedad: H, tipo: 'poder', fecha: '2024-05-05', protocolo: '800/2024', socios_despues: [], riesgos: [], resumen: 'Poderes (prueba).' }];
+fs.writeFileSync(path.join(DIR, LARGA[0]), pdfTexto(LARGA[1])); tabla[LARGA[0]] = LARGA[2]; tabla.__espera = 0;
+const S2 = await arrancarServidor({ ANTHROPIC_BASE_URL: IA.url, IA_DIARIA_PRUEBA: '300', MAPA_MAX_EMPRESA_MB: '0.5' });
+const nav2 = await abrirNavegador();
+try {
+  const { pagina: p, errores } = await nuevaPagina(nav2, S2.url);
+  await alta(p, 'bloque-espacio@example.com');
+  await T.paso('límite de espacio: el borrador dice cuántas páginas caben y «Páginas guardadas: X de Y» explica el resto', async () => {
+    await p.goto('/mapa.html'); await p.waitForSelector('#vacio:not([hidden])', { timeout: 15000 });
+    const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('#vacioSubir')]);
+    await fc.setFiles([rutas[0], rutas[1], path.join(DIR, LARGA[0])]);
+    await p.waitForSelector('#colaEmpezar', { timeout: 30000 });
+    await p.click('#colaEmpezar');
+    await p.waitForSelector('#colaBorResumen', { timeout: 40000 });
+    const e = await p.textContent('#colaEspacio');
+    afirmar(/Páginas que se guardarán como imagen: unas 15 de 15/.test(e) && /Con ese límite caben unas \d+ páginas más/.test(e) && /ampliar el límite/.test(e), 'aviso de espacio: ' + e);
+    await p.click('#colaCrear');
+    await p.waitForSelector('#lineasLista', { timeout: 60000 });
+    const t = await p.textContent('#lotePaginas'), m = t.match(/Páginas guardadas: (\d+) de (\d+)\./);
+    afirmar(m && +m[1] < +m[2] && +m[2] === 15 && /ha llegado a su límite de espacio/.test(t) && /los datos de esas escrituras sí están en el mapa/.test(t), 'páginas: ' + t);
+    const d = (await (await p.request.get('/api/mapa/principal')).json());
+    afirmar(d.bytes <= 0.5 * 1024 * 1024, 'el mapa pasa del límite: ' + d.bytes);
+    afirmar(Object.keys(d.docs).filter((k) => k.startsWith('sociedades/')).length === 2 && Object.keys(d.docs).filter((k) => k.startsWith('escrituras/')).length === 3, 'los datos deben entrar aunque falten páginas');
+    // Medida para el dueño: tamaño de cada página guardada
+    const esc = Object.entries(d.docs).filter(([k]) => k.startsWith('escrituras/')), kb = [];
+    for (const [k, v] of esc) for (const n of (v.paginas || {}).ok || []) { const g = (await (await p.request.get(`/api/mapa/principal/d/paginas/${k.split('/')[1]}_${n}`)).json()).v; kb.push(Math.round(JSON.stringify(g).length / 1024)); }
+    const media = Math.round(kb.reduce((a, x) => a + x, 0) / (kb.length || 1));
+    console.log(`        guardadas ${m[1]} de ${m[2]} con MAPA_MAX_EMPRESA_MB=0.5 · KB por página guardada: ${kb.join(', ')} (media ${media} KB; unas ${Math.floor(1024 / (media || 1))} páginas por MB)`);
+    await capt(p, 'limite-espacio-1440.png');
+  });
+  await T.paso('sin errores de consola (límite de espacio)', async () => { const e = errores.filter((x) => !/status of 413/.test(x)); afirmar(!e.length, e.join('\n')); });
+} finally {
+  await nav2.close(); await S2.parar(); await IA.cerrar(); fs.rmSync(DIR, { recursive: true, force: true });
 }
 T.fin();
