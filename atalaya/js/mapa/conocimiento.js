@@ -37,6 +37,57 @@
       { art: 'Art. 66', que: 'Prescripción a los cuatro años.', efecto: 'Marca qué ejercicios hay que tener documentados.' }
     ] }
   ],
+  /* Criterio para juzgar lo que se lee en las escrituras: SOLO los tres textos mercantiles (Ley de Sociedades de Capital,
+     Reglamento del Registro Mercantil y Código de Comercio). Las leyes fiscales (LIS, LGT) son para las pestañas fiscales y
+     la inspección tributaria, nunca para llamar irregular algo de una escritura. Tres clases:
+      · incumplimiento: se incumple un artículo concreto de estos textos, el Registro lo rechazaría (calificación negativa)
+        o es ilegal o no pertinente. Cita norma y artículo y el pasaje. Es la única clase que es un riesgo con peso.
+      · revisar: la escritura es válida, pero con estos textos se prevé una consecuencia concreta (p. ej. un cargo con plazo
+        vencido que hay que renovar, art. 221 LSC). Cita el artículo.
+      · nota: observación sin incumplimiento (lo aceptó el notario y lo inscribió el Registro, una formalidad, una redacción
+        poco habitual). Sin peso, aparte, nunca en rojo.
+     Una conclusión sin un artículo válido de esta lista no puede ser incumplimiento ni riesgo a revisar: se queda en nota.
+     Lista orientativa de artículos, a validar con la asesoría. */
+  ESCRITURAS: {
+    libros: {
+      lsc: { norma: 'Ley de Sociedades de Capital', ref: 'Real Decreto Legislativo 1/2010', sigla: 'LSC' },
+      rrm: { norma: 'Reglamento del Registro Mercantil', ref: 'Real Decreto 1784/1996', sigla: 'RRM' },
+      ccom: { norma: 'Código de Comercio', ref: 'Real Decreto de 22 de agosto de 1885', sigla: 'CCom' }
+    },
+    articulos: [
+      ['lsc', '20–22', 'Constitución en escritura pública, inscripción y contenido de la escritura de constitución.'],
+      ['lsc', '23 y 28–29', 'Contenido de los estatutos; pactos reservados no oponibles a la sociedad.'],
+      ['lsc', '58–59 y 78', 'Aportaciones y desembolso íntegro de las participaciones de la limitada.'],
+      ['lsc', '90–91', 'Participaciones sociales: no son valores ni se representan en títulos.'],
+      ['lsc', '104–106', 'Libro registro de socios; la transmisión de participaciones consta en documento público.'],
+      ['lsc', '107–112', 'Transmisión voluntaria de participaciones; cláusulas estatutarias prohibidas (art. 108).'],
+      ['lsc', '159–160 y 164', 'Junta general: competencias y junta ordinaria en los seis meses siguientes al cierre.'],
+      ['lsc', '166–178', 'Convocatoria de la junta, plazos, forma y junta universal.'],
+      ['lsc', '198–200', 'Mayorías en la sociedad limitada (ordinaria, legal reforzada y estatutaria reforzada).'],
+      ['lsc', '209–214', 'Órgano de administración: modos de organizarlo, requisitos y nombramiento por la junta.'],
+      ['lsc', '215', 'Inscripción del nombramiento de administradores.'],
+      ['lsc', '217–220', 'Retribución de los administradores según los estatutos.'],
+      ['lsc', '221–224', 'Duración del cargo (indefinido o con plazo; en la anónima, como mucho seis años), caducidad y cese.'],
+      ['lsc', '233–234', 'Representación de la sociedad y ámbito del poder de representación.'],
+      ['lsc', '253, 272 y 279', 'Formulación, aprobación y depósito de las cuentas anuales.'],
+      ['lsc', '282', 'Cierre de la hoja registral por falta de depósito de cuentas.'],
+      ['lsc', '285–290', 'Modificación de estatutos: acuerdo, escritura e inscripción.'],
+      ['lsc', '295–316', 'Aumento de capital; derecho de preferencia (arts. 304–308).'],
+      ['lsc', '317–342', 'Reducción de capital.'],
+      ['lsc', '363–367', 'Causas de disolución y responsabilidad de los administradores.'],
+      ['rrm', '4, 6 y 7', 'Inscripción obligatoria, legalidad y legitimación (el contenido del Registro se presume exacto y válido).'],
+      ['rrm', '58–62 y 64', 'Calificación del registrador y subsanación de defectos.'],
+      ['rrm', '94', 'Qué se inscribe en la hoja de la sociedad (nombramientos, ceses, poderes y su revocación).'],
+      ['rrm', '138–148', 'Nombramiento, aceptación, plazo, caducidad, dimisión, cese y separación de administradores; inscripción.'],
+      ['rrm', '175–178', 'Primera inscripción de la limitada: circunstancias, contenido de los estatutos, denominación y objeto social.'],
+      ['rrm', '191–193', 'Nombramiento de administradores de la limitada y circunstancias de su inscripción.'],
+      ['rrm', '365–378', 'Depósito de cuentas y cierre registral.'],
+      ['ccom', '16–24', 'Registro Mercantil: inscripción, calificación, presunción de exactitud y oponibilidad.'],
+      ['ccom', '25–30', 'Contabilidad ordenada, libros, legalización y conservación seis años.'],
+      ['ccom', '34–41', 'Cuentas anuales.'],
+      ['ccom', '42', 'Grupo de sociedades y consolidación.']
+    ]
+  },
   // Política fiscal por año (tipos del impuesto sobre sociedades). Hipótesis de trabajo según la reforma de la Ley 7/2024: a validar con la asesoría.
   FISCAL: [
     { ano: 2024, general: 25, reducida: 25, micro1: 23, micro2: 23, micro_tramo: 50000, umbral_micro: 1e6, umbral_reducida: 1e7, bins_pct: 70, bins_min: 1e6, gf_pct: 30, gf_min: 1e6, div_exencion: 95, nota: 'A validar con la asesoría' },

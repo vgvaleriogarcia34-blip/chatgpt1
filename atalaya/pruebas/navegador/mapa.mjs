@@ -24,9 +24,12 @@ try {
   await T.paso('subir una escritura ficticia y ver la propuesta de la IA', async () => {
     const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('#vacioSubir')]);
     await fc.setFiles(ESCRITURA);
-    await p.waitForSelector('#dlg[open]');
+    // La escritura entra en la cola: se ve la estimación de IA, se empieza a leer y se revisa la propuesta
+    await p.waitForSelector('#dlgCola[open] #colaEmpezar', { timeout: 30000 });
+    await p.click('#colaEmpezar');
+    await p.click('#colaRevisar', { timeout: 30000 });
     await p.getByRole('button', { name: 'Crear la sociedad en el mapa' }).waitFor({ timeout: 30000 });
-    const t = await p.textContent('#dlg');
+    const t = await p.textContent('#dlgCola');
     afirmar(t.includes('Clara Fictaria Prueba') && t.includes('60'), 'la propuesta no enseña los socios');
     afirmar(t.includes('Cargo de administrador gratuito'), 'la propuesta no enseña el riesgo');
     const pet = S.ia.peticiones.find((x) => JSON.stringify(x.messages).includes('escritura notarial'));
@@ -36,7 +39,8 @@ try {
 
   await T.paso('aprobar la propuesta: el mapa enseña la sociedad', async () => {
     await p.getByRole('button', { name: 'Crear la sociedad en el mapa' }).click();
-    await p.waitForFunction(() => !document.getElementById('dlg').open, null, { timeout: 15000 });
+    await p.waitForSelector('#colaLista .cola-it[data-estado="aplicada"]', { timeout: 15000 });
+    await p.click('#dlgCola .cerrar');
     await p.waitForSelector('#red .nodo', { state: 'attached', timeout: 10000 });
     const nodos = await p.locator('#red .nodo').allTextContents();
     afirmar(nodos.some((x) => x.includes('Fictaria')), 'la sociedad no está en el mapa: ' + nodos.join(' | '));
@@ -48,7 +52,8 @@ try {
 
   await T.paso('riesgos y documentación recogen la lectura', async () => {
     await p.click('#tabs [data-v=riesgos]');
-    afirmar((await p.textContent('#listaRiesgos')).includes('Cargo de administrador gratuito'), 'falta el riesgo leído');
+    // La IA simulada no cita artículo: con el criterio de los tres textos queda como nota, aparte de los riesgos
+    afirmar((await p.textContent('#v-riesgos')).includes('Cargo de administrador gratuito'), 'falta lo leído');
     await p.click('#tabs [data-v=docs]');
     afirmar((await p.textContent('#listaEsc')).includes('escritura-ficticia'), 'falta la escritura registrada');
   });

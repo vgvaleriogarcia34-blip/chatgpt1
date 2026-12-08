@@ -23,9 +23,10 @@
 </header>
 <div id="mapaApp" class="mp">
 <header class="top"><div class="wrap">
-  <div class="a360-bar"><span class="eyebrow">Mapa societario</span><span class="a360-sp"></span><button class="a360-pill" id="btnCreditos" type="button" aria-label="Uso de IA de su cuenta"><span id="credTxt">IA</span><i class="credbar"><b id="credBar"></b></i></button></div>
+  <div class="a360-bar"><span class="eyebrow">Mapa societario</span><span class="a360-sp"></span><span class="a360-grupo-carpeta"><button class="a360-pill emp" id="btnCarpeta" type="button" aria-haspopup="dialog"><span id="carpetaTxt">Carpeta</span></button><button class="a360-pill a360-mini" id="btnCarpetaAct" type="button" title="Actualizar la carpeta: solo pasa a la cola lo nuevo o lo modificado" aria-label="Actualizar la carpeta" hidden>↻ Actualizar</button></span><button class="a360-pill" id="btnCreditos" type="button" aria-label="Uso de IA de su cuenta"><span id="credTxt">IA</span><i class="credbar"><b id="credBar"></b></i></button></div>
   <p class="aviso-modo" id="avisoEjemplo" hidden></p>
   <div class="tit-fila"><h1 id="titMapa">Mapa societario</h1><div class="act-gen"><button class="btn oro" id="btnActTodo" type="button">↻ Actualizar todo</button><span class="nota" id="actTodoFecha"></span></div></div>
+  <div class="cab-bar" id="cabBar" aria-live="polite"></div>
   <div class="sub">Quién es dueño de qué, qué riesgos hay y qué papel falta, sacado de sus escrituras. Toque o pulse una sociedad para ver sus socios, sus riesgos y la página exacta de la escritura donde está cada problema. Lo legal y lo fiscal, siempre a validar con la asesoría.</div>
   <div class="kpis" id="kpis"></div>
   <nav class="tabs" role="tablist" id="tabs" aria-label="Partes del mapa societario">
@@ -60,13 +61,14 @@
   </section>
 
   <section class="vista" id="v-riesgos" hidden>
-    <div class="sec-head"><h2>Riesgos</h2>
+    <div class="sec-head"><h2>Riesgos</h2><button class="btn" id="btnCriterio" type="button" title="Juzga los riesgos de escrituras solo con la LSC, el RRM y el Código de Comercio y le propone los cambios">Revisar con el criterio de los tres textos</button>
       <div class="filtros">
         <select id="fNivel" aria-label="Nivel"><option value="">Todos los niveles</option><option value="rojo">Rojo</option><option value="ambar">Ámbar</option><option value="verde">Verde</option></select>
         <select id="fEstado" aria-label="Estado"><option value="">Todos los estados</option><option value="abierto">Abiertos</option><option value="en curso">En curso</option><option value="resuelto">Resueltos</option></select>
         <select id="fSoc" aria-label="Sociedad"></select>
       </div></div>
     <div class="lista" id="listaRiesgos"></div>
+    <div id="notasRiesgos" hidden><h3>Notas de las escrituras</h3><p class="nota">Observaciones sin incumplimiento (lo aceptó el notario, consta inscrito, una formalidad): no son riesgos, no tienen peso ni cuentan en los indicadores.</p><div class="lista" id="listaNotas"></div></div>
   </section>
 
   <section class="vista" id="v-supuestos" hidden>
@@ -97,7 +99,7 @@
 
   <section class="vista" id="v-docs" hidden>
     <div class="sec-head"><h2>Documentación</h2>
-      <div class="fila"><button class="btn pri" id="subirNueva">Subir una escritura nueva</button></div></div>
+      <div class="fila"><button class="btn pri" id="subirNueva" type="button">Subir escrituras</button><span class="nota">Puede elegir varias a la vez o arrastrarlas a la página.</span></div></div>
     <div class="dos">
       <div class="caja"><div class="fila" style="justify-content:space-between"><h3 style="margin:0">Lo que falta</h3><div class="fila"><button class="btn" id="falActualizar">Actualizar según el mapa</button><button class="btn oro" id="falDocumento">Documento para la familia</button></div></div><div class="progreso" style="margin-top:10px"><i id="progFalt"></i></div><div class="lista" id="listaFalt"></div></div>
       <div class="caja"><h3 style="margin-top:0">Escrituras registradas</h3><div id="listaEsc"></div><h3>Historial de cambios</h3><div id="historial" class="nota"></div></div>
@@ -171,6 +173,7 @@
 <script src="js/conexiones.js"></script>
 <script src="js/mapa/conocimiento.js"></script>
 <script src="js/mapa/ejemplo.js"></script>
+<script src="js/carpeta.js"></script>
 <script src="js/mapa/plataforma.js"></script>
 <script src="js/assistant.js"></script>
 <script src="js/mapa/mapa.js"></script>

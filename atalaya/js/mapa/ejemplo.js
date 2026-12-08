@@ -19,11 +19,25 @@
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   }
 
+  // Página de escritura de ejemplo guardada como en el mapa («paginas/<escritura>_<n>»): texto inventado dibujado en SVG y la
+  // posición de cada línea (fracciones de la página), para que el visor subraye el pasaje citado como en una escritura leída
+  function paginaGuardada(esc, n, titulo, pasaje) {
+    const esc2 = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const relleno = ['Ante mí, el notario autorizante, comparecen las personas que se dirán, con la capacidad legal necesaria.', 'Documento de ejemplo con datos inventados: no corresponde a ninguna sociedad, persona ni notaría.', 'Los comparecientes intervienen en su propio nombre y derecho y me piden que autorice esta escritura.', 'Se incorporan a la matriz los documentos que se citan, que el notario da por reproducidos.'];
+    const cuerpo = []; for (let i = 0; i < 18; i++) cuerpo.push(relleno[i % relleno.length]);
+    const pal = String(pasaje).match(/.{1,70}(\s|$)/g).map((x) => x.trim());
+    cuerpo.splice(8, 0, ...pal);
+    const lineas = [], txt = [];
+    cuerpo.forEach((t, i) => { const y = 150 + i * 24; txt.push(`<text x="60" y="${y}" font-family="Georgia" font-size="12.5" fill="#222">${esc2(t)}</text>`); lineas.push([0.1, Math.round((y - 12) / 820 * 10000) / 10000, Math.round(Math.min(0.82, t.length * 6.3 / 600) * 10000) / 10000, Math.round(17 / 820 * 10000) / 10000, t]); });
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 820" width="600" height="820"><rect width="600" height="820" fill="#fbfaf6"/><text x="300" y="70" text-anchor="middle" font-family="Georgia" font-size="15" fill="#333">${esc2(titulo)}</text><text x="300" y="98" text-anchor="middle" font-family="Georgia" font-size="11" fill="#777">DOCUMENTO DE EJEMPLO · DATOS INVENTADOS</text>${txt.join('')}<text x="300" y="790" text-anchor="middle" font-family="Georgia" font-size="11" fill="#777">Página ${n}</text></svg>`;
+    return { esc, n, w: 600, h: 820, img: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg), lineas };
+  }
+
   /* Variantes. Papeles: cab (cabecera o sociedad familiar), op (operativa), co (comercial con socio externo),
      ex (opcional, otra participada) y lo (aparece en las cuentas, sin escrituras). k: escala de las cifras. */
   const VAR = {
     modelo: {
-      contexto: 'grupo familiar de la empresa modelo (todos los datos son de ejemplo)',
+      contexto: 'grupo familiar de la empresa modelo (todos los datos son de ejemplo)', grupo: 'Grupo Valdés (ejemplo)', grupoCorto: 'Grupo Valdés',
       personas: [['ramon', 'Ramón', 'Ramón Valdés'], ['javier', 'Javier', 'Javier Valdés'], ['lucia', 'Lucía', 'Lucía Valdés']],
       cab: { id: 'patrimonial', nombre: 'Inmuebles Valdés, S.L.', corto: 'Inmuebles Valdés', capital: 60000, participaciones: 6000, nominal: 10, admin: 'Ramón Valdés', papel: 'Sociedad patrimonial de la familia: tiene la nave', socios: [['ramon', 50], ['javier', 25], ['lucia', 25]] },
       op: { id: 'valdenorte', nombre: 'Valdenorte Estructuras y Montajes, S.L.', corto: 'Valdenorte', capital: 300000, participaciones: 30000, nominal: 10, admin: 'Ramón Valdés', papel: 'Sociedad operativa: estructuras metálicas y montajes', socios: [['ramon', 60], ['javier', 20], ['lucia', 20]] },
@@ -32,7 +46,7 @@
       k: 1
     },
     teralba: {
-      contexto: 'grupo empresarial de demostración (todos los datos son de ejemplo)',
+      contexto: 'grupo empresarial de demostración (todos los datos son de ejemplo)', grupo: 'Grupo Teralba (ejemplo)', grupoCorto: 'Grupo Teralba',
       personas: [['elena', 'Elena', 'Elena Teralba Ejemplo'], ['mario', 'Mario', 'Mario Teralba Ejemplo'], ['sofia', 'Sofía', 'Sofía Teralba Ejemplo']],
       cab: { id: 'holding', nombre: 'Grupo Teralba Industrial, S.L.', corto: 'Grupo Teralba', capital: 240000, participaciones: 24000, nominal: 10, admin: 'Elena Teralba Ejemplo', papel: 'Sociedad dominante del grupo', socios: [['elena', 50], ['mario', 30], ['sofia', 20]] },
       op: { id: 'distribucion', nombre: 'Teralba Distribución, S.L.', corto: 'Teralba Distribución', capital: 120000, participaciones: 12000, nominal: 10, admin: 'Mario Teralba Ejemplo', papel: 'Filial operativa: distribución', socios: [['@cab', 100]] },
@@ -42,7 +56,7 @@
       k: 1.4
     },
     brezovia: {
-      contexto: 'grupo familiar de demostración (todos los datos son de ejemplo)',
+      contexto: 'grupo familiar de demostración (todos los datos son de ejemplo)', grupo: 'Grupo Brezovia (ejemplo)', grupoCorto: 'Grupo Brezovia',
       personas: [['andres', 'Andrés', 'Andrés Brezo Ejemplo'], ['lucia', 'Lucía', 'Lucía Brezo Ejemplo'], ['marta', 'Marta', 'Marta Brezo Ejemplo'], ['pablo', 'Pablo', 'Pablo Brezo Ejemplo']],
       cab: { id: 'patrimonial', nombre: 'Brezovia Patrimonial, S.L.', corto: 'Brezovia Patrimonial', capital: 120000, participaciones: 12000, nominal: 10, admin: 'Andrés Brezo Ejemplo', papel: 'Cabecera del grupo: tiene las participaciones de la familia', socios: [['andres', 45], ['lucia', 45], ['marta', 5], ['pablo', 5]], valor: [2400000, 3100000] },
       op: { id: 'mecanizados', nombre: 'Mecanizados Brezovia, S.L.', corto: 'Mecanizados Brezovia', capital: 300000, participaciones: 30000, nominal: 10, admin: 'Andrés Brezo Ejemplo', papel: 'Sociedad operativa: mecanizado de precisión', socios: [['@cab', 80], ['andres', 10], ['Inversiones Vega, S.L. (ejemplo)', 10, null, true]] },
@@ -79,8 +93,19 @@
       ['r5', M.id, 'ambar', 'fisura', 'Cuentas de 2024 sin depositar', 'No consta el depósito de las cuentas de 2024 en el Registro Mercantil.', 'Cierre de la hoja registral y posible sanción (art. 282 LSC).', 'Aprobar y depositar las cuentas pendientes.', 'cuentas', 'Cuentas y depósito', 'Nota simple de ejemplo', 1, 'Último depósito de cuentas: ejercicio 2023.', 58],
       ['r6', C.id, 'verde', 'fisura', 'Poder general amplio a una persona que ya no trabaja en el grupo', 'Sigue vigente un poder general de 2015 a un antiguo director financiero.', 'Puede seguir obligando a la sociedad aunque ya no trabaje en ella.', 'Revocar el poder ante notario e inscribir la revocación.', 'administracion', 'Poderes y administración', 'Escritura de poder 321/2015 (ejemplo)', 2, 'Se confieren al apoderado las más amplias facultades de administración y disposición.', 35]
     ];
-    for (const [id, soc, nivel, alcance, titulo, que, porque, accion, tema, area, doc, pag, pasaje, peso] of R)
-      put('riesgos/' + id, { id, soc, nivel, alcance, titulo, que, porque, accion, tema, area, quien: 'Abogado o asesoría', estado: 'abierto', peso, fuente: doc, ev: { nombre: doc, pagina: pag, img: pagina(doc, pasaje, pag) } });
+    // Dos escrituras de ejemplo tienen sus páginas guardadas (la del riesgo y, en una, la primera); las demás, no
+    const GUARDADAS = { r1: 'e3', r3: 'e2' }, PAGS = { e2: 6, e3: 4 }, okPags = { e2: [1, 5], e3: [3] };
+    for (const [id, , , , , , , , , , doc, pag, pasaje] of R) if (GUARDADAS[id]) { const e = GUARDADAS[id]; put(`paginas/${e}_${pag}`, paginaGuardada(e, pag, doc, pasaje)); if (e === 'e2') put('paginas/e2_1', paginaGuardada('e2', 1, doc, 'Comparecen los socios fundadores y constituyen la sociedad (ejemplo).')); }
+    /* Criterio de los tres textos (LSC, RRM y Código de Comercio): incumplimiento solo con un artículo que se incumple;
+       riesgo a revisar si la escritura es válida pero se prevé una consecuencia; el préstamo dentro del grupo sale de las
+       cuentas y es fiscal (art. 18 LIS), no de una escritura. */
+    const CLS = { r1: ['incumplimiento', 'Art. 104 LSC'], r2: ['', 'Art. 18 LIS'], r3: ['incumplimiento', 'Art. 217 LSC'], r4: ['revisar', 'Art. 107 LSC'], r5: ['incumplimiento', 'Art. 279 LSC'], r6: ['revisar', 'Art. 94 RRM'] };
+    for (const [id, soc, nivel0, alcance, titulo, que, porque, accion, tema, area, doc, pag, pasaje, peso0] of R) {
+      const [clase, norma] = CLS[id] || ['', ''], nivel = clase === 'revisar' ? 'verde' : nivel0, peso = clase === 'revisar' ? null : peso0;
+      put('riesgos/' + id, Object.assign({ clase: clase || undefined, norma }, { id, soc, nivel, alcance, titulo, que, porque, accion, tema, area, quien: 'Abogado o asesoría', estado: 'abierto', peso, fuente: doc, ev: GUARDADAS[id] ? { nombre: doc, pagina: pag, esc: GUARDADAS[id], cita: pasaje } : { nombre: doc, pagina: pag, img: pagina(doc, pasaje, pag) } }));
+    }
+    // Una nota (sin incumplimiento): lo aceptó el notario y consta inscrito
+    put('notas/nt1', { id: 'nt1', soc: O.id, titulo: 'Un compareciente se identifica con su DNI', que: 'El notario identifica a un compareciente por su DNI y la escritura consta inscrita en el Registro Mercantil.', motivo: 'El notario lo aceptó y consta inscrita: no incumple ningún artículo de la LSC, el RRM ni el Código de Comercio.', ev: { nombre: 'Escritura de constitución 456/2008 (ejemplo)', esc: 'e2', pagina: 1, cita: 'Comparecen los socios fundadores y constituyen la sociedad (ejemplo).' }, fuente: 'Escritura de constitución 456/2008 (ejemplo)' });
     // Cuentas de ejemplo: la operativa tres años, la comercial dos y la cabecera uno (balance y resultado coherentes entre sí)
     const cta = (soc, ej, o) => put(`cuentas/${soc}_${ej}`, Object.assign({ soc, ejercicio: ej, estado: ej < 2026 ? 'cerrado' : 'provisional', fuente: 'Cuentas de ejemplo' }, Object.fromEntries(Object.entries(o).map(([k, x]) => [k, k === 'empleados' ? Math.max(1, Math.round(x * v.k)) : r0(x)]))));
     [[2023, 6200000, 420000, 274000, 1934000, 48], [2024, 6650000, 500000, 338500, 2272500, 52], [2025, 7100000, 570000, 396000, 2668500, 55]].forEach(([ej, cifra, rex, neto, pn, emp]) => cta(O.id, ej, { cifra_negocios: cifra, aprovisionamientos: -cifra * 0.5, gastos_personal: -cifra * 0.255, otros_gastos: -cifra * 0.127, amortizacion: -220000, resultado_explotacion: rex, gastos_financieros: -55000, resultado_antes_impuestos: rex - 55000, impuesto: -(rex - 55000 - neto), resultado_neto: neto, resultado: neto, activo_total: pn + 1980000, activo_no_corriente: 1950000, existencias: 760000, deudores: 1180000, creditos_grupo: 160000, tesoreria: 300000, capital: O.capital, reserva_legal: O.capital * 0.2, otras_reservas: pn - O.capital * 1.2 - neto, patrimonio_neto: pn, deudas_lp: 820000, deudas_cp: 430000, acreedores: 730000, empleados: emp }));
@@ -93,7 +118,7 @@
       .forEach(([id, soc, documento, para, prioridad]) => put('faltantes/' + id, { id, soc, documento, para, prioridad, motivo: 'Ejemplo', estado: 'pendiente' }));
     put('faltantes/f5', { id: 'f5', soc: O.id, documento: 'Escritura de constitución', para: 'Estatutos y socios fundadores', prioridad: 'alta', motivo: 'Ejemplo', estado: 'recibido', archivo: `Constitución ${O.corto} (ejemplo).pdf` });
     [['e1', C.id, `Constitución ${C.corto} (ejemplo)`, '2008-03-10', '111/2008'], ['e2', O.id, `Constitución ${O.corto} (ejemplo)`, '2008-05-20', '456/2008'], ['e3', C.id, 'Transmisión de participaciones 1.234-2023 (ejemplo)', '2023-06-15', '1.234/2023'], ['e4', M.id, 'Ampliación de capital 789-2021 (ejemplo)', '2021-02-02', '789/2021']].concat(X ? [['e5', X.id, `Constitución ${X.corto} (ejemplo)`, '2015-09-01', '222/2015']] : [])
-      .forEach(([id, soc, nombre, fecha, protocolo]) => put('escrituras/' + id, { soc, nombre, fecha, protocolo }));
+      .forEach(([id, soc, nombre, fecha, protocolo]) => put('escrituras/' + id, Object.assign({ soc, nombre, fecha, protocolo }, PAGS[id] ? { paginas: { total: PAGS[id], ok: okPags[id], motivo: 'largo' } } : {})));
     [['d1', C.id, '10/03/2008', 'Escritura de constitución', '111/2008', `Constitución de ${C.corto} (ejemplo).`], ['d2', O.id, '20/05/2008', 'Escritura de constitución', '456/2008', 'Constitución; el art. 12 dice que el cargo de administrador es gratuito (ejemplo).'], ['d3', M.id, '02/02/2021', 'Ampliación de capital', '789/2021', 'Entra un socio externo (ejemplo).'], ['d4', C.id, '15/06/2023', 'Transmisión de participaciones', '1.234/2023', 'Transmisión de participaciones entre familiares (ejemplo).']]
       .forEach(([id, soc, fecha, tipo, ref, resumen]) => put('docsoc/' + id, { soc, fecha, tipo, ref, resumen }));
     put('movimientos/m1', { id: 'm1', soc: C.id, titulo: 'Poner al día el libro registro de socios', detalle: 'Anotar la transmisión de 2023 y legalizar el libro.', plazo: 'Este mes', estado: 'pendiente', riesgos: ['r1'] });
@@ -101,7 +126,7 @@
     put('tributaria/t1', { id: 't1', titulo: 'Operaciones vinculadas sin documentar', calificacion: 'prioridad', estado: 'pendiente', plazo: '60 días', dias: 60, socs: [O.id, C.id], situacion: 'Préstamo dentro del grupo sin contrato ni interés (ejemplo).', porque: 'Es de lo primero que se revisa en una comprobación.', solucion: 'Contrato, interés de mercado y, si procede, modelo 232.', norma: 'Art. 18 LIS', documentos: ['Contrato de préstamo', 'Cálculo del interés'] });
     put('tributaria/t2', { id: 't2', titulo: 'Retribución del administrador sin base estatutaria', calificacion: 'revisar', estado: 'pendiente', plazo: '90 días', dias: 90, socs: [O.id], situacion: 'Nómina de administrador con cargo gratuito en estatutos (ejemplo).', porque: 'Puede discutirse la deducibilidad del gasto.', solucion: 'Modificación estatutaria y acuerdo de junta.', norma: 'Art. 15.e LIS; art. 217 LSC' });
     put('estrategias/es1', { id: 'es1', titulo: `Grupo fiscal entre ${C.corto} y sus participadas (ejemplo)`, objetivo: 'Ahorro fiscal', que: 'Si la cabecera tiene al menos el 75 % de una sociedad, pueden tributar juntas y compensar resultados.', hoy: 'Hipótesis de ejemplo: falta estudiar el efecto con las cuentas de todas las sociedades.', requisitos: ['≥ 75 % durante todo el ejercicio', 'Mismo cierre de ejercicio'], pasos: ['Cálculo con la asesoría', 'Acuerdo de las juntas', 'Comunicación a Hacienda antes del inicio del ejercicio'], ojo: 'Hipótesis de ejemplo: a validar con la asesoría.', cuadro: [{ indicador: 'Sociedades en el grupo fiscal', hoy: '0', con: 'Según participación', dif: '' }], ahorro: 0 });
-    put('config/general', { ejemplo: true, contexto: v.contexto, cabecera: C.id, creada: '2026-01-01T00:00:00.000Z' });
+    put('config/general', { ejemplo: true, contexto: v.contexto, grupo: { nombre: v.grupo, corto: v.grupoCorto }, cabecera: C.id, cabecera_confirmada: true, cabecera_motivo: `es socia de las sociedades del grupo (${[O, M, X].filter((x) => x && x.socios.some(([q]) => q === '@cab')).map((x) => x.corto).join(', ') || 'ejemplo'})`, creada: '2026-01-01T00:00:00.000Z' });
     return out;
   };
   A.ejemploMapa.VARIANTES = Object.keys(VAR);

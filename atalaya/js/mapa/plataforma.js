@@ -6,8 +6,10 @@
  *    Atalaya, por cuenta y por empresa (/api/mapa/<empresa>). El servidor solo deja tocar las empresas de la cuenta de
  *    la sesión. La empresa modelo (Valdenorte) y el modo sin servidor guardan en este navegador, con un grupo de ejemplo.
  *  · sample (IA): /api/mapa/<empresa>/ia, con la cuota de IA de Atalaya; las páginas escaneadas van como imágenes JPEG.
- *  · Los documentos se eligen desde el ordenador (PDF, imágenes, Excel) y se leen en el navegador: se guarda el texto
- *    extraído y los datos del mapa, no el archivo.
+ *  · Los documentos se eligen desde el ordenador (PDF, imágenes, Excel) y se leen en el navegador. De las escrituras se
+ *    guardan en Atalaya el texto extraído, los datos del mapa que se confirmen y las imágenes de sus páginas (JPEG, una por
+ *    documento «paginas/<escritura>_<n>», que no viajan en la carga inicial); el PDF original no se sube.
+ *  · A.espacio: { bytes, limite } del mapa de la empresa (en el servidor, lo que dice el servidor tras cada escritura).
  *  · Descargas normales del navegador.
  *  · Contador: el uso de IA real de la cuenta (y de la empresa en Consultora y Grupos), no créditos propios.
  */
@@ -90,16 +92,21 @@
     return {
       tipo: 'servidor',
       async cargar() { const r = await P().api(base); A.cuotaInicial = r.cuota; A.espacio = { bytes: r.bytes, limite: r.limite }; return r.docs || {}; },
-      async guardar(ruta, v) { if (v == null) await P().api(base + '/d/' + ruta, { method: 'DELETE', body: '{}' }); else await P().api(base + '/d/' + ruta, { method: 'PUT', body: JSON.stringify({ v }) }); },
+      async guardar(ruta, v) {
+        const r = v == null ? await P().api(base + '/d/' + ruta, { method: 'DELETE', body: '{}' }) : await P().api(base + '/d/' + ruta, { method: 'PUT', body: JSON.stringify({ v }) });
+        if (r && r.bytes != null) A.espacio = { bytes: r.bytes, limite: (A.espacio && A.espacio.limite) || null };
+      },
       async leer(ruta) { const r = await P().api(base + '/d/' + ruta); return r ? r.v : null; }
     };
   }
+  // En este navegador (empresa modelo y modo sin servidor) el mapa cabe en el almacenamiento local: unos 4 millones de caracteres
+  const LIMITE_LOCAL = 4 * 1024 * 1024;
   function almacenLocal(clave, ejemplo) {
     const LS = { get() { try { return JSON.parse(localStorage.getItem(clave) || 'null'); } catch (e) { return null; } }, set(v) { try { localStorage.setItem(clave, JSON.stringify(v)); return true; } catch (e) { return false; } } };
     return {
       tipo: 'local',
-      async cargar() { let d = LS.get(); if (!d && ejemplo && A.ejemploMapa) { d = A.ejemploMapa(ejemplo); LS.set(d); } return d || {}; },
-      async guardar(ruta, v) { const d = LS.get() || {}; if (v == null) delete d[ruta]; else d[ruta] = v; if (!LS.set(d)) throw new Error('No queda sitio en este navegador para guardar el mapa.'); },
+      async cargar() { let d = LS.get(); if (!d && ejemplo && A.ejemploMapa) { d = A.ejemploMapa(ejemplo); LS.set(d); } A.espacio = { bytes: JSON.stringify(d || {}).length, limite: LIMITE_LOCAL }; return d || {}; },
+      async guardar(ruta, v) { const d = LS.get() || {}; if (v == null) delete d[ruta]; else d[ruta] = v; const j = JSON.stringify(d); if (j.length > LIMITE_LOCAL || !LS.set(d)) throw new Error('No queda sitio en este navegador para guardar el mapa.'); A.espacio = { bytes: j.length, limite: LIMITE_LOCAL }; },
       reiniciar() { try { localStorage.removeItem(clave); } catch (e) { /* nada */ } }
     };
   }

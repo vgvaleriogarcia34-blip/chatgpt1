@@ -30,6 +30,7 @@ try {
     await foto(q, `mapa-vacio-${k}`);
     const [fc] = await Promise.all([q.waitForEvent('filechooser'), q.click('#vacioSubir')]);
     await fc.setFiles(path.join(RAIZ, 'pruebas', 'fixtures', 'escritura-ficticia.pdf'));
+    await q.waitForSelector('#colaEmpezar', { timeout: 30000 }); await q.click('#colaEmpezar'); await q.click('#colaRevisar', { timeout: 30000 });
     await q.getByRole('button', { name: 'Crear la sociedad en el mapa' }).waitFor({ timeout: 30000 }); await espera(500);
     await foto(q, `propuesta-escritura-${k}`);
     // Informe con los datos de la demostración

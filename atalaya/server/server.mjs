@@ -1069,10 +1069,15 @@ async function webhookStripe(req, res) {
    su worker, lectura de Excel, html2pdf), las fuentes de Google, la API de Claude con clave propia (conexiones.js) y los
    blob: de vídeo, PDF y calendario. Los scripts en línea de cada página se autorizan por su hash, página a página. */
 const CDN = 'https://cdnjs.cloudflare.com';
+/* Carpeta de Google Drive del Mapa societario: apagada salvo que existan GOOGLE_CLIENT_ID y GOOGLE_PICKER_API_KEY (son datos
+   públicos del cliente OAuth y del selector, no secretos). Solo entonces se publican en /api/health y la política de
+   contenidos admite los orígenes de Google (inicio de sesión, selector y API de Drive). */
+const GOOGLE_DRIVE = process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_PICKER_API_KEY ? { clientId: process.env.GOOGLE_CLIENT_ID, pickerKey: process.env.GOOGLE_PICKER_API_KEY } : null;
+const G_SCRIPT = GOOGLE_DRIVE ? ' https://accounts.google.com https://apis.google.com' : '', G_CONNECT = GOOGLE_DRIVE ? ' https://www.googleapis.com' : '', G_FRAME = GOOGLE_DRIVE ? ' https://docs.google.com https://accounts.google.com' : '';
 const csp = (hashes) => [
-  "default-src 'self'", `script-src 'self' ${CDN}${hashes && hashes.length ? ' ' + hashes.join(' ') : ''}`, `worker-src 'self' blob: ${CDN}`,
+  "default-src 'self'", `script-src 'self' ${CDN}${G_SCRIPT}${hashes && hashes.length ? ' ' + hashes.join(' ') : ''}`, `worker-src 'self' blob: ${CDN}`,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", "font-src 'self' data: https://fonts.gstatic.com", "img-src 'self' data: blob:",
-  "media-src 'self' blob:", `connect-src 'self' https://api.anthropic.com ${CDN}`, "frame-src 'self' blob:", "frame-ancestors 'self'",
+  "media-src 'self' blob:", `connect-src 'self' https://api.anthropic.com ${CDN}${G_CONNECT}`, `frame-src 'self' blob:${G_FRAME}`, "frame-ancestors 'self'",
   "object-src 'none'", "base-uri 'self'", "form-action 'self'"
 ].join('; ');
 const CSP_BASE = csp();
@@ -1318,7 +1323,7 @@ const routes = [];
 const route = (method, re, fn, opts = {}) => routes.push({ method, re, fn, opts });
 
 // «stripe»: planes y periodos que se pueden pagar en línea (Checkout); false si el cobro sigue siendo manual
-route('GET', /^\/api\/health$/, async () => ({ atalaya: true, ia: !!(await claude()), version: 2, stripe: STRIPE ? Object.keys(STRIPE_PRECIOS) : false, pruebaTarjeta: STRIPE && PRUEBA_TARJETA }), { public: true });
+route('GET', /^\/api\/health$/, async () => ({ atalaya: true, ia: !!(await claude()), version: 2, stripe: STRIPE ? Object.keys(STRIPE_PRECIOS) : false, pruebaTarjeta: STRIPE && PRUEBA_TARJETA, google: GOOGLE_DRIVE }), { public: true });
 
 // Hash de referencia para que un correo inexistente tarde lo mismo que una contraseña errónea
 const DUMMY = (() => { const salt = crypto.randomBytes(16).toString('hex'); return { salt, hash: hashPw(crypto.randomBytes(16).toString('hex'), salt) }; })();
@@ -1838,9 +1843,10 @@ function cambioDeTramo(req, u, nAntes, nNuevo) {
    por empresa), MAPA_MAX_DOCS (4.000 documentos por empresa), MAPA_IA_MAX_MB (12 MB por consulta de IA con imágenes) y,
    como para el resto de datos, DATA_MAX_CUENTA_MB para el total de la cuenta.
    IA: POST /api/mapa/<empresa>/ia, con la cuota de siempre (conIA) y pesos propios (pesoMapa). */
-const MAPA_COLS = ['sociedades', 'personas', 'riesgos', 'faltantes', 'movimientos', 'escrituras', 'supuestos', 'historial', 'docsoc', 'actas', 'tributaria', 'cuentas', 'fiscal', 'inmuebles', 'normas', 'estrategias', 'estrategias_hist', 'markdown', 'config', 'auditoria'];
-// Colecciones que la página escribe pero no necesita al abrir: no viajan en la carga inicial (el texto de las escrituras pesa)
-const MAPA_SOLO_ESCRITURA = ['markdown', 'auditoria', 'estrategias_hist'];
+const MAPA_COLS = ['sociedades', 'personas', 'riesgos', 'faltantes', 'movimientos', 'escrituras', 'supuestos', 'historial', 'docsoc', 'actas', 'tributaria', 'cuentas', 'fiscal', 'inmuebles', 'normas', 'estrategias', 'estrategias_hist', 'markdown', 'config', 'auditoria', 'paginas', 'notas', 'archivos'];
+// Colecciones que la página escribe pero no necesita al abrir: no viajan en la carga inicial (el texto de las escrituras y
+// las imágenes de sus páginas, «paginas/<escritura>_<n>», pesan; el visor las pide una a una)
+const MAPA_SOLO_ESCRITURA = ['markdown', 'auditoria', 'estrategias_hist', 'paginas'];
 const MAPA_MAX_DOC = num('MAPA_MAX_DOC_KB', 512) * 1024;
 const MAPA_MAX_EMPRESA = num('MAPA_MAX_EMPRESA_MB', 12) * 1024 * 1024;
 const MAPA_MAX_DOCS = num('MAPA_MAX_DOCS', 4000);
