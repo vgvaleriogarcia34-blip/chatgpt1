@@ -51,7 +51,7 @@ const capt = async (p, n) => { if (CAPT) await p.screenshot({ path: path.join(CA
 async function leerYAplicarTodo(p, n) {
   await p.waitForFunction((n) => document.querySelectorAll('#colaLista .cola-it[data-estado="pendiente"]').length === n, n, { timeout: 30000 });
   await p.click('#colaEmpezar');
-  await p.waitForFunction((n) => document.querySelectorAll('#colaLista .cola-it[data-estado="propuesta"]').length === n, n, { timeout: 30000 });
+  await p.waitForFunction((n) => window.A360.cola().filter((x) => x.estado === 'propuesta').length === n, n, { timeout: 30000 });
   await p.click('#colaRevisar');
   for (let i = 0; i < n; i++) {
     await p.waitForSelector('#colaAplicar', { timeout: 10000 });
@@ -118,7 +118,7 @@ try {
     afirmar(nuevos.length === 2 && nuevos.includes('constitucion-patrimonial.pdf') && nuevos.includes('constitucion-nueva.pdf'), 'a la cola: ' + nuevos.join(', '));
     await p.waitForFunction(() => document.querySelectorAll('#colaLista .cola-it[data-estado="pendiente"]').length === 2, null, { timeout: 30000 });
     await p.click('#colaEmpezar');
-    await p.waitForFunction(() => document.querySelectorAll('#colaLista .cola-it[data-estado="propuesta"]').length === 2, null, { timeout: 30000 });
+    await p.waitForFunction(() => window.A360.cola().filter((x) => x.estado === 'propuesta').length === 2, null, { timeout: 30000 });
     afirmar(lecturas() === antes + 2, 'lecturas: ' + (lecturas() - antes));
     await p.click('#colaRevisar');
     for (let i = 0; i < 2; i++) {

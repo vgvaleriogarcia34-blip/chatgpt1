@@ -95,7 +95,7 @@ try {
     await p.waitForFunction(() => document.querySelectorAll('#colaLista .cola-it').length === 7, null, { timeout: 15000 });
     const enMarcha = (await estados(p)).filter((x) => x[1] !== 'propuesta').length;
     afirmar(enMarcha >= 3, 'las nuevas no se añadieron con la cola en marcha');
-    await p.waitForFunction(() => document.querySelectorAll('#colaLista .cola-it[data-estado="propuesta"]').length === 7, null, { timeout: 60000 });
+    await p.waitForFunction(() => window.A360.cola().filter((x) => x.estado === 'propuesta').length === 7, null, { timeout: 60000 });
     const lecturas = IA.peticiones.filter((x) => x.escritura);
     afirmar(lecturas.length === 7, 'lecturas: ' + lecturas.length);
     afirmar(lecturas.find((x) => x.archivo === 'ribera-servicios-escaneada.pdf').imagenes === 3, 'el escaneado no fue como imagen');
@@ -105,6 +105,9 @@ try {
 
   await T.paso('las siete propuestas se aplican una a una (cuatro sociedades, ninguna repetida)', async () => {
     // Abrir antes una propuesta posterior (la ampliación de Obras, cuya sociedad aún no existe) y volver no la deja en «nueva»
+    // Con «Leer todas», al terminar se abre el borrador del mapa; la revisión una a una sigue en la cola
+    await p.waitForSelector('#colaBorResumen', { timeout: 20000 });
+    await p.click('#colaVolver');
     await p.locator('#colaLista .cola-it[data-nombre="ribera-obras-ampliacion.pdf"] button', { hasText: 'Revisar' }).click();
     afirmar((await p.textContent('#colaAplicar')) === 'Crear la sociedad en el mapa', 'antes de su constitución, la ampliación propone crearla');
     await p.click('#colaVolver');
