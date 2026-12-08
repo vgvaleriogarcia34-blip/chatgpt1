@@ -11,7 +11,7 @@
  *    documento «paginas/<escritura>_<n>», que no viajan en la carga inicial); el PDF original no se sube.
  *  · A.espacio: { bytes, limite } del mapa de la empresa (en el servidor, lo que dice el servidor tras cada escritura).
  *  · Descargas normales del navegador.
- *  · Contador: el uso de IA real de la cuenta (y de la empresa en Consultora y Grupos), no créditos propios.
+ *  · Contador: el uso de IA real de la cuenta (y de la empresa en Consultora y Grupos) y los créditos extra de la cuenta.
  */
 (function () {
   'use strict';
@@ -120,8 +120,10 @@
       const pe = e ? Math.max(e.mes / e.limMes, e.dia / e.limDia) : 0, pc = c.limite ? c.usado / c.limite : 0, pct = Math.min(100, Math.max(pe, pc) * 100);
       const n = (x) => (Math.round(x * 100) / 100).toLocaleString('es-ES');
       const d = new Date(), reinicio = new Date(d.getFullYear(), d.getMonth() + 1, 1).toISOString().slice(0, 10);
-      const detalle = (e ? `Esta empresa: ${n(e.mes)} de ${e.limMes} consultas este mes (se renueva el ${fechaCorta(reinicio)}) y ${n(e.dia)} de ${e.limDia} hoy. ` : '') + `Su cuenta: ${n(c.usado)} de ${c.limite} consultas hoy (se renueva mañana).` + (cuota.demo ? ' Cuenta de demostración: con un tope diario de uso de IA compartido por quienes la usan.' : '');
-      return { pct, texto: `IA ${Math.round(pct)} %`, detalle, cuota };
+      // Créditos extra de la cuenta: se usan solos al llegar a un límite (el historial, en el menú de la cuenta)
+      const cr = cuota.creditos != null && !cuota.demo ? +cuota.creditos || 0 : null;
+      const detalle = (e ? `Esta empresa: ${n(e.mes)} de ${e.limMes} consultas este mes (se renueva el ${fechaCorta(reinicio)}) y ${n(e.dia)} de ${e.limDia} hoy. ` : '') + `Su cuenta: ${n(c.usado)} de ${c.limite} consultas hoy (se renueva mañana).` + (cuota.demo ? ' Cuenta de demostración: con un tope diario de uso de IA compartido por quienes la usan.' : '') + (cr != null ? ` Créditos extra: ${n(cr)} (se usan solos al llegar al límite; el historial está en el menú de su cuenta, «Uso de IA · Créditos extra»).` : '');
+      return { pct, texto: `IA ${Math.round(pct)} %` + (cr ? ` · Créditos extra: ${n(cr)}` : ''), detalle, cuota, creditos: cr };
     };
     return {
       poner(q) { if (!q) return; const antes = resumen().pct; cuota = q; const r = resumen(); oyentes.forEach((f) => f(r)); for (const u of [70, 90]) if (antes < u && r.pct >= u && A._aviso) A._aviso(`Ha usado el ${u} % de la IA disponible. ${r.detalle}`); },

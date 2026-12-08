@@ -5,7 +5,7 @@
 # ni datos reales. Necesita Node 22 (node:sqlite), las dependencias del servidor (cd server && npm install) y Playwright
 # con Chromium. Imprime «TODO OK» o «FALLOS» por suite y sale con 1 si alguna falla.
 # Uso: bash pruebas/todo.sh            (CAPTURAS=<carpeta> también deja las capturas del mapa en esa carpeta;
-#      PLANES_CAPTURAS=<carpeta> deja las de los planes; ROLES_CAPTURAS=<carpeta>, las de «¿Quién es quién?»)
+#      PLANES_CAPTURAS=<carpeta> deja las de los planes; CREDITOS_CAPTURAS=<carpeta>, las de los créditos de IA; ROLES_CAPTURAS=<carpeta>, las de «¿Quién es quién?»)
 set -u
 cd "$(dirname "$0")/.."
 export LANG="${LANG:-C.UTF-8}"
@@ -28,6 +28,7 @@ suite "Sintaxis de todos los JS" sintaxis
 suite "Escucha: quién es quién (sin navegador: lectura, papeles y lectura de Claude filtrada)" node --test pruebas/escucha-roles.test.mjs
 suite "Servidor: /api/mapa (aislamiento, tamaño, cuota, IA simulada)" node --test pruebas/servidor-mapa.test.mjs
 suite "Servidor: qué abre cada plan (Mapa societario, Grupos, Consultora, Profesional, Esencial, demostración)" node --test pruebas/servidor-planes.test.mjs
+suite "Servidor: créditos extra de IA (solo por encima de las cuotas, devolución, demostración, administración, compra apagada, aviso de Stripe)" node --test pruebas/servidor-creditos.test.mjs
 suite "Navegador: humo de todos los mundos y navegación" node pruebas/navegador/humo.mjs
 suite "Navegador: Mapa societario de principio a fin" node pruebas/navegador/mapa.mjs
 suite "Navegador: página del Mapa societario" node pruebas/navegador/portada.mjs
@@ -37,6 +38,7 @@ suite "Navegador: objetivos SMART solo de lo que dijo la empresa (nunca del cons
 suite "Navegador: escrituras del Mapa societario (cola, páginas guardadas, visor con subrayado, criterio de los tres textos, cabecera)" node pruebas/navegador/mapa-escrituras.mjs
 suite "Navegador: carpeta conectada del Mapa societario (local y Google Drive simulado)" node pruebas/navegador/mapa-carpeta.mjs
 suite "Navegador: carpeta de la empresa (primer acceso, reparto por destino, cartera, plan Mapa, demostración, 390 px)" node pruebas/navegador/carpeta-empresa.mjs
+suite "Navegador: créditos extra de IA (saldo, historial, aviso de límite con y sin compra, contador del mapa, administración)" node pruebas/navegador/creditos.mjs
 if [ -n "${CAPTURAS:-}" ]; then suite "Capturas en $CAPTURAS" node pruebas/navegador/capturas.mjs "$CAPTURAS"; fi
 echo
 if [ "$fallos" -eq 0 ]; then echo "TODO OK"; else echo "FALLOS: $fallos suite(s)"; exit 1; fi

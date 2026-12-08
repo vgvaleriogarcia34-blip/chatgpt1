@@ -719,6 +719,16 @@ body.con-lineas .field[data-p="inversion.vidaUtil"] { display: none; }
 .ef-card { position: relative; width: min(720px, 100%); padding: 22px 22px 18px; display: grid; gap: 12px; background: var(--panel-solid, #0b0d13); border: 1px solid var(--line-strong); border-radius: 18px; }
 .ef-card h4 { margin: 6px 0 0; }
 .ef-x { position: absolute; top: 12px; right: 12px; }
+/* Créditos extra de IA y límite alcanzado (js/platform.js): <dialog> modal, por encima de cualquier otro diálogo */
+dialog.cr-dlg { position: fixed; inset: 0; margin: auto; width: min(640px, calc(100% - 32px)); height: fit-content; max-height: calc(100dvh - 32px); overflow-y: auto; color: var(--fg); z-index: 300; }
+dialog.cr-dlg::backdrop { background: rgba(8, 9, 13, 0.72); backdrop-filter: blur(6px); }
+dialog.cr-dlg .cr-x { position: absolute; top: 12px; right: 12px; }
+dialog.cr-dlg .cr-h { margin: 0; padding-right: 36px; font-family: var(--font-display); font-weight: 500; font-size: 1.4rem; }
+dialog.cr-dlg .cr-ok { color: var(--go); }
+dialog.cr-dlg .cr-paq { display: flex; flex-wrap: wrap; gap: 8px; }
+dialog.cr-dlg .cr-paq small { opacity: 0.75; font-weight: 400; }
+dialog.cr-dlg .cr-tabla { max-height: 260px; overflow-y: auto; }
+dialog.cr-dlg .cr-tabla table { width: 100%; font-size: var(--t-xs, 0.78rem); }
 .ef-card label > span { display: block; font-size: var(--t-xs); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 4px; }
 .ef-name input { width: 100%; background: transparent; border: 0; border-bottom: 1px solid var(--line-strong); color: var(--fg); font-family: var(--font-display); letter-spacing: -0.02em; font-weight: 700; font-size: 1.6rem; padding: 2px 0 6px; }
 .ef-name input:focus { outline: none; border-bottom-color: var(--gold); }

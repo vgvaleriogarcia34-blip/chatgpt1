@@ -942,6 +942,9 @@ async function eventoStripe(ev) {
   if (!u) { if (/^(checkout|invoice|customer\.subscription)\./.test(tipo)) console.warn(`Stripe: ${tipo} (${ev.id}) sin cuenta de Atalaya asociada.`); return; }
   // La cuenta de demostración nunca tiene pagos: un aviso que la nombrara no cambia nada ni envía correos
   if (u.demo) { console.warn(`Stripe: ${tipo} (${ev.id}) se refiere a la cuenta de demostración; se ignora.`); return; }
+  // Compra de créditos de IA (pago único): se aparta ANTES de toda la lógica de suscripciones. Nunca toca u.pagos, el plan,
+  // «pagado», el estado de Stripe ni los avisos de pago del plan; cualquier otro aviso con esa marca se ignora
+  if ((o.metadata || {}).tipo === 'creditos') return eventoCreditos(ev, o, u);
   if (tipo === 'checkout.session.completed') {
     if (o.mode !== 'subscription' && o.payment_status !== 'paid') return;
     if (o.customer) u.stripeCliente = o.customer.id || o.customer;
@@ -1040,6 +1043,25 @@ async function eventoStripe(ev) {
     anotarActividad(null, 'stripe.finprueba', u, Object.assign({}, quien, { nota: `${quien.nota} · fin de la prueba el ${fin} · ${enviado ? 'correo enviado' : 'sin correo'}` }));
     avisarEquipo(`La prueba termina el ${fin}: ${u.nombre || u.email}`, [`${u.nombre || ''} <${u.email}>: la prueba con tarjeta termina el ${fin}.`, o.cancel_at_period_end ? 'Ha cancelado: no se cobrará.' : `Stripe cobrará ${cuota}.`, enviado ? 'Se le ha enviado el recordatorio por correo.' : 'No se ha podido enviar el recordatorio por correo.']);
   } else return;
+  save();
+}
+// Compra de créditos completada (Checkout de pago único con metadata.tipo = 'creditos'): suma los créditos una sola vez por
+// sesión de Checkout (u.comprasCreditos guarda el id de cada sesión ya abonada) y avisa al equipo. Los créditos son los que
+// el servidor puso en la sesión al crearla (metadata.creditos), no los que diga el navegador.
+function eventoCreditos(ev, o, u) {
+  if (!/^checkout\.session\.(completed|async_payment_succeeded)$/.test(ev.type)) return;
+  if (o.mode !== 'payment' || o.payment_status !== 'paid') return;
+  const meta = o.metadata || {}, n = r2(+meta.creditos || 0);
+  if (!(n > 0) || !o.id) { console.warn(`Stripe: compra de créditos ${o.id || ev.id} sin créditos válidos; no se abona.`); return; }
+  u.comprasCreditos = u.comprasCreditos || [];
+  if (u.comprasCreditos.some((c) => c.sesion === o.id)) return; // ya abonada (aviso repetido con otro id de evento)
+  const antes = r2(+u.creditosIA || 0);
+  const compra = { id: nid('cc', 5), fecha: now(), sesion: o.id, paquete: String(meta.paquete || '').slice(0, 24) || null, creditos: n, importe: o.amount_total != null ? o.amount_total / 100 : null, moneda: String(o.currency || 'eur').toUpperCase(), pagoStripe: (o.payment_intent && (o.payment_intent.id || o.payment_intent)) || null };
+  u.comprasCreditos.push(compra);
+  u.creditosIA = r2(antes + n);
+  movCreditos(u, n, `Compra de créditos${compra.paquete ? ` (paquete ${compra.paquete})` : ''}`, { por: 'stripe' });
+  anotarActividad(null, 'ia.creditos', u, { quien: 'stripe', antes: { creditosIA: antes }, despues: { creditosIA: u.creditosIA, compra }, nota: `Compra de créditos · ${ev.type} · ${o.id}` });
+  avisarEquipo(`Compra de créditos: ${u.nombre || u.email}`, [`${u.nombre || ''} <${u.email}> ha comprado ${numEs(n)} créditos de IA${compra.importe != null ? ` por ${compra.importe.toFixed(2)} ${compra.moneda}` : ''} en Stripe (sesión ${o.id}).`, `Saldo de créditos extra: ${numEs(u.creditosIA)}.`]);
   save();
 }
 async function webhookStripe(req, res) {
@@ -1227,6 +1249,70 @@ function purgarUsoEmpresa(u) {
     if (!Object.keys(t[em]).length) delete t[em];
   });
 }
+/* ---------- Créditos extra de IA ----------
+   Saldo de cada cuenta en u.creditosIA (número; 1 crédito = 1 unidad de peso de la cuota: una consulta del asistente, 1; una
+   de guía, 0,25; el agente de mercado, 5; una consulta del mapa, de 1 a 6). El saldo SOLO se gasta cuando una cuota pararía
+   la consulta: la diaria de la cuenta (número de consultas o volumen de texto) o, en Consultora y Grupos, la mensual o la
+   diaria de la empresa. Se cobra la parte que pasa del límite, no la consulta entera:
+     · por número: lo que pasa del límite, como mucho el peso de la consulta (si quedaban 0,5 y la consulta pesa 1, 0,5);
+     · por texto: los caracteres que pasan del límite, a razón de 1 crédito por cada CARACTERES_POR_CREDITO (50.000, unos
+       12.500 tokens de entrada: lo que cuesta, más o menos, una consulta normal del asistente). Variable IA_CARACTERES_POR_CREDITO.
+   Si una consulta pasa a la vez varios límites, se cobra el mayor de los excesos (una consulta se paga una sola vez),
+   redondeado hacia arriba a la centésima. Sin saldo suficiente, la consulta se para como siempre (429). Si la consulta
+   falla (la función lanza un error, sea cual sea), los créditos cobrados se devuelven. La demostración nunca usa saldo.
+   Cada movimiento queda en u.creditosMov (los 200 últimos: fecha, +/−, saldo, motivo, empresa, función); la administración
+   añade o quita créditos (POST /api/admin/users/<id>/creditos, registro «ia.creditos»).
+   Compra en línea (Stripe Checkout, pago único): APAGADA salvo que exista la variable de entorno CREDITOS_PAQUETES, un JSON
+   con los paquetes, p. ej. [{"id":"c100","creditos":100,"eur":25}] (importes en euros SIN IVA; los fija el propietario,
+   nunca el código), y además STRIPE_SECRET_KEY y STRIPE_WEBHOOK_SECRET. Con STRIPE_IMPUESTOS=1 Stripe suma el IVA (impuestos automáticos, como en
+   las suscripciones); sin ella, la aplicación indica «IVA no incluido». Las compras van a u.comprasCreditos, nunca a u.pagos. */
+const CARACTERES_POR_CREDITO = num('IA_CARACTERES_POR_CREDITO', 50000);
+const r2 = (x) => Math.round(x * 100) / 100;
+const arriba2 = (x) => Math.ceil(x * 100 - 1e-9) / 100;
+const CREDITOS_PAQUETES = (() => {
+  if (!env.CREDITOS_PAQUETES) return [];
+  try {
+    const l = JSON.parse(env.CREDITOS_PAQUETES);
+    if (!Array.isArray(l)) throw new Error('no es una lista');
+    const ok = l.filter((p) => p && /^[\w-]{1,24}$/.test(String(p.id)) && +p.creditos > 0 && +p.creditos <= 100000 && +p.eur > 0 && +p.eur <= 10000)
+      .map((p) => ({ id: String(p.id), creditos: r2(+p.creditos), eur: r2(+p.eur) }));
+    if (ok.length !== l.length) console.error('CREDITOS_PAQUETES: se ignoran los paquetes sin id, créditos o importe válidos.');
+    return ok;
+  } catch (e) { console.error('CREDITOS_PAQUETES no es un JSON válido: la compra de créditos queda apagada.'); return []; }
+})();
+// Sin el secreto del aviso de Stripe el pago no se confirmaría y no se abonarían los créditos: la compra queda apagada
+const compraCreditos = () => !!(STRIPE && env.STRIPE_WEBHOOK_SECRET && CREDITOS_PAQUETES.length);
+function movCreditos(u, delta, motivo, extra) {
+  const m = Object.assign({ fecha: now(), delta: r2(delta), saldo: r2(+u.creditosIA || 0), motivo: String(motivo || '').slice(0, 200) }, extra || {});
+  (u.creditosMov = u.creditosMov || []).push(m);
+  if (u.creditosMov.length > 200) u.creditosMov.splice(0, u.creditosMov.length - 200);
+  return m;
+}
+// Cuándo se renueva cada cuota (fecha del servidor, en UTC, como today())
+const manana = () => new Date(Date.parse(today()) + 864e5).toISOString().slice(0, 10);
+const primeroDeMes = () => { const d = new Date(Date.parse(today().slice(0, 7) + '-01')); d.setUTCMonth(d.getUTCMonth() + 1); return d.toISOString().slice(0, 10); };
+const enlaceCreditos = (u) => `${APP_URL}/${u.plan === 'mapa' ? 'mapa.html' : 'app.html'}#creditos`;
+const QUE_TOPE = { 'cuenta-dia': 'la cuota diaria de IA de su cuenta', 'cuenta-texto': 'el volumen de texto diario de IA de su cuenta', 'empresa-mes': 'la cuota mensual de IA de esta empresa', 'empresa-dia': 'la cuota diaria de IA de esta empresa' };
+const numEs = (x) => String(r2(x)).replace('.', ',');
+// Error 429 de una cuota agotada: qué se ha agotado, cuándo se renueva, el saldo y cómo conseguir más créditos
+function topeIA(u, t, tipo, lim, limMes, saldo, cargo, em) {
+  const base = t.cuota === 'empresa-mes'
+    ? `Ha llegado al límite mensual de IA de esta empresa (${limMes} consultas). Se renueva el día 1.`
+    : t.cuota === 'empresa-dia'
+    ? `Ha llegado al límite diario de IA de esta empresa (${IA_DIARIA_EMPRESA} consultas). Se renueva mañana.`
+    : tipo === 'prueba'
+    ? `Ha llegado al límite diario de IA de la prueba gratuita (${lim.n} consultas o su volumen de texto). Se renueva mañana; con el plan activado el límite es mayor.`
+    : `Ha llegado al límite diario de IA de su cuenta (${lim.n} consultas o su volumen de texto). Se renueva mañana.`;
+  const compra = compraCreditos();
+  const txtSaldo = saldo > 0 ? ` Tiene ${numEs(saldo)} créditos extra y esta consulta necesita ${numEs(cargo)}.` : '';
+  const txtMas = compra
+    ? ` Puede añadir créditos: ${enlaceCreditos(u)}. Cuando hay saldo de créditos extra, se usa solo al llegar al límite.`
+    : ' Cuando hay saldo de créditos extra, se usa solo al llegar al límite: pida más créditos a su consultor o administrador.';
+  return fallo(429, base + txtSaldo + txtMas, {
+    cuota: t.cuota, que: QUE_TOPE[t.cuota], renueva: t.cuota === 'empresa-mes' ? primeroDeMes() : manana(), empresa: em || null,
+    creditos: saldo, necesarios: cargo, compra, enlace: compra ? enlaceCreditos(u) : null
+  });
+}
 async function conIA(u, funcion, peso, chars, fn, req) {
   const p = IA_PLAN[funcion]; if (p && !p.planes.includes(u.plan)) throw fallo(403, p.msg);
   // Plan Mapa societario: solo la IA del mapa (y la guía dentro del propio mapa, que la ruta /api/chat comprueba)
@@ -1236,20 +1322,28 @@ async function conIA(u, funcion, peso, chars, fn, req) {
   u.usoIA = u.usoIA || {}; const d = (u.usoIA[today()] = u.usoIA[today()] || { n: 0, c: 0 });
   // Demostración: tope en euros del día (el gasto se apunta al terminar cada consulta) y cuota por número, con el mismo aviso
   if (tipo === 'demo' && (d.eur || 0) >= IA_DEMO_EUR_DIA) throw fallo(429, MSG_IA_DEMO, { limiteDemo: true });
-  if (d.n + peso > lim.n || d.c + chars > lim.c) {
-    throw fallo(429, tipo === 'demo'
-      ? MSG_IA_DEMO
-      : tipo === 'prueba'
-      ? `Ha llegado al límite diario de IA de la prueba gratuita (${lim.n} consultas o su volumen de texto). Se renueva mañana; con el plan activado el límite es mayor.`
-      : `Ha llegado al límite diario de IA de su cuenta (${lim.n} consultas o su volumen de texto). Se renueva mañana; si necesita más, escríbanos.`, tipo === 'demo' ? { limiteDemo: true } : undefined);
-  }
   // Varias empresas: la cuota de la empresa en la que se trabaja (las demás siguen pudiendo usar la IA)
+  const varias = PLANES_VARIAS.includes(u.plan), em = varias ? empresaIA(u, req) : null, v = varias ? usoEmpresa(u, em, false) : null, limMes = varias ? iaEmpresaMesDe(u) : 0;
+  // Qué límites pararían esta consulta y cuánto pasa de cada uno (en créditos), en el orden en que se avisa
+  const exceso = (usado, mas, tope) => Math.min(mas, Math.max(0, usado + mas - tope));
+  const topes = [];
+  if (d.n + peso > lim.n) topes.push({ cuota: 'cuenta-dia', creditos: exceso(d.n, peso, lim.n) });
+  if (d.c + chars > lim.c) topes.push({ cuota: 'cuenta-texto', creditos: exceso(d.c, chars, lim.c) / CARACTERES_POR_CREDITO });
+  if (varias && v.mes.n + peso > limMes) topes.push({ cuota: 'empresa-mes', creditos: exceso(v.mes.n, peso, limMes) });
+  if (varias && v.dia.n + peso > IA_DIARIA_EMPRESA) topes.push({ cuota: 'empresa-dia', creditos: exceso(v.dia.n, peso, IA_DIARIA_EMPRESA) });
+  let cargo = 0;
+  if (topes.length) {
+    // La demostración nunca usa créditos: se para con su propio aviso
+    if (tipo === 'demo') throw fallo(429, MSG_IA_DEMO, { limiteDemo: true });
+    cargo = Math.max(0.01, arriba2(Math.max(...topes.map((t) => t.creditos))));
+    const saldo = r2(+u.creditosIA || 0);
+    if (saldo < cargo) throw topeIA(u, topes[0], tipo, lim, limMes, saldo, cargo, em);
+    // Se cobra antes de llamar, sin esperas entre la comprobación y el cobro: dos consultas a la vez no gastan el mismo saldo
+    u.creditosIA = r2(saldo - cargo);
+    movCreditos(u, -cargo, `Consulta de IA por encima de ${topes.map((t) => QUE_TOPE[t.cuota]).join(' y ')}`, { empresa: em, funcion });
+  }
   let ue = null;
-  if (PLANES_VARIAS.includes(u.plan)) {
-    const em = empresaIA(u, req), v = usoEmpresa(u, em, false), limMes = iaEmpresaMesDe(u);
-    if (u.demo && (v.mes.n + peso > limMes || v.dia.n + peso > IA_DIARIA_EMPRESA)) throw fallo(429, MSG_IA_DEMO, { limiteDemo: true });
-    if (v.mes.n + peso > limMes) throw fallo(429, `Ha llegado al límite mensual de IA de esta empresa (${limMes} consultas). Se renueva el día 1; si necesita más, escríbanos.`, { cuota: 'empresa-mes', empresa: em });
-    if (v.dia.n + peso > IA_DIARIA_EMPRESA) throw fallo(429, `Ha llegado al límite diario de IA de esta empresa (${IA_DIARIA_EMPRESA} consultas). Se renueva mañana; si necesita más, escríbanos.`, { cuota: 'empresa-dia', empresa: em });
+  if (varias) {
     ue = usoEmpresa(u, em, true);
     ue.mes.n += peso; ue.mes.c += chars; ue.dia.n += peso; ue.dia.c += chars;
     purgarUsoEmpresa(u);
@@ -1261,6 +1355,8 @@ async function conIA(u, funcion, peso, chars, fn, req) {
   const apuntar = () => { if (gasto.usd > 0) { const eur = gasto.usd / EUR_USD; d.eur = Math.round(((d.eur || 0) + eur) * 1e4) / 1e4; u.iaEurTotal = Math.round(((u.iaEurTotal || 0) + eur) * 1e4) / 1e4; save(); } };
   try { const r = await IA_GASTO.run(gasto, fn); apuntar(); return r; } catch (e) {
     apuntar(); // lo que llegó a responder la API se ha gastado, aunque la consulta falle después
+    // Créditos: si la consulta falla, por lo que sea, se devuelven (se suma lo cobrado; nunca se vuelve a un saldo anterior)
+    if (cargo) { u.creditosIA = r2((+u.creditosIA || 0) + cargo); movCreditos(u, cargo, 'Devolución: la consulta no se completó', { empresa: em, funcion }); save(); }
     // Si la API no llegó a responder (caída, saturación) la consulta no cuenta
     if (e.status || /Connection|Timeout/.test((e.constructor && e.constructor.name) || '')) {
       d.n -= peso; d.c -= chars; u.iaTotal -= peso;
@@ -1323,7 +1419,7 @@ const routes = [];
 const route = (method, re, fn, opts = {}) => routes.push({ method, re, fn, opts });
 
 // «stripe»: planes y periodos que se pueden pagar en línea (Checkout); false si el cobro sigue siendo manual
-route('GET', /^\/api\/health$/, async () => ({ atalaya: true, ia: !!(await claude()), version: 2, stripe: STRIPE ? Object.keys(STRIPE_PRECIOS) : false, pruebaTarjeta: STRIPE && PRUEBA_TARJETA, google: GOOGLE_DRIVE }), { public: true });
+route('GET', /^\/api\/health$/, async () => ({ atalaya: true, ia: !!(await claude()), version: 2, stripe: STRIPE ? Object.keys(STRIPE_PRECIOS) : false, pruebaTarjeta: STRIPE && PRUEBA_TARJETA, google: GOOGLE_DRIVE, creditos: compraCreditos() ? { paquetes: CREDITOS_PAQUETES, iva: env.STRIPE_IMPUESTOS === '1' ? 'se-suma' : 'no-incluido' } : false }), { public: true });
 
 // Hash de referencia para que un correo inexistente tarde lo mismo que una contraseña errónea
 const DUMMY = (() => { const salt = crypto.randomBytes(16).toString('hex'); return { salt, hash: hashPw(crypto.randomBytes(16).toString('hex'), salt) }; })();
@@ -1893,6 +1989,8 @@ function mapaCuota(u, emp) {
   const out = { cuenta: { usado: Math.round((d.n || 0) * 100) / 100, limite: lim.n, periodo: 'dia' }, empresa: null, demo: null };
   if (PLANES_VARIAS.includes(u.plan)) { const v = usoEmpresa(u, emp, false); out.empresa = { mes: Math.round((v.mes.n || 0) * 100) / 100, limMes: iaEmpresaMesDe(u), dia: Math.round((v.dia.n || 0) * 100) / 100, limDia: IA_DIARIA_EMPRESA }; }
   if (u.demo) out.demo = { eur: d.eur || 0, eurDia: IA_DEMO_EUR_DIA };
+  // Créditos extra de la cuenta (se usan solos al llegar a un límite); la demostración no tiene
+  out.creditos = u.demo ? null : r2(+u.creditosIA || 0);
   return out;
 }
 /* Peso de una consulta del mapa en la cuota: una pregunta, 1; una lectura o redacción a fondo («complex»), 2; cada cuatro
@@ -2135,6 +2233,23 @@ route('PATCH', /^\/api\/admin\/users\/([\w-]+)$/, async (req, res, body, me, m) 
   // En la prueba con tarjeta, un cambio de plan, periodo o tramo hecho por la administración también cambia el precio en Stripe
   if (dif && ['plan', 'periodo', 'tramo'].some((k) => k in dif.despues)) await seguirPrecioEnStripe(req, u);
   return { user: pub(u) };
+}, { admin: true });
+// Créditos extra de IA: la administración los añade o los quita, con su motivo (registro «ia.creditos» y movimiento en la
+// cuenta). Nunca por debajo de cero. La demostración no tiene créditos.
+route('POST', /^\/api\/admin\/users\/([\w-]+)\/creditos$/, async (req, res, body, me, m) => {
+  const u = usuarioDe(m[1]);
+  if (u.demo) throw fallo(409, 'La cuenta de demostración no usa créditos extra: se para en su propio límite diario.');
+  const n = r2(+String(body.cantidad == null ? '' : body.cantidad).replace(',', '.'));
+  if (!(n > 0) || n > 100000) throw fallo(400, 'Indique cuántos créditos (más de 0 y como mucho 100.000).');
+  const motivo = String(body.motivo || '').trim().slice(0, 200);
+  if (motivo.length < 3) throw fallo(400, 'Indique el motivo: queda en el historial de la cuenta y en el registro de actividad.');
+  const quitar = body.quitar === true, antes = r2(+u.creditosIA || 0);
+  if (quitar && n > antes) throw fallo(409, `La cuenta tiene ${numEs(antes)} créditos: no se pueden quitar ${numEs(n)}.`);
+  u.creditosIA = r2(antes + (quitar ? -n : n));
+  const mov = movCreditos(u, quitar ? -n : n, motivo, { por: 'administración' });
+  anotarActividad(req, 'ia.creditos', u, { antes: { creditosIA: antes }, despues: { creditosIA: u.creditosIA }, nota: `${quitar ? 'Quita' : 'Añade'} ${numEs(n)} créditos · ${motivo}` });
+  save();
+  return { user: pub(u), movimiento: mov };
 }, { admin: true });
 // Borrar una cuenta borra todo lo suyo: datos, análisis de mercado, sesiones, enlaces de contraseña, invitaciones
 // (con sus respuestas), solicitudes de contacto con su correo y uso de IA (va en la propia cuenta).
@@ -2815,6 +2930,42 @@ route('POST', /^\/api\/me\/pago\/checkout$/, async (req, res, body, u) => {
   const s = await stripeApi('checkout/sessions', p);
   anotarActividad(req, 'pago.checkout', u, { quien: 'cliente', despues: Object.assign({ plan, periodo }, tramo ? { tramo } : {}), nota: `${s.id}${prueba ? ` · con prueba hasta el ${fechaLarga(prueba.fin)}` : ''}` });
   return { url: s.url, prueba: prueba ? new Date(prueba.fin).toISOString() : null };
+}, { noAccess: true });
+
+/* ---------- Créditos extra de IA: saldo, movimientos y compra (ver «Créditos extra de IA» junto a conIA) ---------- */
+// Saldo, últimos movimientos, compras, uso de hoy (de la cuenta y de la empresa de la cabecera X-Atalaya-Empresa) y paquetes
+// a la venta (false si la compra está apagada: sin CREDITOS_PAQUETES o sin Stripe)
+route('GET', /^\/api\/me\/creditos$/, async (req, res, body, u) => {
+  const compra = compraCreditos() && !u.demo;
+  return {
+    saldo: u.demo ? null : r2(+u.creditosIA || 0), demo: !!u.demo, movimientos: (u.creditosMov || []).slice().reverse(), compras: (u.comprasCreditos || []).slice().reverse(),
+    uso: mapaCuota(u, empresaIA(u, req)), renueva: { dia: manana(), mes: primeroDeMes() }, caracteresPorCredito: CARACTERES_POR_CREDITO,
+    compra: compra ? { paquetes: CREDITOS_PAQUETES, iva: env.STRIPE_IMPUESTOS === '1' ? 'se-suma' : 'no-incluido' } : false
+  };
+}, { noAccess: true });
+route('POST', /^\/api\/me\/creditos\/checkout$/, async (req, res, body, u) => {
+  if (!compraCreditos()) throw fallo(404, 'La compra de créditos no está activada. Pida más créditos a su consultor o administrador.');
+  if (u.demo) throw fallo(403, NO_DEMO.pago);
+  if (u.estado === 'bloqueado') throw fallo(403, 'Su acceso está suspendido. Póngase en contacto con nosotros.');
+  const pq = CREDITOS_PAQUETES.find((x) => x.id === body.paquete);
+  if (!pq) throw fallo(400, 'Paquete de créditos no válido');
+  const iva = env.STRIPE_IMPUESTOS === '1', vuelta = `${APP_URL}/${u.plan === 'mapa' ? 'mapa.html' : 'app.html'}`;
+  // Pago único con el importe del paquete (price_data: no hace falta crear precios en Stripe). Solo tarjeta: «completed» es pagado
+  const p = {
+    mode: 'payment', locale: 'es', client_reference_id: u.id, 'payment_method_types[0]': 'card',
+    'line_items[0][quantity]': '1', 'line_items[0][price_data][currency]': 'eur', 'line_items[0][price_data][unit_amount]': String(Math.round(pq.eur * 100)),
+    'line_items[0][price_data][product_data][name]': `Atalaya 360° · ${numEs(pq.creditos)} créditos de IA`,
+    'metadata[tipo]': 'creditos', 'metadata[cuenta]': u.id, 'metadata[paquete]': pq.id, 'metadata[creditos]': String(pq.creditos),
+    'payment_intent_data[metadata][tipo]': 'creditos', 'payment_intent_data[metadata][cuenta]': u.id, 'payment_intent_data[metadata][paquete]': pq.id,
+    success_url: `${vuelta}?creditos=ok#creditos`, cancel_url: `${vuelta}#creditos`,
+    billing_address_collection: 'required', 'tax_id_collection[enabled]': 'true'
+  };
+  if (iva) Object.assign(p, { 'automatic_tax[enabled]': 'true', 'line_items[0][price_data][tax_behavior]': 'exclusive' });
+  if (u.stripeCliente) Object.assign(p, { customer: u.stripeCliente, 'customer_update[name]': 'auto', 'customer_update[address]': 'auto' });
+  else Object.assign(p, { customer_email: u.email, customer_creation: 'always' });
+  const s = await stripeApi('checkout/sessions', p);
+  anotarActividad(req, 'ia.creditos.checkout', u, { quien: 'cliente', despues: { paquete: pq.id, creditos: pq.creditos, eur: pq.eur }, nota: s.id });
+  return { url: s.url };
 }, { noAccess: true });
 route('POST', /^\/api\/me\/pago\/portal$/, async (req, res, body, u) => {
   if (u.demo) throw fallo(403, NO_DEMO.pago);

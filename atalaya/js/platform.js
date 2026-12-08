@@ -81,13 +81,15 @@
     } catch (e) { let h = 0; for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0; return 'x' + h; }
   }
   // Las llamadas de IA llevan la empresa en la que se trabaja: en Consultora y Grupos la cuota de IA es también por empresa
-  const RUTA_IA = /^\/(chat|extract|escucha|mercado\/actualizar)(\?|$)/;
+  const RUTA_IA = /^\/(chat|extract|escucha|mercado\/actualizar|me\/creditos)(\?|$)/;
   async function api(path, opts) {
     const o = Object.assign({ credentials: 'same-origin' }, opts || {}), cab = { 'Content-Type': 'application/json' };
     if (RUTA_IA.test(path)) { try { const id = P.empresaId(); if (id) cab['X-Atalaya-Empresa'] = id; } catch (e) { /* sin empresa: cuenta como la principal */ } }
     o.headers = Object.assign(cab, (opts && opts.headers) || {});
     const r = await fetch('/api' + path, o);
     let body = null; try { body = await r.json(); } catch (e) { /* sin cuerpo */ }
+    // Cuota de IA agotada (no otros 429, como los de guardados o entradas): diálogo con lo que se ha agotado y los créditos extra
+    if (r.status === 429 && body && body.cuota && P.dialogoTope) { try { P.dialogoTope(body); } catch (e) { /* el error sigue su curso */ } }
     if (!r.ok) throw Object.assign(new Error((body && body.error) || 'Error del servidor (' + r.status + ')'), { status: r.status, body });
     // Cada respuesta buena es una ocasión para reenviar lo que quedó pendiente
     if (hayPend && !reenviando) setTimeout(reenviar, 0);
@@ -490,6 +492,69 @@
     u = u || P.user; if (!u || !u.iaEmpresaLimite) return null;
     const x = (u.usoIAEmpresa || {})[id || 'principal'] || {}, m = x[new Date().toISOString().slice(0, 7)] || {};
     return { n: m.n || 0, lim: u.iaEmpresaLimite.mes };
+  };
+  /* ---------- Créditos extra de IA ----------
+     Saldo de la cuenta que se usa solo cuando una cuota de IA pararía una consulta (la diaria de la cuenta o, en Consultora y
+     Grupos, la mensual o la diaria de la empresa). P.dialogoCreditos: saldo, uso de hoy, historial y, si la compra está
+     activada en el servidor, los paquetes. P.dialogoTope: lo que se ha agotado, cuándo se renueva y el saldo (lo abre api()
+     cuando el servidor responde 429 con «cuota»). Son <dialog> modales: quedan por encima de los diálogos del Mapa societario. */
+  const CREDITOS_AL_CARGAR = { hash: location.hash === '#creditos', ok: /[?&]creditos=ok/.test(location.search) };
+  const numEs = (x) => (Math.round((+x || 0) * 100) / 100).toLocaleString('es-ES');
+  const fechaEs = (iso, conAno) => { const d = new Date(String(iso).slice(0, 10) + 'T12:00:00Z'); return isNaN(d) ? '' : d.toLocaleDateString('es-ES', Object.assign({ day: 'numeric', month: 'long' }, conAno ? { year: 'numeric' } : {})); };
+  const nombreEmpresa = (id) => { try { const e = id && P.empresas && P.empresas.lista().find((x) => x.id === id); return e ? e.nombre : ''; } catch (x) { return ''; } };
+  function dialogoCr(html, cls) {
+    const dl = document.createElement('dialog'); dl.className = 'cr-dlg ef-card ' + (cls || '');
+    dl.innerHTML = `<button type="button" class="icon-btn cr-x" aria-label="Cerrar" data-crx>×</button>${html}`;
+    document.body.appendChild(dl);
+    dl.addEventListener('close', () => dl.remove());
+    dl.addEventListener('click', (e) => { if (e.target === dl || e.target.closest('[data-crx]')) dl.close(); });
+    try { dl.showModal(); } catch (x) { dl.setAttribute('open', ''); }
+    return dl;
+  }
+  function textoUso(q) {
+    if (!q || !q.cuenta) return '';
+    const e = q.empresa;
+    return `Hoy: ${numEs(q.cuenta.usado)} de ${q.cuenta.limite} consultas de su cuenta (se renueva mañana).` + (e ? ` Esta empresa: ${numEs(e.mes)} de ${e.limMes} este mes (se renueva el día 1) y ${numEs(e.dia)} de ${e.limDia} hoy.` : '');
+  }
+  async function comprar(id, btn, msg) {
+    btn.disabled = true; msg.textContent = 'Abriendo la página segura de pago…';
+    try { const r = await api('/me/creditos/checkout', { method: 'POST', body: JSON.stringify({ paquete: id }) }); location.href = r.url; } catch (x) { btn.disabled = false; msg.textContent = x.message; }
+  }
+  P.dialogoCreditos = async function (opts) {
+    opts = opts || {};
+    if (P.mode !== 'server') return;
+    let r; try { r = await api('/me/creditos'); } catch (x) { if (P.toast) P.toast(x.message, 6000); return; }
+    if (P.user && r.saldo != null) P.user.creditosIA = r.saldo;
+    const iva = r.compra && r.compra.iva === 'se-suma' ? 'más IVA' : 'IVA no incluido';
+    const signo = (d) => (d > 0 ? '+' : d < 0 ? '−' : '') + numEs(Math.abs(d));
+    const movs = (r.movimientos || []).slice(0, 200);
+    const dl = dialogoCr(`<div class="eyebrow">Uso de IA · créditos extra</div>
+      <h3 class="cr-h">${r.demo ? 'La cuenta de demostración no usa créditos extra' : `Créditos extra: <span data-crsaldo>${numEs(r.saldo)}</span>`}</h3>
+      ${opts.compraOk ? '<p class="small cr-ok" role="status" style="margin:0">Compra recibida. Los créditos se suman en cuanto la pasarela confirma el pago; si aún no los ve, vuelva a abrir esta ventana en unos segundos.</p>' : ''}
+      <p class="small" style="margin:0">${escH(textoUso(r.uso))}</p>
+      ${r.demo ? '<p class="small muted" style="margin:0">La demostración se para en su propio límite diario, que comparten quienes la usan a la vez.</p>' : `<p class="small muted" style="margin:0">Los créditos extra se usan solos cuando una consulta pasaría de un límite de IA: el diario de su cuenta o, en Consultora y Grupos, el mensual o el diario de cada empresa. Solo se descuenta la parte que pasa del límite y, si la consulta falla, se devuelve. Un crédito equivale a una consulta del asistente; una de guía o navegación, 0,25; el agente de mercado, 5; una consulta del Mapa societario, de 1 a 6 según el documento. Por volumen de texto, cada ${numEs(r.caracteresPorCredito)} caracteres por encima del límite cuentan como un crédito.</p>
+      ${r.compra ? `<div class="cr-paq">${r.compra.paquetes.map((p) => `<button type="button" class="btn solid" data-crpaq="${escH(p.id)}">Comprar ${numEs(p.creditos)} créditos · ${P.eur(p.eur)} <small>${iva}</small></button>`).join('')}</div><p class="small muted" style="margin:0" data-crmsg>Pago único con tarjeta en la página segura de Stripe. Precios ${iva === 'más IVA' ? 'sin IVA: el IVA se suma en la página de pago' : 'con IVA no incluido'}.</p>` : '<p class="small" style="margin:0">Pida a su consultor o administrador más créditos.</p>'}
+      <h4 style="margin:6px 0 0">Historial</h4>
+      ${movs.length ? `<div class="table-wrap cr-tabla"><table><thead><tr><th>Fecha</th><th>Movimiento</th><th>Saldo</th><th style="text-align:left">Motivo</th></tr></thead><tbody>${movs.map((m) => `<tr><td>${escH(new Date(m.fecha).toLocaleString('es-ES', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }))}</td><td style="color:${m.delta < 0 ? 'var(--warn)' : 'var(--go)'}">${signo(m.delta)}</td><td>${numEs(m.saldo)}</td><td style="text-align:left">${escH(m.motivo)}${m.empresa ? ` <span class="muted">· ${escH(nombreEmpresa(m.empresa) || m.empresa)}</span>` : ''}${m.funcion ? ` <span class="muted">· ${escH(m.funcion)}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="small muted" style="margin:0">Sin movimientos todavía.</p>'}`}
+      <div class="row"><button type="button" class="btn ghost" data-crx>Cerrar</button></div>`, 'cr-creditos');
+    dl.querySelectorAll('[data-crpaq]').forEach((b) => b.onclick = () => comprar(b.dataset.crpaq, b, dl.querySelector('[data-crmsg]')));
+    return dl;
+  };
+  P.dialogoTope = function (info) {
+    if (!info || !info.cuota || document.querySelector('dialog.cr-tope')) return null;
+    const em = info.empresa && info.empresa !== 'principal' ? nombreEmpresa(info.empresa) : info.empresa === 'principal' ? nombreEmpresa('principal') : '';
+    const renueva = info.cuota === 'empresa-mes' ? `el ${fechaEs(info.renueva, true)}, día 1 del mes` : `mañana, ${fechaEs(info.renueva)}`;
+    const dl = dialogoCr(`<div class="eyebrow">Límite de IA alcanzado</div>
+      <h3 class="cr-h">Se ha agotado ${escH(info.que || 'la cuota de IA')}${em && /empresa/.test(info.cuota) ? ` (${escH(em)})` : ''}</h3>
+      <p class="small" style="margin:0">Se renueva ${escH(renueva)}. Hasta entonces, el resto de Atalaya sigue funcionando sin IA.</p>
+      <p class="small" style="margin:0"><b>Créditos extra: ${numEs(info.creditos)}</b>${info.necesarios ? ` · esta consulta necesita ${numEs(info.necesarios)}` : ''}. Los créditos extra se usan solos al llegar al límite.</p>
+      ${info.compra ? '' : '<p class="small" style="margin:0">Pida a su consultor o administrador más créditos.</p>'}
+      <div class="row" style="flex-wrap:wrap">${info.compra ? '<button type="button" class="btn solid" data-crcomprar>Comprar créditos</button>' : ''}<button type="button" class="btn ghost" data-crhist>Ver créditos e historial</button><button type="button" class="btn ghost" data-crx>Cerrar</button></div>`, 'cr-tope');
+    const abrir = () => { dl.close(); P.dialogoCreditos(); };
+    const bc = dl.querySelector('[data-crcomprar]'); if (bc) bc.onclick = abrir;
+    dl.querySelector('[data-crhist]').onclick = abrir;
+    if (P.user && info.creditos != null) P.user.creditosIA = info.creditos;
+    return dl;
   };
   P.avisoTramo = (u) => new Promise((resolve) => {
     const t = P.tramoAlCrear(u); if (!t) return resolve(true);
@@ -1942,7 +2007,7 @@
       <div class="acc-menu glass" hidden>
         <nav class="acc-mundos" aria-label="Mundos de Atalaya"><div class="bm-h">Ir a</div>${listaMundos('bm-it')}</nav>
         <div class="acc-head"><b>${esc(u.nombre || u.email)}</b><small>${esc(u.email)}</small><small>Plan ${planN} · ${acc.motivo === 'prueba' ? `prueba: quedan ${acc.diasPrueba} días` : 'acceso activo'}</small>${P.mode === 'local' ? '<small class="demo">Modo demostración: datos solo en este navegador</small>' : ''}${u.demo ? `<small class="demo">${esc(P.demo.TEXTO)}</small>` : ''}</div>
-        ${P.soloMapa(u) ? '' : '<button data-inicio>Cómo empezar</button>'}<a href="manual.html">Manual de uso</a><a href="${P.soloMapa(u) ? 'mapa-societario.html' : 'index.html'}">${P.soloMapa(u) ? 'Página del Mapa societario' : 'Página de Atalaya'}</a>${P.soloMapa(u) ? '' : `<button data-real title="Con datos reales ningún mundo usa los datos de ejemplo: lo que no se haya subido queda a cero y se pide">${P.modelo.activa() ? 'Empresa modelo · conectar o desconectar sus mundos' : P.modoReal() ? 'Datos reales: activados · ningún dato de ejemplo' : 'Datos de ejemplo permitidos · pasar a datos reales'}</button>`}<button data-conex>Conexiones: IA, grabadora y calendario</button>${acc.motivo === 'prueba' && !acc.conTarjeta ? '<button data-activar>Activar el acceso</button>' : ''}<button data-exp>Descargar todos mis datos</button><button data-imp>Importar una copia</button>${u.demo ? (DEMO_VISTAS.includes(u.plan) ? DEMO_VISTAS.filter((v) => v !== u.plan).map((v) => `<button data-demovista="${v}" title="Cambiar de vista restablece los datos de la demostración">Enseñar la vista ${{ consultora: 'Consultora: cartera de clientes', grupos: 'Grupos: grupo empresarial y cartera', mapa: 'Mapa societario: el producto suelto' }[v]}</button>`).join('') : '') : `<button data-planes>Mi plan: ${planN} · cambiar</button>`}${P.mode === 'server' && u.stripeCliente && !u.demo ? '<button data-portalpago>Gestionar el pago: tarjeta y facturas</button>' : ''}${u.demo ? '' : '<button data-pw>Cambiar contraseña</button>'}${P.mode === 'server' && !u.demo ? `<button data-2fa>${u.dosPasos ? 'Verificación en dos pasos: activada · desactivar' : 'Activar la verificación en dos pasos'}</button>` : ''}<button data-logout>Cerrar sesión</button>
+        ${P.soloMapa(u) ? '' : '<button data-inicio>Cómo empezar</button>'}<a href="manual.html">Manual de uso</a><a href="${P.soloMapa(u) ? 'mapa-societario.html' : 'index.html'}">${P.soloMapa(u) ? 'Página del Mapa societario' : 'Página de Atalaya'}</a>${P.soloMapa(u) ? '' : `<button data-real title="Con datos reales ningún mundo usa los datos de ejemplo: lo que no se haya subido queda a cero y se pide">${P.modelo.activa() ? 'Empresa modelo · conectar o desconectar sus mundos' : P.modoReal() ? 'Datos reales: activados · ningún dato de ejemplo' : 'Datos de ejemplo permitidos · pasar a datos reales'}</button>`}<button data-conex>Conexiones: IA, grabadora y calendario</button>${P.mode === 'server' && !u.demo ? `<button data-creditos>Uso de IA · Créditos extra: ${(Math.round((+u.creditosIA || 0) * 100) / 100).toLocaleString('es-ES')}</button>` : ''}${acc.motivo === 'prueba' && !acc.conTarjeta ? '<button data-activar>Activar el acceso</button>' : ''}<button data-exp>Descargar todos mis datos</button><button data-imp>Importar una copia</button>${u.demo ? (DEMO_VISTAS.includes(u.plan) ? DEMO_VISTAS.filter((v) => v !== u.plan).map((v) => `<button data-demovista="${v}" title="Cambiar de vista restablece los datos de la demostración">Enseñar la vista ${{ consultora: 'Consultora: cartera de clientes', grupos: 'Grupos: grupo empresarial y cartera', mapa: 'Mapa societario: el producto suelto' }[v]}</button>`).join('') : '') : `<button data-planes>Mi plan: ${planN} · cambiar</button>`}${P.mode === 'server' && u.stripeCliente && !u.demo ? '<button data-portalpago>Gestionar el pago: tarjeta y facturas</button>' : ''}${u.demo ? '' : '<button data-pw>Cambiar contraseña</button>'}${P.mode === 'server' && !u.demo ? `<button data-2fa>${u.dosPasos ? 'Verificación en dos pasos: activada · desactivar' : 'Activar la verificación en dos pasos'}</button>` : ''}<button data-logout>Cerrar sesión</button>
         <form data-pwform hidden class="stack" style="padding:8px 12px 12px"><input class="input" type="password" name="actual" placeholder="Contraseña actual" autocomplete="current-password" required><input class="input" type="password" name="nueva" placeholder="Nueva (mín. 8 caracteres)" autocomplete="new-password" minlength="8" required><button class="btn solid" type="submit">Guardar</button><small data-pwmsg></small></form>
       </div>`;
     // Selector de empresa o sociedad (planes con varias empresas, o si ya hay más de una)
@@ -2019,6 +2084,15 @@
       if (on) await P.desactivarModoReal(); else await P.activarModoReal('cuenta');
       location.reload();
     };
+    const bcr = el.querySelector('[data-creditos]'); if (bcr) bcr.onclick = () => { m.hidden = true; P.dialogoCreditos(); };
+    // Enlace «…#creditos» (el que dan los avisos de límite de IA) y vuelta de la compra de créditos (?creditos=ok): una vez por página
+    // (se mira la dirección con la que se cargó la página: algunas páginas cambian el «#» al arrancar)
+    if (P.mode === 'server' && !u.demo && !P._creditosHash && (CREDITOS_AL_CARGAR.hash || CREDITOS_AL_CARGAR.ok)) {
+      P._creditosHash = true;
+      const ok = CREDITOS_AL_CARGAR.ok;
+      if (ok) { try { history.replaceState(null, '', location.pathname + location.search.replace(/[?&]creditos=ok/, '').replace(/^&/, '?') + (location.hash === '#creditos' ? '' : location.hash)); } catch (x) { /* nada */ } }
+      setTimeout(() => P.dialogoCreditos({ compraOk: ok }), 300);
+    }
     el.querySelector('[data-conex]').onclick = () => { m.hidden = true; const go = () => A.conexiones.abrir('claude'); if (A.conexiones) return go(); const sc = document.createElement('script'); sc.src = 'js/conexiones.js'; sc.onload = go; document.head.appendChild(sc); };
     const pf = el.querySelector('[data-pwform]');
     const bpw = el.querySelector('[data-pw]'); if (bpw) bpw.onclick = (e) => { e.stopPropagation(); pf.hidden = !pf.hidden; };
