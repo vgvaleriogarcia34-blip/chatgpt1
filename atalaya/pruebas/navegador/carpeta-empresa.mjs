@@ -240,6 +240,27 @@ try {
     afirmar(await c.evaluate(() => Atalaya.platform.empresaId()) === id1, 'la cartera ha cambiado la empresa activa');
     await capt(c, 'cartera-tabla-1440.png', true);
   });
+  await T.paso('una lectura fallida de la lista de empresas (red cortada, respuesta a medias o se sale de la página) no cambia la empresa activa', async () => {
+    // Antes, el fallo se tomaba por una lista vacía: «la empresa activa no es de esta cuenta» y vuelta a la principal.
+    // En su propio contexto: la petición cortada deja un error de red en la consola que no es de esta página
+    const { pagina: f, ctx: cf } = await nuevaPagina(nav, S.url);
+    await entrar(f, 'carpeta-consultora@example.com', 'contrasena-de-prueba');
+    await f.goto('/portal.html'); await f.waitForSelector('#account', { timeout: 20000 });
+    await f.evaluate((id) => Atalaya.platform.ponerEmpresa(id), id1);
+    // Cortada antes de responder, y cortada a mitad del cuerpo (la cabecera dice 200 pero el JSON no llega entero)
+    for (const corte of [(r) => r.abort('failed'), (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"data":{"lista":[{"id":' })]) {
+      const ruta = (r) => (r.request().method() === 'GET' ? corte(r) : r.continue());
+      await f.route('**/api/data/empresas', ruta);
+      await f.goto('about:blank'); await f.goto('/intervencion.html#documentacion'); await f.waitForSelector('#account', { timeout: 20000 });
+      await f.waitForFunction(() => Atalaya.platform.empresas.lista().length > 0, null, { timeout: 20000 });
+      const est = await f.evaluate(() => [Atalaya.platform.empresaId(), localStorage.getItem('atalaya.empresa.activa'), sessionStorage.getItem('atalaya.empresa.tab')]);
+      afirmar(est[0] === id1 && est[1] === JSON.stringify(id1) && est[2] === JSON.stringify(id1), 'empresa activa: ' + JSON.stringify(est));
+      let msg = ''; try { await f.evaluate(() => Atalaya.platform.empresas.guardar()); } catch (e) { msg = e.message; }
+      afirmar(/No se ha podido leer la lista de empresas/.test(msg), 'la lista provisional no debe guardarse encima de la de verdad: ' + msg);
+      await f.unroute('**/api/data/empresas', ruta);
+    }
+    await cf.close();
+  });
   await T.paso('390 px: tarjeta, cartera y panel sin desplazamiento horizontal', async () => {
     const { pagina: m, ctx: cm } = await nuevaPagina(nav, S.url, MOVIL);
     await cm.addInitScript(CARPETA_FALSA);

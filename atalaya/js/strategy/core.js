@@ -1244,6 +1244,9 @@
     const alVolver = () => { const k = location.hash.replace('#', '') || 'tablero'; if (S.mod(k) && k !== current) { S._volviendo = true; try { show(k); } finally { S._volviendo = false; } } };
     addEventListener('hashchange', alVolver); addEventListener('popstate', alVolver);
     if (S.onStart) try { S.onStart(); } catch (e) { console.error(e); }
+    // Ya con sus datos de verdad y su pantalla: quien lo usa sin verse (carpeta de la empresa, en un marco oculto) espera a esto,
+    // no a S.state, que antes trae la copia de este navegador mientras llega la del servidor y aún no hay pantalla
+    S.listo = true;
     if (A.assistant) A.assistant.init({ api: apiFor(), page: 'estrategia' });
     try { if (localStorage.getItem('atalaya.reloj.flotante') === '1') S.relojFlotante(true); } catch (e) { /* sin almacenamiento */ }
     // El reloj de reloj.html escribe en el mismo almacenamiento: se recoge aquí

@@ -425,19 +425,25 @@
     opciones: [], hipotesis: [] });
   A.simEsEjemplo = (s) => !s || !s.empresa || (s.ejemplo !== false && !s.sinDatos);
   P.esGrupo = (u) => { u = u || P.user; return !!(u && PLANES[u.plan] && (PLANES[u.plan].grupo || PLANES[u.plan].empresas > 1)); };
-  let REG = null;
+  let REG = null, REG_SIN_LEER = false;
   P.empresas = {
     async cargar() {
-      if (REG) return REG;
-      const r = await P.loadData('empresas');
+      if (REG && !REG_SIN_LEER) return REG; // si la última lectura falló, se vuelve a intentar
+      /* Una lectura que falla (sin conexión, error del servidor o la petición cortada porque se sale de la página) no es
+         un registro vacío: con él se concluiría que la empresa activa no es de esta cuenta y se volvería a la principal,
+         en esta pestaña y en el navegador. Si no se ha podido leer, la empresa activa se respeta y el registro provisional
+         no se guarda nunca encima del de verdad (guardar). */
+      let r = null; REG_SIN_LEER = false;
+      if (P.mode === 'server' && !leerPend('empresas')) { await P.ready; try { r = await leerServidor('empresas'); } catch (e) { REG_SIN_LEER = true; } }
+      else r = await P.loadData('empresas');
       REG = r && Array.isArray(r.lista) && r.lista.length ? r : { lista: [{ id: 'principal', nombre: (P.user && P.user.empresa) || 'Mi empresa', rol: 'holding', participacion: 100, alta: new Date().toISOString() }] };
       // La empresa modelo siempre está en la lista (al final), con lo que se haya tocado de su ficha
       REG.lista = REG.lista.filter((e) => e && !e.modelo);
       REG.lista.push(Object.assign({}, (A.modelo && A.modelo.EMPRESA) || M_FICHA, P.modelo.cfg().ficha, { id: MID, modelo: true, datosReales: true, datosRealesTs: M_FICHA.datosRealesTs }));
       // Un paseo virtual terminado o abandonado: se vuelve a la empresa y a la configuración de antes
-      if (vueltaPendiente()) P.modelo.vuelta.restaurar();
+      if (!REG_SIN_LEER && vueltaPendiente()) P.modelo.vuelta.restaurar();
       // Si el navegador recuerda una empresa que no es de esta cuenta, se vuelve a la principal
-      if (!REG.lista.some((e) => e.id === P.empresaId())) { ponerAct('principal'); location.reload(); return REG; }
+      if (!REG_SIN_LEER && !REG.lista.some((e) => e.id === P.empresaId())) { ponerAct('principal'); location.reload(); return REG; }
       const av = ssGet('atalaya.aviso'); if (av) { try { sessionStorage.removeItem('atalaya.aviso'); } catch (x) { /* sin almacenamiento */ } P.toast(av, 6000); }
       return REG;
     },
@@ -448,7 +454,7 @@
     cuentan: (plan) => P.nCuenta(plan || (P.user && P.user.plan) || 'profesional', P.empresas.reales().length),
     activa: () => (REG ? REG.lista.find((e) => e.id === P.empresaId()) || REG.lista[0] : null),
     // En el servidor el alta de empresas se comprueba: si el plan no lo permite, el error llega aquí
-    async guardar() { await P.ready; const out = Object.assign({}, REG, { lista: REG.lista.filter((e) => !e.modelo) }); if (P.mode === 'server') { await api('/data/empresas', { method: 'PUT', body: JSON.stringify(out) }); return; } await P.saveData('empresas', out); },
+    async guardar() { await P.ready; if (REG_SIN_LEER) throw new Error('No se ha podido leer la lista de empresas de su cuenta: vuelva a cargar la página antes de cambiarla.'); const out = Object.assign({}, REG, { lista: REG.lista.filter((e) => !e.modelo) }); if (P.mode === 'server') { await api('/data/empresas', { method: 'PUT', body: JSON.stringify(out) }); return; } await P.saveData('empresas', out); },
     async crear(d) {
       await P.empresas.cargar();
       const lim = P.limiteEmpresas();
@@ -640,8 +646,19 @@
   // la página sigue teniendo en memoria su versión, y es esa la que hay que combinar al guardar
   const verlo = (id, v) => { if (!BASE.has(id)) BASE.set(id, { j: JSON.stringify(v ?? null) }); return v; };
   /* Guardado con versión en el servidor: manda la versión que vio; si el servidor tiene otra, responde 409 con lo que hay y
-     se combina. Si la página tiene pendiente una combinación anterior (sj distinto de j), se combina antes de mandar. */
-  async function guardarServidor(key, obj) {
+     se combina. Si la página tiene pendiente una combinación anterior (sj distinto de j), se combina antes de mandar.
+     Los guardados de un mismo dato desde esta página van uno tras otro: si el segundo saliera antes de que vuelva el primero,
+     llevaría la versión de antes y el servidor lo tomaría por un cambio de otra pestaña (409 y aviso de «combinado»). */
+  const enCurso = new Map();
+  function guardarServidor(key, obj) {
+    const previo = enCurso.get(key) || Promise.resolve();
+    const este = previo.catch(() => {}).then(() => guardarServidorYa(key, obj));
+    enCurso.set(key, este);
+    const limpiar = () => { if (enCurso.get(key) === este) enCurso.delete(key); };
+    este.then(limpiar, limpiar);
+    return este;
+  }
+  async function guardarServidorYa(key, obj) {
     const id = 's:' + key, b = BASE.get(id);
     const mandar = async (cuerpo, ver) => api('/data/' + encodeURIComponent(key), { method: 'PUT', body: JSON.stringify(cuerpo), headers: Object.assign({ 'Content-Type': 'application/json' }, ver != null ? { 'X-Atalaya-Version': ver } : {}) });
     let final = obj;
@@ -659,6 +676,8 @@
   }
   async function leerServidor(key) {
     const r = await api('/data/' + encodeURIComponent(key));
+    // El servidor siempre responde { data, ver }: sin cuerpo (cortado a medias) la lectura ha fallado, no es «sin datos»
+    if (!r || typeof r !== 'object') throw Object.assign(new Error('Respuesta incompleta del servidor'), { status: 0 });
     const v = r ? r.data : null, id = 's:' + key, b = BASE.get(id);
     if (!b) BASE.set(id, { j: JSON.stringify(v ?? null), sj: JSON.stringify(v ?? null), ver: (r && r.ver) || '' });
     else Object.assign(b, { sj: JSON.stringify(v ?? null), ver: (r && r.ver) || '' }); // se sabe qué hay guardado y con qué versión

@@ -166,7 +166,10 @@
   const MAN = {};
   const manejar = (d, fn) => { MAN[d] = fn; };
   // ¿Se puede terminar aquí un destino «pendiente» de otra página?
-  const aqui = (d, emp) => !!MAN[d] && (d !== 'estrategia' || emp === P().empresaId()) && (d !== 'transcripcion' || emp === P().empresaId());
+  // El sistema estratégico, solo en su página (S.__vivo): en las demás, js/calculo-mundos.js carga su motor sin pantalla para
+  // calcular la nota (origen.js incluido, que se apunta aquí) y, según cuándo termine de cargarse, la carga iría a ese motor sin
+  // Origen de datos que pintar y fallaría archivo a archivo. Ahí se usa el marco oculto (enEstrategia).
+  const aqui = (d, emp) => !!MAN[d] && (d !== 'estrategia' || (emp === P().empresaId() && !!(A.strat && A.strat.__vivo))) && (d !== 'transcripcion' || emp === P().empresaId());
 
   /* Sistema estratégico sin verse: su Origen de datos en un marco oculto, trabajando con la empresa «emp» (la pestaña la
      toma de la sesión al cargar; se devuelve la de antes en cuanto el marco ha arrancado). Guarda en esa empresa. */
@@ -189,7 +192,7 @@
         const Pf = W && W.Atalaya && W.Atalaya.platform;
         if (!devuelta && Pf && Pf.empresaId) { devuelta = true; volver(); }
         const St = W && W.Atalaya && W.Atalaya.strat;
-        if (St && St.state && St.origenCargar) {
+        if (St && St.listo && St.state && St.origenCargar) {
           clearInterval(t);
           if (cambiar && Pf.empresaId() !== emp) return fin(ko, new Error('El sistema estratégico no ha abierto la empresa indicada.'));
           try { const r = await St.origenCargar(files); r.TIPOS = W.Atalaya.C360_TIPOS || {}; fin(ok, r); } catch (e) { fin(ko, e); }
