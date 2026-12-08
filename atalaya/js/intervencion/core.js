@@ -27,7 +27,7 @@
   const vacio = () => ({ v: 1, sesion: { fecha: hoy(), consultor: '', asistentes: '', notas: {}, hechas: {} }, constantes: {}, areas: {}, objetivos: [], transcripciones: [], sintomas: [], causas: [], verifica: {}, hallazgos: [], plan: { inicio: '', acciones: [] }, sesiones: [], volcado: null, informes: {}, recorrido: recVacio() });
   /* Recorrido del cliente: dónde se quedó el consultor y en qué punto está cada servicio (ver PLAN-RECORRIDO-CONSULTOR.md) */
   const recVacio = () => ({ ultimo: null, propuesta: { estado: 'borrador', fecha: '', motivo: '' }, servicios: { s1: { contratado: false, estado: '' }, s2: { contratado: false, estado: '' }, s3: { contratado: false, estado: '', meses: 6 } }, docs: {}, dinero: { notas: '', anio: null }, foto360: {}, propS2: {}, propS3: {}, arranque: {}, autoeval: {} });
-  let ST = null, tab = 'guion', patSel = 'responsable', trSel = null, sesSel = null, vistaPlan = 'fase';
+  let ST = null, tab = 'guion', patSel = 'responsable', trSel = null, quienAbierto = null, quitarPend = null, irQuien = false, sesSel = null, vistaPlan = 'fase';
   const guardar = (() => { let t; return () => { clearTimeout(t); t = setTimeout(guardarYa, 500); }; })();
   async function guardarYa() { try { localStorage.setItem(LSK(), JSON.stringify(ST)); } catch (e) { /* sin almacenamiento */ } if (P() && P().saveData) { try { await P().saveData('intervencion', ST); } catch (e) { /* se queda en local */ } } }
   async function cargar() {
@@ -189,7 +189,7 @@
     pintarTabs();
     const host = $('#ivPanel'), y = scrollY;
     const prevTab = host.dataset.tab; if (prevTab !== tab) { maxIdx = -1; document.body.classList.remove('iv-maxon'); } host.dataset.tab = tab;
-    try { VISTAS[tab](host); pasos(host); if (V.arch) V.arch.refrescar(); botonesAmpliar(); } catch (e) { host.innerHTML = `<div class="alert stop">No se pudo mostrar: ${esc(e.message)}</div>`; console.error(e); }
+    try { VISTAS[tab](host); if (tab !== 'escucha') avisoEnPestana(host); pasos(host); if (V.arch) V.arch.refrescar(); botonesAmpliar(); } catch (e) { host.innerHTML = `<div class="alert stop">No se pudo mostrar: ${esc(e.message)}</div>`; console.error(e); }
     if (maxIdx < 0) document.body.classList.remove('iv-maxon');
     scrollTo({ top: y });
     pintarHero();
@@ -370,6 +370,7 @@
         <div class="iv-reloj"><b id="ivReloj">${t0 ? '' : '00:00'}</b><small id="ivBloque">${t0 ? '' : 'Sin empezar'}</small><button class="btn ${t0 ? '' : 'solid'} small" id="ivCrono">${t0 ? 'Parar' : 'Empezar la sesión'}</button></div></div>
       <div class="row iv-fil"><button class="btn ghost small" id="ivHoja">Hoja de preguntas para imprimir</button><a class="btn ghost small" href="manual.html#iv-guion">Las preguntas en el manual</a><span class="small muted">Lleve la hoja a la sesión, pregunte y anote; después suba la transcripción y se completa el expediente.</span></div>
       <div class="iv-g3"><label class="small">Fecha<input class="input" type="date" data-s="fecha" value="${esc(s.fecha)}"></label><label class="small">Consultor<input class="input" data-s="consultor" value="${esc(s.consultor)}" placeholder="Su nombre"></label><label class="small">Asistentes<input class="input" data-s="asistentes" value="${esc(s.asistentes)}" placeholder="Empresario, socio, gerente…"></label></div>
+      <label class="small">Otros consultores de su equipo (separados por comas)<input class="input" data-s="consultores" value="${esc(s.consultores || '')}" placeholder="Nombres de los compañeros que asisten a las sesiones"></label>
       <div class="iv-prog"><span style="width:${Math.round((hechas / nPreg()) * 100)}%"></span></div><small class="muted">${hechas} de ${nPreg()} preguntas hechas</small></div>
       ${D.GUION.map((b) => { const ini = min; min += b.min; return `<section class="glass pad stack iv-bloque" data-b="${b.id}"><div class="row"><span class="iv-min">${String(ini).padStart(2, '0')}–${String(min).padStart(2, '0')} min</span><h3 class="iv-bt">${esc(b.n)}</h3><span class="spacer"></span><small class="muted">${esc(b.obj)}</small></div>
         <ol class="iv-preg">${b.p.map((p, i) => { const k = b.id + ':' + i; return `<li class="${s.hechas[k] ? 'hecha' : ''}" data-q="${k}"><label class="iv-qh"><input type="checkbox" data-h ${s.hechas[k] ? 'checked' : ''}><b>${esc(p.q)}</b></label><small class="iv-oye">Qué escuchar: ${esc(p.oye)}${p.area ? ` · <span class="iv-ar" style="--c:${D.area(p.area).c}">${esc(D.area(p.area).n)}</span>` : ''}</small><textarea class="input" rows="2" data-n placeholder="Frases literales y observaciones">${esc(s.notas[k] || '')}</textarea><div class="row"><button class="btn ghost small" data-sin>Apuntar como síntoma</button></div></li>`; }).join('')}</ol>${b.id === 'objetivos' ? objetivosHTML() : ''}</section>`; }).join('')}`;
@@ -414,7 +415,7 @@
   };
   V.radar = radar; V.monitor = monitor;
   VISTAS.constantes = (host) => {
-    const est = (ST.transcripciones[ST.transcripciones.length - 1] || {}).analisis;
+    const est = (ST.transcripciones.filter(E.auditable).pop() || {}).analisis;
     host.innerHTML = `<div class="grid iv-two"><section class="glass pad stack"><div class="eyebrow">Constantes vitales</div><p class="small" style="margin:0">Tómelas al final de la sesión con lo que ha visto y oído. ${est ? 'La marca blanca es la estimación que sale de su lenguaje en la transcripción: si no coincide con la suya, pregunte por qué.' : 'Si sube la transcripción, verá también la estimación que sale de su lenguaje.'}</p>
         ${D.CONSTANTES.map((c) => `<div class="iv-cte" data-c="${c.id}"><div class="row"><b>${esc(c.n)}</b><small class="muted">${esc(c.q)}</small></div><div class="iv-esc">${c.e.map((t, i) => `<button class="iv-e ${cte(c.id) === i + 1 ? 'on ' + D.nivelConst(i + 1) : ''} ${est && est.estimadas && est.estimadas[c.id] === i + 1 ? 'est' : ''}" data-v="${i + 1}" title="${esc(t)}"><span>${i + 1}</span><small>${esc(t)}</small></button>`).join('')}</div></div>`).join('')}</section>
       <section class="glass pad stack"><div class="eyebrow">Monitor</div>${monitor()}<div class="eyebrow">Gravedad por área (síntomas, hallazgos y desviaciones)</div>${radar()}<p class="small muted" style="margin:0">El mapa crece con la gravedad de los síntomas, los hallazgos y las desviaciones de cada área, comparada con el área que más pesa (que llega al borde). El punto de cada vértice es su triaje.</p></section></div>`;
@@ -425,7 +426,7 @@
   VISTAS.escucha = (host) => {
     const tr = trSel && ST.transcripciones.find((x) => x.id === trSel) || ST.transcripciones[ST.transcripciones.length - 1];
     if (tr) trSel = tr.id;
-    const an = tr && tr.analisis;
+    const an = tr && E.auditable(tr) && tr.analisis; // sin quién es quién no se enseñan huecos ni síntomas (lo guardado sigue guardado)
     host.innerHTML = `<div class="grid iv-two"><section class="glass pad stack"><div class="eyebrow">Transcripción de la sesión</div>
         <p class="small" style="margin:0">Suba el archivo de la grabadora o de la herramienta de actas (texto, SRT, VTT, Word o PDF) o pegue el texto. Se separa quién habla y se lee lo que dice el empresario: los huecos que delata, cómo habla, lo que quiere decir de verdad y los síntomas, cada uno con su cita.</p>
         <div class="row"><label class="btn solid small iv-file">Subir archivo<input type="file" id="ivFile" accept=".txt,.md,.srt,.vtt,.docx,.pdf,.json" hidden></label><span class="small muted">o pega el texto:</span></div>
@@ -438,26 +439,25 @@
         <div class="row"><button class="btn solid" id="ivCapB">Apuntar la frase</button>${(window.SpeechRecognition || window.webkitSpeechRecognition) ? '<button class="btn ghost" id="ivCapV">Dictar</button>' : ''}<span class="spacer"></span><small class="muted">${pl(ST.sintomas.filter((x) => x.origen === 'directo').length, 'frase apuntada', 'frases apuntadas')}</small></div>
         ${ST.sintomas.filter((x) => x.origen === 'directo').slice(-3).reverse().map((x) => `<small class="iv-ej">«${esc(x.cita)}» · ${esc((D.patron(x.patron) || {}).n || '')}</small>`).join('')}</div></section>
       <section class="glass pad stack">${tr ? `<div class="row"><div><div class="eyebrow">${esc(tr.nombre)}</div><small class="muted">${pl(tr.turnos.length, 'intervención', 'intervenciones')} · ${an ? `el empresario habla el ${an.pctCliente} % (${an.palabras} palabras)` : ''}</small></div><span class="spacer"></span><button class="btn ghost small" id="ivTrDel">Quitar</button></div>
-        <div class="small">¿Quién es el empresario? ${tr.hablantes.map((h) => `<label class="iv-inl"><input type="checkbox" data-hab="${esc(h.n)}" ${tr.clientes.includes(h.n) ? 'checked' : ''}> ${esc(h.n)} <span class="muted">(${h.palabras})</span></label>`).join('')}</div>
+        <div class="small">${quienResumen(tr)}</div>
         ${an ? `<div class="iv-kp">${[
           ['Huecos con cita', an.huecos.filter((h) => h.peso).length + '/7', 'ivSecHuecos', 'Buscamos siete huecos de definición en la empresa: responsable, límite, método, puesto, dato, fecha y mando. La cifra dice cuántos aparecen en lo que dice el empresario respaldados por al menos una frase literal suya. 5/7 significa que cinco de los siete asoman en la sesión.'],
           ['Yo / nosotros', an.yo + '/' + an.nos, 'ivSecComo', 'Cuántas veces habla en singular («yo hago», «me llaman») frente al plural («hacemos», «nuestro equipo»). Mucho más «yo» que «nosotros» suele indicar que la empresa gira a su alrededor: dependencia del empresario.'],
           ['Resignificar', String(an.resig.length), 'ivSecResig', 'Frases suyas que suelen esconder otra cosa («no tengo tiempo», «la gente no se implica»). Para cada una verá lo que puede estar diciendo de verdad y la pregunta para confirmarlo con él.'],
           ['Síntomas sugeridos', String(an.sugeridos.length), 'ivSecSug', 'Problemas concretos detectados en sus frases, cada uno con su cita. Marque los que comparte y páselos a «Síntomas y causas» para buscarles la causa.']
         ].map(([n, v, id, q]) => `<div class="iv-kpi" data-ir="${id}" role="button" tabindex="0" title="Ir a la sección"><span>${n} <button class="iv-q" type="button" aria-label="Qué significa «${n}»" data-q="${esc(q)}">?</button></span><b>${v}</b><small>Ver →</small></div>`).join('')}</div><p class="iv-qpop small" id="ivQpop" hidden></p>
-          <div class="row"><button class="btn solid small" id="ivIA">Lectura en profundidad con Claude</button><span class="small muted" id="ivIAm">Lee el contexto completo: lo que dice y lo que no dice.</span></div>` : ''}` : '<div class="eyebrow">Sin transcripción</div><p class="small muted" style="margin:0">Cuando suba la transcripción, aquí verá el análisis.</p>'}</section></div>
+          ${E.auditable(tr) ? `<div class="row"><button class="btn solid small" id="ivIA">Lectura en profundidad con Claude</button><span class="small muted" id="ivIAm">Lee el contexto completo: lo que dice la empresa y lo que no dice.</span></div>` : ''}` : ''}` : '<div class="eyebrow">Sin transcripción</div><p class="small muted" style="margin:0">Cuando suba la transcripción, aquí verá el análisis.</p>'}</section></div>
+      ${tr ? quienHTML(tr) : ''}
       ${an ? analisisHTML(tr) : ''}`;
+    if (ST.transcripciones.length) { const av = avisoRoles(); if (av) host.insertAdjacentHTML('afterbegin', av); }
     // Cargar
     const nuevo = (nombre, texto) => {
-      const p = E.parse(texto); if (!p.turnos.length) return toast('No se ha encontrado texto en la transcripción.');
-      const clientes = E.clientePorDefecto(p.hablantes, ST.sesion.consultor);
-      const t = { id: uid(), nombre: nombre || 'Sesión ' + fCorta(hoy()), fecha: hoy(), turnos: p.turnos, hablantes: p.hablantes, clientes };
-      t.analisis = E.analizar(p, clientes); ST.transcripciones.push(t); trSel = t.id; render();
-      toast(`Transcripción analizada: ${pl(t.analisis.sugeridos.length, 'síntoma sugerido', 'síntomas sugeridos')}.`);
+      const t = ingerir(nombre, texto); if (!t) return toast('No se ha encontrado texto en la transcripción.');
+      render(); avisoIngreso(t);
     };
     $('#ivFile', host).onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { nuevo(f.name.replace(/\.[^.]+$/, ''), await E.leerArchivo(f)); } catch (x) { toast(x.message); } };
     $('#ivTrAdd', host).onclick = () => { const t = $('#ivPega', host).value.trim(); if (!t) return toast('Pegue primero el texto.'); nuevo($('#ivTrN', host).value.trim(), t); };
-    $$('[data-tr]', host).forEach((b) => (b.onclick = () => { trSel = b.dataset.tr; render(); }));
+    $$('[data-tr]', host).forEach((b) => (b.onclick = (e) => { e.preventDefault(); trSel = b.dataset.tr; if (b.dataset.quien) { quienAbierto = trSel; irQuien = true; } render(); }));
     $$('[data-pat]', host).forEach((b) => (b.onclick = () => { patSel = b.dataset.pat; $$('[data-pat]', host).forEach((x) => x.setAttribute('aria-pressed', x === b)); }));
     $('#ivCap', host).onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('#ivCapB', host).click(); } };
     const dv = $('#ivCapV', host); if (dv && A.docs && A.docs.dictate) dv.onclick = async () => { dv.disabled = true; dv.textContent = 'Escuchando…'; try { const t = await A.docs.dictate(); const c = $('#ivCap', host); c.value = (c.value ? c.value + ' ' : '') + t; c.focus(); } catch (x) { toast(x.message); } dv.disabled = false; dv.textContent = 'Dictar'; };
@@ -466,22 +466,110 @@
     $('#ivCapB', host).onclick = () => { const t = $('#ivCap', host).value.trim(); if (!t) return toast('Escriba o dicte primero la frase.'); const p = D.patron(patSel); ST.sintomas.push({ id: uid(), t: p.vacio.split(';')[0].replace(/\.$/, ''), cita: t, area: E.areaDe(t, p.area), patron: p.id, gravedad: 3, origen: 'directo' }); render(); toast('Apuntado en «Síntomas y causas».'); setTimeout(() => { const c = $('#ivCap'); if (c) c.focus({ preventScroll: true }); }, 50); };
     if (!tr) return;
     $('#ivTrDel', host).onclick = (e) => { if (!e.target.dataset.ok) { e.target.dataset.ok = 1; e.target.textContent = '¿Seguro?'; return; } ST.transcripciones = ST.transcripciones.filter((x) => x !== tr); trSel = null; render(); };
-    $$('[data-hab]', host).forEach((c) => (c.onchange = () => { tr.clientesManual = true; tr.clientes = $$('[data-hab]', host).filter((x) => x.checked).map((x) => x.dataset.hab); tr.analisis = E.analizar({ turnos: tr.turnos, hablantes: tr.hablantes }, tr.clientes); render(); }));
+    wireQuien(host, tr);
     wireAnalisis(host, tr);
     const ia = $('#ivIA', host); if (ia) ia.onclick = async () => {
       ia.disabled = true; $('#ivIAm', host).textContent = 'Leyendo la sesión… puede tardar un minuto.';
       try {
-        const texto = tr.turnos.map((x) => `${x.h}: ${x.t}`).join('\n');
-        const r = await E.conIA(texto, `El empresario es: ${tr.clientes.join(', ') || 'quien más habla'}. Empresa: ${empresa()}.`);
+        const set = E.empresaDe(tr); if (!set.size) { $('#ivIAm', host).textContent = 'Confirme antes quién es quién.'; ia.disabled = false; return; }
+        const texto = E.textoConRoles(tr);
+        const r = await E.conIA(texto, `Voces de la empresa: ${[...set].map((h) => E.nombreDe(tr, h)).join(', ')}. Empresa: ${empresa()}.`);
         if (!r) { $('#ivIAm', host).innerHTML = 'Falta la conexión con la API de Claude. <a href="#" id="ivCx">Ver cómo conectarla</a>. El análisis de abajo funciona sin conexión.'; const cx = $('#ivCx', host); if (cx) cx.onclick = (e) => { e.preventDefault(); A.conexiones && A.conexiones.abrir('claude'); }; ia.disabled = false; return; }
-        tr.ia = r; render(); toast('Lectura en profundidad lista: revise y añada lo que comparta.');
+        tr.ia = E.filtrarIA(r, tr); render(); toast(`Lectura en profundidad lista: revise y añada lo que comparta.${tr.ia && tr.ia.descartadas ? ` Se han descartado ${pl(tr.ia.descartadas, 'cita que no es', 'citas que no son')} de la empresa.` : ''}`);
       } catch (x) { $('#ivIAm', host).textContent = 'No se pudo: ' + x.message; ia.disabled = false; }
     };
+  };
+  /* ---------- ¿Quién es quién? ----------
+     Una sola entrada para toda transcripción (Escucha, varios archivos, documentación y empresa modelo): separa quién habla,
+     propone el papel de cada voz con los nombres del consultor y de su equipo y la deja pendiente de confirmar. */
+  const consultores = () => E.listaNombres(ST.sesion.consultor, ST.sesion.consultores, (P() && P().user && P().user.nombre) || '');
+  const ingerir = (nombre, texto, fecha, o) => {
+    const t = E.nuevaTranscripcion(texto, Object.assign({ id: uid(), nombre: nombre || 'Sesión ' + fCorta(hoy()), fecha: fecha || hoy(), consultores: consultores() }, o || {}));
+    if (!t) return null;
+    ST.transcripciones.push(t); trSel = t.id; if (!t.rolesConfirmados) { quienAbierto = t.id; irQuien = true; }
+    return t;
+  };
+  const avisoIngreso = (t) => {
+    if (E.sinEtiquetas(t)) return toast('Este archivo no separa quién habla: no se audita. Expórtelo de nuevo con los hablantes separados.', 'warn');
+    if (!E.auditable(t)) return toast('Indique quién es quién y confírmelo: hasta entonces no se sacan huecos ni síntomas.', 'warn');
+    toast(`Transcripción analizada: ${pl(t.analisis.sugeridos.length, 'síntoma sugerido', 'síntomas sugeridos')}. Revise quién es quién y confírmelo.`);
+  };
+  const sinConfirmar = () => ST.transcripciones.filter((t) => !E.rolesOk(t));
+  const avisoRoles = () => {
+    const l = sinConfirmar(); if (!l.length) return '';
+    return `<div class="alert warn iv-rolesaviso" role="status"><b>Roles sin confirmar</b> en ${pl(l.length, 'transcripción', 'transcripciones')}: ${l.map((t) => `<a href="#" data-tr="${t.id}" data-quien="1">${esc(t.nombre)}</a>`).join(' · ')}. Confirme en «¿Quién es quién?» qué voces son de la empresa y cuáles son suyas: solo se audita lo que dice la empresa. Lo que ya estaba guardado no se ha cambiado.</div>`;
+  };
+  // El mismo aviso en las demás pestañas (informes incluidos): lleva a la escucha con «¿Quién es quién?» abierto
+  const avisoEnPestana = (host) => {
+    const av = avisoRoles(); if (!av) return;
+    host.insertAdjacentHTML('afterbegin', av);
+    $$('.iv-rolesaviso a[data-quien]', host).forEach((a) => (a.onclick = (e) => { e.preventDefault(); trSel = a.dataset.tr; quienAbierto = trSel; irQuien = true; ir('escucha', { ver: true }); }));
+  };
+  const quienResumen = (tr) => {
+    if (E.sinEtiquetas(tr)) return '<span class="iv-rolest stop">Sin hablantes separados: no se audita</span>';
+    const g = (rol) => tr.hablantes.filter((h) => E.papelDe(tr, h.n) === rol).map((h) => esc(E.nombreDe(tr, h.n)));
+    const emp = g('empresa'), con = g('consultor');
+    return `${E.rolesOk(tr) ? '<span class="iv-rolest ok">Quién es quién confirmado</span>' : '<span class="iv-rolest warn">Roles sin confirmar</span>'} Empresa: ${emp.join(', ') || '—'} · Consultor: ${con.join(', ') || '—'} <a href="#" data-tr="${tr.id}" data-quien="1">${E.rolesOk(tr) ? 'Cambiar' : 'Revisar'}</a>`;
+  };
+  const muestras = (tr, h) => tr.turnos.filter((x) => x.h === h && x.t.split(/\s+/).length >= 4).slice(0, 2).map((x) => (x.t.length > 150 ? x.t.slice(0, 147).replace(/\s\S*$/, '') + '…' : x.t));
+  const quienHTML = (tr) => {
+    if (E.sinEtiquetas(tr)) return `<section class="glass pad stack iv-quien" id="ivQuien"><div class="eyebrow">¿Quién es quién?</div><div class="alert stop iv-sinet"><b>Este archivo no separa quién habla.</b> Todo el texto llega como un solo bloque, sin nombres ni «Speaker 1 / Speaker 2», así que no se puede saber qué dijo la empresa y qué dijo usted. Por eso no se audita: no salen huecos, síntomas ni lectura con Claude.</div><p class="small" style="margin:0">Exporte de nuevo la transcripción desde la grabadora o la herramienta de actas con los hablantes separados (por ejemplo «Speaker 1 / Speaker 2» o con sus nombres) y súbala otra vez. Después puede quitar esta.</p></section>`;
+    const ok = E.rolesOk(tr), aud = E.auditable(tr);
+    if (ok && quienAbierto !== tr.id) return '';
+    const pend = quitarPend && quitarPend.id === tr.id ? quitarPend : null;
+    const rol = (h) => (pend ? pend.roles[h] : E.papelDe(tr, h)) || 'otro';
+    const nom = (h) => (pend ? pend.nombres[h] : (tr.nombres || {})[h]) || {};
+    const msg = ok ? 'Puede cambiar el papel o el nombre de cada voz. Al confirmar se vuelve a analizar lo que dice la empresa.'
+      : !tr.roles ? 'Esta transcripción se analizó antes de poder indicar el papel de cada voz. Se mantiene tal cual: revise quién es quién y confírmelo. Si al confirmar hay síntomas que salen de frases que no son de la empresa, se le enseñarán antes de quitar nada.'
+      : aud ? `Propuesta de Atalaya: ${esc(tr.rolesMotivo || '')} Revísela y confírmela.`
+      : `No se ha podido saber con seguridad quién es usted y quién es la empresa${tr.rolesMotivo ? ' (' + esc(tr.rolesMotivo.replace(/\.$/, '').replace(/^\w/, (c) => c.toLowerCase())) + ')' : ''}. Indique el papel de cada voz y pulse «Confirmar quién es quién»: hasta entonces no se sacan huecos, síntomas ni lectura con Claude.`;
+    return `<section class="glass pad stack iv-quien" id="ivQuien"><div class="row"><div class="eyebrow">¿Quién es quién? · ${esc(tr.nombre)}</div><span class="spacer"></span>${ok ? '<span class="iv-rolest ok">Confirmado</span>' : '<span class="iv-rolest warn">Roles sin confirmar</span>'}</div>
+      <p class="small" style="margin:0">${msg}</p>
+      <div class="iv-quien-l">${tr.hablantes.map((h, i) => { const ms = muestras(tr, h.n), n = nom(h.n); return `<div class="iv-voz" data-voz="${i}"><div class="iv-voz-h"><b>${esc(h.n)}</b><small class="muted">${h.palabras.toLocaleString('es-ES')} palabras</small></div>
+        <div class="iv-voz-m">${ms.map((m) => `<small>«${esc(m)}»</small>`).join('') || '<small class="muted">Sin frases largas.</small>'}</div>
+        <div class="iv-voz-f"><label class="small">Papel<select class="input" data-rol>${Object.keys(E.ROLES).map((k) => `<option value="${k}" ${rol(h.n) === k ? 'selected' : ''}>${E.ROLES[k]}</option>`).join('')}</select></label>
+        <label class="small">Nombre<input class="input" data-nom value="${esc(n.n || '')}" placeholder="${esc(h.n)}"></label><label class="small">Puesto<input class="input" data-pue value="${esc(n.puesto || '')}" placeholder="Gerente, socio…"></label></div></div>`; }).join('')}</div>
+      ${pend ? `<div class="alert warn iv-quitar"><b>Con estos papeles, ${pl(pend.lista.length, 'síntoma guardado sale', 'síntomas guardados salen')} de frases que no son de la empresa.</b> ¿Los quita de «Síntomas y causas»?<ul class="small" style="margin:6px 0 0;padding-left:18px">${pend.lista.map((s) => `<li><b>${esc(s.t)}</b> · «${esc(s.cita)}»</li>`).join('')}</ul>
+        <div class="row" style="margin-top:8px"><button class="btn solid small" id="ivQuitarSi">Quitarlos y confirmar</button><button class="btn small" id="ivQuitarNo">Conservarlos y confirmar</button><button class="btn ghost small" id="ivQuitarCancel">Volver</button></div></div>`
+      : `<div class="row"><button class="btn solid small" id="ivQuienOk">Confirmar quién es quién</button>${ok ? '<button class="btn ghost small" id="ivQuienCerrar">Cerrar</button>' : ''}<small class="muted">Su nombre y el de su equipo (en «Primera sesión») ayudan a reconocer su voz.</small></div>`}</section>`;
+  };
+  const leerQuien = (host, tr) => {
+    const roles = {}, nombres = {};
+    $$('.iv-voz', host).forEach((d) => { const h = tr.hablantes[+d.dataset.voz].n; roles[h] = $('[data-rol]', d).value; const n = $('[data-nom]', d).value.trim(), p = $('[data-pue]', d).value.trim(); if (n || p) nombres[h] = { n, puesto: p }; });
+    return { roles, nombres };
+  };
+  // Confirmar: si hay síntomas guardados cuya cita está en un turno que no es de la empresa, se enseñan y se pregunta antes.
+  // Nada se quita sin esa respuesta; los que se conservan quedan marcados para no volver a preguntar.
+  const confirmarQuien = (tr, roles, nombres, decision) => {
+    const prueba = Object.assign({}, tr, { roles, rolesConfirmados: true }), set = E.empresaDe(prueba);
+    if (!set.size) return toast('Marque al menos una voz como «Empresa»: sin ella no hay nada que auditar.', 'warn');
+    const todas = ST.transcripciones.map((t) => (t === tr ? prueba : t));
+    const lista = decision ? quitarPend.lista : ST.sintomas.filter((s) => s.cita && s.origen !== 'documentacion' && !s.conservar && E.citaEnTurno(s.cita, prueba, (x) => !set.has(x.h)) >= 0 && !E.citaDeEmpresa(s.cita, todas));
+    if (lista.length && !decision) { quitarPend = { id: tr.id, roles, nombres, lista }; render(); return; }
+    const antes = E.auditable(tr);
+    tr.roles = roles; tr.nombres = nombres; tr.rolesConfirmados = true; tr.clientesManual = true; if (!tr.rolesConfianza) tr.rolesConfianza = 'manual';
+    E.reanalizar(tr);
+    let quitados = 0;
+    if (decision === 'quitar') { const fuera = new Set(lista); quitados = fuera.size; ST.sintomas = ST.sintomas.filter((s) => !fuera.has(s)); }
+    else if (decision === 'conservar') lista.forEach((s) => { s.conservar = true; });
+    quitarPend = null; quienAbierto = null;
+    let r = [];
+    if (V.cruce) { if (!antes) r = V.cruce.procesar([tr]); else if ((tr.momento || 'primera') === 'primera') { V.cruce.responderGuion(); V.cruce.aConstantes(false); } }
+    guardar(); render();
+    toast(`Quién es quién confirmado${quitados ? `; ${pl(quitados, 'síntoma quitado', 'síntomas quitados')}` : ''}${r.length ? ': ' + r.join('; ') : ''}.`);
+  };
+  const wireQuien = (host, tr) => {
+    const ok = $('#ivQuienOk', host); if (ok) ok.onclick = () => { const q = leerQuien(host, tr); confirmarQuien(tr, q.roles, q.nombres); };
+    const c = $('#ivQuienCerrar', host); if (c) c.onclick = () => { quienAbierto = null; render(); };
+    const si = $('#ivQuitarSi', host); if (si) si.onclick = () => confirmarQuien(tr, quitarPend.roles, quitarPend.nombres, 'quitar');
+    const no = $('#ivQuitarNo', host); if (no) no.onclick = () => confirmarQuien(tr, quitarPend.roles, quitarPend.nombres, 'conservar');
+    const cc = $('#ivQuitarCancel', host); if (cc) cc.onclick = () => { quitarPend = null; render(); };
+    if (irQuien) { irQuien = false; const q = $('#ivQuien', host); if (q) setTimeout(() => q.scrollIntoView({ block: 'start' }), 30); }
   };
   const analisisHTML = (tr) => {
     const an = tr.analisis, ya = new Set(ST.sintomas.map((s) => norm(s.cita)));
     const max = Math.max(1, ...an.lenguaje.map((l) => l.por1000));
-    return `${tr.ia ? iaHTML(tr) : ''}
+    return `${tr.ia && E.auditable(tr) ? iaHTML(tr) : ''}
       <section class="glass pad stack" id="ivSecHuecos"><div class="eyebrow">Los huecos que delata su lenguaje</div><div class="iv-huecos">${an.huecos.map((h) => { const p = D.patron(h.id); return `<div class="iv-hueco ${h.peso ? (h.peso >= 3 ? 'stop' : 'warn') : ''}"><div class="row"><b>${esc(p.n)}</b><span class="spacer"></span><span class="iv-cnt">${h.peso || '—'}</span></div><small class="muted">${esc(p.q)}</small>${h.citas.length ? `<ul>${h.citas.slice(0, 3).map((c) => `<li>«${esc(c.cita)}»</li>`).join('')}</ul>` : '<p class="small muted" style="margin:4px 0 0">No observado en la sesión.</p>'}</div>`; }).join('')}</div></section>
       <div class="grid iv-two"><section class="glass pad stack" id="ivSecComo"><div class="eyebrow">Cómo habla</div>${an.lenguaje.map((l) => `<div class="iv-lx"><div class="row"><b>${esc(l.n)}</b><span class="spacer"></span><small class="muted">${l.cuenta} · ${String(l.por1000).replace('.', ',')} por mil palabras</small></div><div class="iv-bar"><span style="width:${(l.por1000 / max) * 100}%"></span></div><small class="muted">${esc(l.d)}</small>${l.ejemplos[0] ? `<small class="iv-ej">«${esc(l.ejemplos[0])}»</small>` : ''}</div>`).join('')}
           <div class="iv-lx"><div class="row"><b>«Yo» frente a «nosotros»</b><span class="spacer"></span><small class="muted">${an.yo} / ${an.nos}</small></div><small class="muted">${an.yo > an.nos * 2 ? 'Habla mucho más en primera persona: la empresa gira alrededor de él.' : 'Equilibrado: habla de la empresa como un equipo.'}</small></div></section>
@@ -491,8 +579,8 @@
         <ul class="iv-sug">${an.sugeridos.map((s, i) => `<li><label><input type="checkbox" data-sg="${i}" ${ya.has(norm(s.cita)) ? 'disabled' : 'checked'}><span><b>«${esc(s.t)}»</b><small>${esc(s.hueco || '')} · ${esc(D.area(s.area).n)}${ya.has(norm(s.cita)) ? ' · ya añadido' : ''}</small></span></label></li>`).join('') || '<li class="small muted">Sin sugerencias: añada síntomas a mano en «Síntomas y causas».</li>'}</ul></section>`;
   };
   const iaHTML = (tr) => {
-    const r = tr.ia || {}, ya = new Set(ST.sintomas.map((s) => norm(s.cita)));
-    return `<section class="glass pad stack iv-ia"><div class="eyebrow">Lectura en profundidad · Claude</div>${r.cita_clave ? `<blockquote class="iv-cita">«${esc(r.cita_clave)}»</blockquote>` : ''}${r.resumen ? `<p style="margin:0">${esc(r.resumen)}</p>` : ''}
+    const r = E.filtrarIA(tr.ia, tr) || {}, ya = new Set(ST.sintomas.map((s) => norm(s.cita)));
+    return `<section class="glass pad stack iv-ia"><div class="eyebrow">Lectura en profundidad · Claude</div>${r.descartadas ? `<small class="muted">Solo lo que dice la empresa: ${pl(r.descartadas, 'cita descartada', 'citas descartadas')} por no estar en un turno de la empresa.</small>` : ''}${r.cita_clave ? `<blockquote class="iv-cita">«${esc(r.cita_clave)}»</blockquote>` : ''}${r.resumen ? `<p style="margin:0">${esc(r.resumen)}</p>` : ''}
       ${(r.alertas || []).length ? `<div class="alert stop small">Alertas: ${r.alertas.map(esc).join(' · ')}</div>` : ''}
       ${(r.resignificaciones || []).length ? `<div class="iv-resig">${r.resignificaciones.map((x) => `<div><small class="muted">Dice</small><b>«${esc(x.dice)}»</b><small class="muted">Quiere decir</small><p>${esc(x.quiere)}</p><small class="muted">Pregunta</small><p class="iv-pq">${esc(x.pregunta)}</p></div>`).join('')}</div>` : ''}
       ${(r.sintomas || []).length ? `<div class="row"><b>Síntomas</b><span class="spacer"></span><button class="btn small" id="ivIASin">Añadir los marcados</button></div><ul class="iv-sug">${r.sintomas.map((s, i) => `<li><label><input type="checkbox" data-isg="${i}" ${ya.has(norm(s.cita)) ? 'disabled' : 'checked'}><span><b>${esc(s.t)}</b><small>«${esc(s.cita)}» · ${esc((D.area(s.area) || {}).n || s.area)} · gravedad ${esc(s.gravedad)}</small></span></label></li>`).join('')}</ul>` : ''}
@@ -502,14 +590,14 @@
   };
   const wireAnalisis = (host, tr) => {
     const b = $('#ivSugTodo', host); if (b) b.onclick = () => { let n = 0; $$('[data-sg]', host).filter((c) => c.checked && !c.disabled).forEach((c) => { const s = tr.analisis.sugeridos[+c.dataset.sg]; ST.sintomas.push(Object.assign({ id: uid(), gravedad: 3 }, s)); n++; }); render(); toast(`${pl(n, 'síntoma añadido', 'síntomas añadidos')}.`); };
-    const r = tr.ia; if (!r) return;
+    const r = E.filtrarIA(tr.ia, tr); if (!r) return;
     const s1 = $('#ivIASin', host); if (s1) s1.onclick = () => { let n = 0; $$('[data-isg]', host).filter((c) => c.checked && !c.disabled).forEach((c) => { const s = r.sintomas[+c.dataset.isg]; ST.sintomas.push({ id: uid(), t: s.t, cita: s.cita, area: D.area(s.area) ? s.area : E.areaDe(s.cita, 'gob'), patron: D.patron(s.patron) ? s.patron : '', gravedad: Math.min(5, Math.max(1, +s.gravedad || 3)), origen: 'claude' }); n++; }); render(); toast(`${pl(n, 'síntoma añadido', 'síntomas añadidos')}.`); };
     const c1 = $('#ivIACau', host); if (c1) c1.onclick = () => { r.causas.forEach((c) => { if (!ST.causas.some((x) => norm(x.t) === norm(c.t))) ST.causas.push({ id: uid(), ref: null, t: c.t, area: D.area(c.area) ? c.area : 'gob', patron: '', esfuerzo: 3, estado: 'hipotesis', porques: ['', '', ''] }); }); render(); toast('Causas añadidas como hipótesis en «Síntomas y causas».'); };
     const k1 = $('#ivIACte', host); if (k1) k1.onclick = () => { D.CONSTANTES.forEach((c) => { if (!ST.constantes[c.id] && r.constantes[c.id]) ST.constantes[c.id] = Math.min(5, Math.max(1, +r.constantes[c.id])); }); render(); toast('Constantes completadas: revíselas en «Constantes vitales».'); };
   };
 
   /* La lógica de síntomas, triaje, auditoría, plan, sesiones e informes está en vistas.js */
-  V.int = { frases: D.frases, citaOk: D.citaOk, kw: D.kw, kwAlguna: D.kwAlguna, ETAPAS, FASES, BLOQUES, TABS, hecho, etapaDe, bloqueDe, estadoProducto, recVacio, objetivosHTML: () => objetivosHTML(), wireObjetivos: (h) => wireObjetivos(h), prioArea, PRIN_N, TERCEROS, VAGO, smartObj, evalObj, fraseObj, monitor, D, E, $, $$, esc, norm, uid, hoy, sumar, fCorta, fLarga, pl, ST_N, TRIAJE, guardar, guardarYa, toast, empresa, sintomasDe, desvDe, nivel, nivelAuto, global, cte, causaDe, pesoCausa, causasOrdenadas, veinte, veinteDe, porPeso, sugerirCausa, asegurarCausa, ruta, render, ir, VISTAS, botonesAmpliar: () => botonesAmpliar(), st: () => ST, set: (k, v) => { if (k === 'sesSel') sesSel = v; if (k === 'vistaPlan') vistaPlan = v; }, get: (k) => (k === 'sesSel' ? sesSel : k === 'vistaPlan' ? vistaPlan : null) };
+  V.int = { ingerir, consultores, avisoIngreso, frases: D.frases, citaOk: D.citaOk, kw: D.kw, kwAlguna: D.kwAlguna, ETAPAS, FASES, BLOQUES, TABS, hecho, etapaDe, bloqueDe, estadoProducto, recVacio, objetivosHTML: () => objetivosHTML(), wireObjetivos: (h) => wireObjetivos(h), prioArea, PRIN_N, TERCEROS, VAGO, smartObj, evalObj, fraseObj, monitor, D, E, $, $$, esc, norm, uid, hoy, sumar, fCorta, fLarga, pl, ST_N, TRIAJE, guardar, guardarYa, toast, empresa, sintomasDe, desvDe, nivel, nivelAuto, global, cte, causaDe, pesoCausa, causasOrdenadas, veinte, veinteDe, porPeso, sugerirCausa, asegurarCausa, ruta, render, ir, VISTAS, botonesAmpliar: () => botonesAmpliar(), st: () => ST, set: (k, v) => { if (k === 'sesSel') sesSel = v; if (k === 'vistaPlan') vistaPlan = v; }, get: (k) => (k === 'sesSel' ? sesSel : k === 'vistaPlan' ? vistaPlan : null) };
 
   /* ---------- Arranque ---------- */
   V.start = async () => {

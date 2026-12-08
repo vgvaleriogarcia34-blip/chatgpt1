@@ -22,40 +22,129 @@
     return file.text();
   };
   // Turnos: «Nombre: texto», «Speaker 1 00:01:02» + líneas, bloques SRT/VTT con «<v Nombre>» o «Nombre:».
+  // «Nota: …», «Objetivo: …», «Pues mira: …» no son quien habla: esa línea sigue en el turno de quien hablaba.
+  const ETIQUETAS = new Set('nota notas objetivo objetivos pregunta preguntas respuesta respuestas resumen acuerdo acuerdos tema temas punto puntos importante ejemplo ejemplos fecha hora asunto conclusion conclusiones idea ideas observacion observaciones tarea tareas accion acciones pendiente pendientes duracion lugar asistentes agenda orden contexto problema problemas solucion propuesta precio total motivo causa riesgo riesgos dato datos anexo titulo capitulo paso fase seccion apartado ojo atencion aviso cita resultado resultados decision decisiones siguiente proximo proximos bueno pues mira vale oye entonces claro eso esto ahora luego primero segundo tercero despues ademas o sea es decir por ejemplo y pero'.split(' '));
+  const CONECTOR = /^(de|del|la|las|los|y|e|i|da|van|von|el)$/;
+  const esPersona = (n) => {
+    const ws = String(n || '').trim().split(/\s+/), k = norm(n).trim();
+    if (!ws[0] || ws.length > 4 || ETIQUETAS.has(k) || ETIQUETAS.has(norm(ws[0]))) return false;
+    return ws.every((w, i) => /^[A-ZÁÉÍÓÚÑ]/.test(w) || /^\d+$/.test(w) || (i > 0 && CONECTOR.test(w)));
+  };
+  E.esPersona = esPersona;
   E.parse = (texto) => {
     const lineas = String(texto || '').replace(/\r/g, '').split('\n');
     const turnos = []; let actual = null;
     const ts = /^\s*\d{1,2}:\d{2}(:\d{2})?([.,]\d+)?(\s*-->\s*\d{1,2}:\d{2}(:\d{2})?([.,]\d+)?)?\s*$/;
     const push = (h, t) => { t = t.trim(); if (!t) return; if (actual && actual.h === h) actual.t += ' ' + t; else { actual = { h, t }; turnos.push(actual); } };
-    let hablante = 'Sin identificar';
+    let hablante = E.SIN;
     lineas.forEach((l) => {
       const s = l.trim(); if (!s || s === 'WEBVTT' || /^\d+$/.test(s) || ts.test(s) || /^NOTE\b/.test(s)) return;
       let m = s.match(/^<v\s+([^>]+)>(.*?)(<\/v>)?$/i); if (m) { hablante = m[1].trim(); push(hablante, m[2]); return; }
       // «Speaker 1 00:01:02» o «Ana García 01:02» en línea propia
-      m = s.match(/^([A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑáéíóúñ .'-]{0,38}?)\s+\(?\d{1,2}:\d{2}(:\d{2})?\)?\s*$/); if (m) { hablante = m[1].trim(); return; }
+      m = s.match(/^([A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑáéíóúñ .'-]{0,38}?)\s+\(?\d{1,2}:\d{2}(:\d{2})?\)?\s*$/); if (m && esPersona(m[1])) { hablante = m[1].trim(); return; }
       // «Nombre: texto» o «[00:01] Nombre: texto»
-      m = s.match(/^(?:\[?\d{1,2}:\d{2}(?::\d{2})?\]?\s*)?([A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑáéíóúñ .'-]{0,38}?)\s*[:：]\s+(.+)$/); if (m && m[1].split(' ').length <= 4) { hablante = m[1].trim(); push(hablante, m[2]); return; }
+      m = s.match(/^(?:\[?\d{1,2}:\d{2}(?::\d{2})?\]?\s*)?([A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑáéíóúñ .'-]{0,38}?)\s*[:：]\s+(.+)$/); if (m && esPersona(m[1])) { hablante = m[1].trim(); push(hablante, m[2]); return; }
       push(hablante, s.replace(/^\[?\d{1,2}:\d{2}(:\d{2})?\]?\s*/, ''));
     });
     const cuenta = {}; turnos.forEach((x) => { cuenta[x.h] = (cuenta[x.h] || 0) + x.t.split(/\s+/).length; });
     const hablantes = Object.keys(cuenta).map((h) => ({ n: h, palabras: cuenta[h] })).sort((a, b) => b.palabras - a.palabras);
     return { turnos, hablantes };
   };
-  // Por defecto el cliente es quien más habla (en la primera sesión debe hablar él)
-  // El consultor es quien lleva la conversación: el que más pregunta (o el que se llama como él); el resto es la empresa
-  E.consultorDe = (parsed, consultor) => {
-    const c = norm(consultor || '').split(' ')[0], hs = parsed.hablantes || [];
-    if (c) { const h = hs.find((x) => norm(x.n).split(/\s+/).includes(c)); if (h) return h.n; }
-    if (hs.length < 2) return '';
-    const preg = {}; (parsed.turnos || []).forEach((x) => { const p = preg[x.h] || (preg[x.h] = { n: 0, q: 0 }); p.n++; if (/\?/.test(x.t)) p.q++; });
-    const r = hs.slice(0, 3).map((x) => ({ n: x.n, q: preg[x.n] ? preg[x.n].q / preg[x.n].n : 0 })).sort((a, b) => b.q - a.q);
-    return r[0].q >= 0.3 && r[0].q - (r[1] ? r[1].q : 0) >= 0.15 ? r[0].n : '';
+  E.SIN = 'Sin identificar';
+
+  /* ---------- Quién es quién ----------
+     Cada transcripción guarda el papel de cada voz: tr.roles = { [hablante]: 'consultor' | 'empresa' | 'otro' },
+     tr.rolesConfirmados (lo ha confirmado el consultor) y tr.nombres = { [hablante]: { n, puesto } } (solo para mostrar:
+     los turnos siguen con la etiqueta original). La detección solo propone, con su confianza: se audita lo que dice la
+     empresa cuando los papeles están confirmados o la propuesta es clara (nombre del consultor o patrón de preguntas). */
+  // La voz del consultor: preguntas, lo que explica o propone (la sesión, la propuesta, «como os he comentado», «te explico»…)
+  E.VOZ_CONS = /(\?|¿|\b(como (os|te|le|les) (he|hemos) (comentado|dicho|explicado|contado)|(te|os|le|les) (explico|cuento|propongo|pregunto|recomiendo|comento)|vamos a (ver|trabajar|hacer|empezar|repasar|hablar|centrarnos)|lo que vamos a hacer|lo que (yo )?(veo|haria|recomiendo)|mi recomendacion|nuestro (metodo|trabajo|equipo|enfoque)|nuestra (metodologia|propuesta)|la (propuesta|auditoria|intervencion|metodologia)|esta (sesion|hora|reunion)|en la (sesion|primera sesion)|cuentame|cuenteme|dime|digame|hablame|hableme|imaginate|imaginese|piensa en|piense en|antes de empezar|business avance|el consultor|consultoria)\b)/;
+  const ROL_CONS = /^(consultor|consultora|consultores|entrevistador|entrevistadora|asesor|asesora|auditor|auditora)\b/;
+  const ROL_EMP = /^(cliente|empresario|empresaria|gerente|entrevistado|entrevistada|director|directora|propietario|propietaria)\b/;
+  E.ROLES = { consultor: 'Consultor', empresa: 'Empresa', otro: 'Otro' };
+  const toks = (s) => norm(s).replace(/[^a-z0-9ñ ]+/g, ' ').split(/\s+/).filter((w) => w && !CONECTOR.test(w));
+  // Nombres del consultor y de su equipo (de la sesión, de la cuenta y la lista del equipo), sin repetir
+  E.listaNombres = (...xs) => [...new Set([].concat(...xs).flatMap((x) => String(x || '').split(/[,;\n]|\s+y\s+/)).map((x) => x.trim()).filter((x) => toks(x).length))];
+  // ¿Esta voz es esta persona? Nombre completo, o solo el nombre de pila si no hay otra voz que lo comparta
+  const casa = (h, nombre, hs) => {
+    const a = toks(h), b = toks(nombre); if (!a.length || !b.length || a.every((w) => /^\d+$/.test(w))) return false;
+    if (a.join(' ') === b.join(' ')) return true;
+    if (a.length >= 2 && b.length >= 2) return a[0] === b[0] && a[1] === b[1];
+    const corto = a.length < b.length ? a : b, largo = a.length < b.length ? b : a;
+    if (!corto.every((w) => largo.includes(w))) return false;
+    return hs.filter((x) => toks(x.n)[0] === b[0]).length === 1; // un nombre de pila compartido por dos voces no decide
   };
-  E.clientePorDefecto = (hablantes, consultor, parsed) => {
-    const cons = parsed ? E.consultorDe(parsed, consultor) : '', c = norm(consultor || '').split(' ')[0];
-    if (cons) return hablantes.filter((x) => x.n !== cons).map((x) => x.n);
-    const h = hablantes.find((x) => !c || !norm(x.n).includes(c)); return h ? [h.n] : [];
+  E.sinEtiquetas = (tr) => { const hs = (tr && tr.hablantes) || []; return !hs.length || hs.every((h) => h.n === E.SIN); };
+  // Propone el papel de cada voz y dice con qué confianza: 'alta' (se audita sin esperar), 'media' o 'baja' (no se audita
+  // hasta que el consultor confirme) o 'sin' (el archivo no separa quién habla: no se audita).
+  E.detectarRoles = (parsed, consultores) => {
+    const hs = (parsed.hablantes || []).filter((h) => h.n !== E.SIN), roles = {};
+    (parsed.hablantes || []).forEach((h) => { roles[h.n] = h.n === E.SIN ? 'otro' : 'empresa'; });
+    if (!hs.length) return { roles, confianza: 'sin', motivo: 'El archivo no separa quién habla.' };
+    if (hs.length === 1) return { roles, confianza: 'baja', motivo: 'Solo hay una voz en la transcripción.' };
+    const nombres = E.listaNombres(consultores || []);
+    const porNombre = hs.filter((h) => ROL_CONS.test(norm(h.n)) || nombres.some((c) => casa(h.n, c, hs)));
+    const empNombre = hs.filter((h) => ROL_EMP.test(norm(h.n)));
+    if (porNombre.length && porNombre.length < hs.length) {
+      porNombre.forEach((h) => { roles[h.n] = 'consultor'; });
+      return { roles, confianza: 'alta', motivo: `${porNombre.map((h) => h.n).join(' y ')} ${porNombre.length > 1 ? 'coinciden' : 'coincide'} con el nombre del consultor.` };
+    }
+    // Sin nombre: quien lleva la conversación (pregunta, explica, propone) es el consultor; puede haber más de uno
+    const voz = {}; (parsed.turnos || []).forEach((x) => { if (x.h === E.SIN) return; const v = voz[x.h] || (voz[x.h] = { n: 0, c: 0 }); v.n++; if (E.VOZ_CONS.test(norm(x.t))) v.c++; });
+    const r = hs.map((h) => ({ n: h.n, turnos: (voz[h.n] || {}).n || 0, q: voz[h.n] ? voz[h.n].c / voz[h.n].n : 0 })).sort((a, b) => b.q - a.q);
+    const cons = r.filter((x) => x.q >= 0.5 && x.turnos >= 2 && !empNombre.some((e) => e.n === x.n)), emp = r.filter((x) => !cons.includes(x));
+    if (!cons.length || !emp.length) return { roles, confianza: empNombre.length ? 'media' : 'baja', motivo: 'No se distingue con seguridad quién lleva la conversación.' };
+    cons.forEach((x) => { roles[x.n] = 'consultor'; });
+    const hueco = Math.min(...cons.map((x) => x.q)) - Math.max(...emp.map((x) => x.q));
+    const turnosC = cons.reduce((a, x) => a + x.turnos, 0);
+    const alta = hueco >= 0.3 && turnosC >= 3;
+    return { roles, confianza: alta ? 'alta' : 'media', motivo: alta ? `${cons.map((x) => x.n).join(' y ')} ${cons.length > 1 ? 'llevan' : 'lleva'} la conversación (casi todas sus intervenciones son preguntas o explicaciones).` : 'Las preguntas están repartidas: no se distingue con seguridad quién es el consultor.' };
   };
+  // Las voces de la empresa que se auditan. Vacío si no se sabe: sin confirmar y sin una propuesta clara, o sin hablantes.
+  // Las auditorías guardadas antes de los papeles (sin tr.roles) siguen con su lista de clientes tal cual, hasta que se confirmen.
+  E.empresaDe = (tr) => {
+    if (!tr || E.sinEtiquetas(tr)) return new Set();
+    if (tr.roles) return tr.rolesConfirmados || tr.rolesConfianza === 'alta' ? new Set(Object.keys(tr.roles).filter((h) => tr.roles[h] === 'empresa' && h !== E.SIN)) : new Set();
+    return new Set((tr.clientes || []).filter((h) => h !== E.SIN));
+  };
+  E.auditable = (tr) => E.empresaDe(tr).size > 0;
+  E.papelDe = (tr, h) => (tr.roles ? tr.roles[h] || 'otro' : E.empresaDe(tr).has(h) ? 'empresa' : 'consultor');
+  // Con papeles confirmados (o elegidos a mano antes de existir los papeles)
+  E.rolesOk = (tr) => !!(tr && (tr.rolesConfirmados || (!tr.roles && tr.clientesManual)));
+  E.nombreDe = (tr, h) => { const x = (tr && tr.nombres && tr.nombres[h]) || {}; const n = String(x.n || '').trim() || h, p = String(x.puesto || '').trim(); return p ? `${n} · ${p}` : n; };
+  // Texto para la IA: cada línea con su papel («EMPRESA (Julián Ribera · gerente): …», «CONSULTOR (Elena Ríos): …»)
+  E.textoConRoles = (tr) => { const set = E.empresaDe(tr); return (tr.turnos || []).map((x) => { const r = set.has(x.h) ? 'EMPRESA' : tr.roles && tr.roles[x.h] === 'otro' ? 'OTRO' : 'CONSULTOR'; return `${r} (${E.nombreDe(tr, x.h)}): ${x.t}`; }).join('\n'); };
+  // ¿Esta cita la dijo la empresa? Debe aparecer en un turno de una voz de la empresa (no vale en uno del consultor)
+  const llano = (s) => norm(s).replace(/[^a-z0-9ñ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const trozo = (cita) => { const ps = String(cita || '').split(/…|\.\.\./).map(llano).sort((a, b) => b.length - a.length); return (ps[0] || '').slice(0, 60).trim(); };
+  E.citaEnTurno = (cita, tr, filtro) => { const c = trozo(cita); if (c.length < 8) return -1; return (tr.turnos || []).findIndex((x) => (!filtro || filtro(x)) && llano(x.t).includes(c)); };
+  E.citaDeEmpresa = (cita, trs) => [].concat(trs || []).some((tr) => { const set = E.empresaDe(tr); return set.size && E.citaEnTurno(cita, tr, (x) => set.has(x.h)) >= 0; });
+  // La lectura de Claude, sin nada que no esté dicho por la empresa: fuera síntomas, resignificaciones y cita clave cuya cita no
+  // aparezca en un turno de la empresa. Devuelve una copia (lo guardado no se toca) con cuántas se han quitado.
+  E.filtrarIA = (r, tr) => {
+    if (!r || typeof r !== 'object') return r;
+    const ok = (c) => E.citaDeEmpresa(c, [tr]); let fuera = 0;
+    const out = Object.assign({}, r);
+    out.sintomas = (r.sintomas || []).filter((s) => (s && ok(s.cita)) || (fuera++, false));
+    out.resignificaciones = (r.resignificaciones || []).filter((x) => (x && ok(x.dice)) || (fuera++, false));
+    if (r.cita_clave && !ok(r.cita_clave)) { out.cita_clave = ''; fuera++; }
+    const quedan = new Set(out.sintomas.map((s) => norm(s.t)));
+    const quitados = new Set((r.sintomas || []).filter((s) => s && !out.sintomas.includes(s)).map((s) => norm(s.t)));
+    out.causas = (r.causas || []).map((c) => Object.assign({}, c, { explica: (c.explica || []).filter((x) => !quitados.has(norm(x)) || quedan.has(norm(x))) }));
+    out.descartadas = fuera;
+    return out;
+  };
+  // Una transcripción nueva, igual entre por donde entre (Escucha, varios archivos, documentación o la empresa modelo):
+  // separa quién habla, propone los papeles y solo la analiza si se sabe quién es la empresa.
+  E.nuevaTranscripcion = (texto, o) => {
+    o = o || {}; const p = E.parse(texto); if (!p.turnos.length) return null;
+    const det = E.detectarRoles(p, o.consultores);
+    const t = { id: o.id, nombre: o.nombre, fecha: o.fecha, turnos: p.turnos, hablantes: p.hablantes, roles: det.roles, rolesConfianza: det.confianza, rolesMotivo: det.motivo, rolesConfirmados: !!(o.confirmar && det.confianza === 'alta'), nombres: {} };
+    E.reanalizar(t);
+    return t;
+  };
+  // Vuelve a sacar la lista de la empresa y el análisis con los papeles actuales
+  E.reanalizar = (t) => { const set = E.empresaDe(t); t.clientes = [...set]; t.analisis = set.size ? E.analizar(t, t.clientes) : null; return t; };
   // El síntoma es la carencia que delatan sus palabras (no la frase repetida): «Sin criterio con número en el stock»
   const CARENCIA = { responsable: 'Sin responsable con nombre', limite: 'Sin criterio con número', metodo: 'Sin método escrito', puesto: 'Funciones sin definir', dato: 'Se decide sin datos', fecha: 'Sin fecha ni seguimiento', mando: 'No está claro quién decide' };
   const TEMA = [['stock', 'el stock'], ['pedido', 'los pedidos'], ['precio', 'los precios'], ['cobr*', 'los cobros'], ['nomina', 'las nóminas y los pagos'], ['pagar*', 'los pagos'], ['pago', 'los pagos'], ['poliza', 'la caja'], ['caja', 'la caja'], ['banco', 'la relación con el banco'], ['prestamo', 'la deuda'], ['inversion', 'la inversión'], ['invertir*', 'la inversión'], ['maquina*', 'la maquinaria'], ['encargado', 'el encargado'], ['equipo', 'el equipo'], ['gente', 'el equipo'], ['decid*', 'las decisiones'], ['decision', 'las decisiones'], ['proyecto', 'los proyectos'], ['obra', 'las obras'], ['cliente', 'los clientes'], ['venta', 'las ventas'], ['gestoria', 'la información económica'], ['ganamos', 'la información económica'], ['dinero', 'la información económica'], ['calidad', 'la calidad'], ['plazo', 'los plazos'], ['entreg*', 'las entregas'], ['reunion', 'las reuniones'], ['whatsapp', 'la comunicación interna'], ['padre', 'el gobierno familiar'], ['socio', 'los socios'], ['estrategia', 'la estrategia'], ['objetivo', 'los objetivos'], ['tiempo', 'su agenda'], ['llaman', 'su agenda']];
@@ -68,7 +157,7 @@
   const contiene = (fn, w) => D().kw(fn, w);
   const vale = (f) => D().citaOk(f);
   E.analizar = (parsed, clientes) => {
-    const set = new Set(clientes && clientes.length ? clientes : parsed.hablantes.slice(0, 1).map((h) => h.n));
+    const set = new Set(clientes || []); // sin voces de la empresa no se analiza nada (nunca «quien más habla»)
     const texto = parsed.turnos.filter((x) => set.has(x.h)).map((x) => x.t).join(' ');
     const fs = frases(texto), fn = fs.map(norm);
     const palabras = norm(texto).split(/[^a-zñ]+/).filter(Boolean);
@@ -118,9 +207,10 @@
     if (!via) return null;
     const areas = D().AREAS.map((a) => `${a.id} = ${a.n}`).join('; '), pats = D().PATRONES.map((p) => `${p.id} = ${p.n}`).join('; ');
     const destino = `Transcripción de la primera sesión de diagnóstico de un consultor con el empresario de una pyme. ${contexto || ''}
-Lee entre líneas como un consultor experto: separa síntomas de causas, detecta lo que el empresario dice y lo que realmente quiere decir y no dice (resignificación por el contexto de sus palabras), su lenguaje (absolutos, culpa fuera, obligación, emociones, minimizaciones), y los huecos de definición de la empresa. Cada síntoma y cada hueco debe apoyarse en una cita literal de la transcripción; si no hay cita, no lo incluyas. Prioriza las causas que, resolviendo el 20 %, darían el 80 % del resultado.
+Cada línea empieza por su papel: EMPRESA (nombre), CONSULTOR (nombre) u OTRO (nombre). Solo se audita lo que dice la EMPRESA: analiza únicamente las líneas EMPRESA. Las líneas CONSULTOR y OTRO son solo contexto para entender a qué responde la empresa: nunca las cites ni saques de ellas síntomas, resignificaciones, la cita clave ni constantes.
+Lee entre líneas como un consultor experto: separa síntomas de causas, detecta lo que el empresario dice y lo que realmente quiere decir y no dice (resignificación por el contexto de sus palabras), su lenguaje (absolutos, culpa fuera, obligación, emociones, minimizaciones), y los huecos de definición de la empresa. Cada síntoma y cada hueco debe apoyarse en una cita literal de una línea EMPRESA; si no hay cita de la empresa, no lo incluyas. Prioriza las causas que, resolviendo el 20 %, darían el 80 % del resultado.
 Áreas: ${areas}. Huecos: ${pats}. Gravedad de 1 (leve) a 5 (grave). Constantes de 1 (bien) a 5 (grave).`;
-    const forma = '{"resumen":"3 frases","cita_clave":"la frase literal que mejor resume su problema","sintomas":[{"t":"síntoma en una frase","cita":"literal","area":"id","patron":"id","gravedad":1}],"resignificaciones":[{"dice":"literal","quiere":"lo que realmente quiere decir","pregunta":"pregunta para confirmarlo, de usted"}],"causas":[{"t":"causa raíz","area":"id","explica":["síntoma"],"prioridad":1}],"constantes":{"tension":3,"temperatura":3,"pulso":3,"respiracion":3,"dependencia":3,"reflejos":3},"alertas":["urgencia con plazo"],"preguntas_pendientes":["lo que conviene preguntar en la auditoría integral"]}';
+    const forma = '{"resumen":"3 frases","cita_clave":"la frase literal de la EMPRESA que mejor resume su problema","sintomas":[{"t":"síntoma en una frase","cita":"literal de una línea EMPRESA","area":"id","patron":"id","gravedad":1}],"resignificaciones":[{"dice":"literal de una línea EMPRESA","quiere":"lo que realmente quiere decir","pregunta":"pregunta para confirmarlo, de usted"}],"causas":[{"t":"causa raíz","area":"id","explica":["síntoma"],"prioridad":1}],"constantes":{"tension":3,"temperatura":3,"pulso":3,"respiracion":3,"dependencia":3,"reflejos":3},"alertas":["urgencia con plazo"],"preguntas_pendientes":["lo que conviene preguntar en la auditoría integral"]}';
     if (via === 'server') return (await A.platform.api('/escucha', { method: 'POST', body: JSON.stringify({ texto: String(texto).slice(0, 200000), instrucciones: destino, forma }) })).datos;
     if (via === 'clave') return A.ia.json(`${destino}\nResponde SOLO con JSON de esta forma: ${forma}\n\nTranscripción:\n${String(texto).slice(0, 110000)}`, { max: 16000 });
     const sm = await window.claude.use('sample');

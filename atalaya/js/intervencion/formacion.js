@@ -225,7 +225,8 @@
   };
 
   /* ================= AUTOEVALUACIÓN DEL CONSULTOR (interna) ================= */
-  const pctEmpresario = () => { const t = S().transcripciones.filter((x) => (x.momento || x.faseManual) !== 'comercial'); let emp = 0, tot = 0; t.forEach((x) => (x.hablantes || []).forEach((h) => { tot += +h.palabras || 0; if ((x.clientes || []).includes(h.n)) emp += +h.palabras || 0; })); return tot ? (emp / tot) * 100 : null; };
+  // Solo con las transcripciones en las que se sabe quién es la empresa (quién es quién confirmado o propuesta clara)
+  const pctEmpresario = () => { const E = A.intervEscucha, t = S().transcripciones.filter((x) => (x.momento || x.faseManual) !== 'comercial' && E.auditable(x)); let emp = 0, tot = 0; t.forEach((x) => { const set = E.empresaDe(x); (x.hablantes || []).forEach((h) => { tot += +h.palabras || 0; if (set.has(h.n)) emp += +h.palabras || 0; }); }); return tot ? (emp / tot) * 100 : null; };
   const AUTO = [
     { e: 'Sesión previa', auto: () => { const p = pctEmpresario(), st = S(); return [['El empresario habló al menos el 60 %', p == null ? null : p >= 60, p == null ? 'Sin grabación de la sesión' : Math.round(p) + ' %'], ['Al menos 3 síntomas con su causa', st.sintomas.filter((s) => s.causa).length >= 3], ['Constantes de la empresa valoradas', D.CONSTANTES.every((c) => I.cte(c.id))], ['Informe de la primera sesión entregado', !!(st.informes && st.informes.primera)]]; },
       q: ['¿Escuché más de lo que hablé?', '¿Separé síntomas de causas sin juzgar?', '¿Recogí sus palabras literales?'] },

@@ -67,7 +67,7 @@
     // Conversaciones → Escucha
     if (conv.length) {
       const nuevas = [];
-      conv.forEach(({ f, texto }) => { const t = C.nuevaTr(f.name.replace(/\.[^.]+$/, ''), texto, C.fechaDelNombre(f.name), fase); if (t) { nuevas.push(t); filas.push({ nombre: f.name, que: 'Conversación', destino: 'Escucha · ' + (C.FASE_N[t.momento] || 'Diagnóstico inicial'), det: `${pl(t.turnos.length, 'turno', 'turnos')} de palabra · ${fCorta(t.fecha)}`, ir: 'escucha' }); } else filas.push({ nombre: f.name, que: 'Conversación', destino: 'Sin cargar', det: 'Ya estaba subida o no tiene texto', err: true }); });
+      conv.forEach(({ f, texto }) => { const t = C.nuevaTr(f.name.replace(/\.[^.]+$/, ''), texto, C.fechaDelNombre(f.name), fase); if (t) { nuevas.push(t); filas.push({ nombre: f.name, que: 'Conversación', destino: 'Escucha · ' + (C.FASE_N[t.momento] || 'Diagnóstico inicial'), det: `${pl(t.turnos.length, 'turno', 'turnos')} de palabra · ${fCorta(t.fecha)}${E.auditable(t) ? ' · confirme quién es quién' : ' · sin auditar hasta que confirme quién es quién'}`, ir: 'escucha' }); } else filas.push({ nombre: f.name, que: 'Conversación', destino: 'Sin cargar', det: 'Ya estaba subida o no tiene texto', err: true }); });
       if (nuevas.length) { const r = C.procesar(nuevas); if (r.length) filas.push({ nombre: '—', que: 'Lectura de las conversaciones', destino: 'Primera sesión', det: r.join('; ') }); }
     }
     // Lo demás → sistema estratégico (y simulador); la plantilla, también a personas

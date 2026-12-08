@@ -32,7 +32,7 @@
   const palabrasClave = (t) => [...new Set(norm(t).split(/[^a-zñ]+/).filter((w) => w.length > 4 && !/^(hacer|tener|sobre|entre|desde|hasta|para|quiero|queremos|empresa|pasando|antes|horas|semana)$/.test(w)))].slice(0, 8);
 
   const calcular = () => {
-    const trs = S().transcripciones.filter((t) => t.usar !== false).slice().sort((a, b) => (a.fecha || '').localeCompare(b.fecha || '') || 0);
+    const trs = S().transcripciones.filter((t) => t.usar !== false && A.intervEscucha.auditable(t)).slice() // sin quién es quién, no cuenta.sort((a, b) => (a.fecha || '').localeCompare(b.fecha || '') || 0);
     const objs = (S().objetivos || []).filter((o) => (o.especifica || o.dice) && !(V.objSmart && V.objSmart.esContrato(o)));
     const filas = trs.map((tr, i) => {
       const fr = frasesE(tr), txt = norm(fr.join(' ')), an = tr.analisis || {}, est = C().estimar ? C().estimar(tr) : {};

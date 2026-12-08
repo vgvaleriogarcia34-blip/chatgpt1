@@ -15,19 +15,20 @@
   const P = () => A.platform;
 
   /* ---------- Quién habla y de qué sesión ---------- */
-  const clientesDe = (tr) => new Set(tr.clientes && tr.clientes.length ? tr.clientes : (tr.hablantes && tr.hablantes[0] ? [tr.hablantes[0].n] : []));
-  const nombreConsultor = () => S().sesion.consultor || (P() && P().user && P().user.nombre) || '';
+  // Las voces de la empresa salen de quién es quién (escucha.js): vacío si no se sabe
+  const clientesDe = (tr) => E.empresaDe(tr);
   const deSesion = () => {
     const l = S().transcripciones.filter((t) => (t.momento || 'primera') === 'primera' && t.usar !== false); if (!l.length) return [];
     const f = S().sesion.fecha, mismo = l.filter((t) => t.fecha === f); if (mismo.length) return mismo;
     const u = l.map((t) => t.fecha || '').sort().pop(); return l.filter((t) => (t.fecha || '') === u);
   };
   const pregCorta = (t) => { const q = (String(t).match(/¿[^?]+\?/g) || []).pop() || D.frases(t)[0] || String(t); return q.length > 120 ? q.slice(0, 117).replace(/\s\S*$/, '') + '…' : q; };
-  // Dónde se dijo una frase: transcripción, si la dijo la empresa y a qué pregunta respondía
+  // Dónde se dijo una frase: transcripción, si la dijo la empresa (cliente: true, false o null si no se sabe quién es quién)
+  // y a qué pregunta respondía
   const localizar = (cita) => {
     const k = norm(cita).replace(/[«»"…]/g, '').slice(0, 60).trim(); if (k.length < 8) return null;
     for (const tr of S().transcripciones) { const set = clientesDe(tr), tu = tr.turnos || [];
-      for (let j = 0; j < tu.length; j++) if (norm(tu[j].t).includes(k)) { let q = ''; for (let i = j - 1; i >= 0 && i >= j - 3; i--) if (!set.has(tu[i].h)) { q = tu[i].t; break; } return { tr, j, cliente: set.has(tu[j].h), quien: tu[j].h, pregunta: q ? pregCorta(q) : '' }; } }
+      for (let j = 0; j < tu.length; j++) if (norm(tu[j].t).includes(k)) { let q = ''; for (let i = j - 1; i >= 0 && i >= j - 3; i--) if (!set.has(tu[i].h)) { q = tu[i].t; break; } return { tr, j, cliente: set.size ? set.has(tu[j].h) : null, quien: E.nombreDe(tr, tu[j].h), pregunta: q ? pregCorta(q) : '' }; } }
     return null;
   };
   // Para los informes de la empresa: en usted, sin notas al consultor ni nombres de quién habla
@@ -37,20 +38,15 @@
   const fuenteDe = (s) => { if (s.origen === 'documentacion') return s.de || 'Documentación de la cuenta'; const l = s.cita ? localizar(s.cita) : null; if (l) return `${l.tr.nombre}${l.tr.fecha ? ' · ' + fCorta(l.tr.fecha) : ''} · ${l.quien}`; return s.origen === 'transcripcion' ? 'Transcripción' : 'Notas del consultor en la sesión'; };
   const conContexto = (s) => { if (!s.cita) return '—'; const l = localizar(s.cita); return '«' + s.cita.replace(/^[«"]|[»"]$/g, '') + '»' + (l && l.pregunta ? ` (hablábamos de: ${l.pregunta})` : ''); };
 
-  // Repasa las transcripciones: separa al consultor, quita lo que dijo él de los síntomas y redacta el síntoma como carencia
+  // Repasa los síntomas: redacta el síntoma como carencia y le busca su causa.
+  // Ya no adivina quién es quién ni quita síntomas por su cuenta: los papeles de cada voz solo cambian cuando el consultor
+  // los confirma en «¿Quién es quién?», y ahí se le enseñan los síntomas que saldrían de frases del consultor antes de quitarlos.
   const revisar = () => {
-    const ST = S(); let cambio = false, quitados = 0;
-    ST.transcripciones.forEach((tr) => {
-      if (tr.clientesManual || !E.consultorDe) return;
-      const cons = E.consultorDe(tr, nombreConsultor()); if (!cons) return;
-      const cl = tr.hablantes.filter((h) => h.n !== cons).map((h) => h.n);
-      if (JSON.stringify(cl) !== JSON.stringify(tr.clientes || [])) { tr.clientes = cl; tr.analisis = E.analizar({ turnos: tr.turnos, hablantes: tr.hablantes }, cl); cambio = true; }
-    });
-    const antes = ST.sintomas.length;
-    ST.sintomas = ST.sintomas.filter((s) => { if (s.origen !== 'transcripcion' || !s.cita) return true; const l = localizar(s.cita); return !l || l.cliente; });
-    quitados = antes - ST.sintomas.length;
+    const ST = S(); let cambio = false; const quitados = 0;
     ST.sintomas.forEach((s) => { if (!s.cita || !s.patron) return; const t = norm(s.t).replace(/…$/, '').slice(0, 40); if (t && norm(s.cita).includes(t)) { const c = E.carencia(s.patron, s.cita); if (c) { s.t = c; cambio = true; } } });
-    if (cambio && V.cruce) { try { V.cruce.responderGuion(); V.cruce.aConstantes(false); } catch (e) { /* sin cruce */ } }
+    // Con alguna transcripción de la primera sesión sin quién es quién confirmado, no se rehacen por detrás el guion ni las constantes
+    const dudas = ST.transcripciones.some((t) => (t.momento || 'primera') === 'primera' && t.usar !== false && !E.rolesOk(t));
+    if (cambio && V.cruce && !dudas) { try { V.cruce.responderGuion(); V.cruce.aConstantes(false); } catch (e) { /* sin cruce */ } }
     // Toda área con síntomas lleva su hipótesis de causa
     ST.sintomas.forEach((s) => { if (s.causa && ST.causas.some((c) => c.id === s.causa)) return; const ref = sugerirCausa(s); if (ref) { s.causa = asegurarCausa(ref).id; cambio = true; } });
     D.AREAS.forEach((a) => {
@@ -241,7 +237,7 @@
         const pr = ST.propuesta, vo = pr && pr.inv && pr.inv.variable && pr.inv.variable.on ? (pr.inv.objetivos || []).filter((o) => o.t) : [];
         if (vo.length) h += In.section('Objetivos del variable de la propuesta', In.table(['Objetivo', 'Peso del variable'], vo.map((o) => [o.t, (o.peso || '—') + ' %'])), 'Son condiciones del contrato: se siguen aquí y no en los informes de objetivos de la empresa.');
         // Transcripciones: quién habló
-        if (ST.transcripciones.length) { const F = (V.cruce && V.cruce.FASE_N) || {}; h += In.section('Entrevistas: quién habló', In.table(['Entrevista', 'Fase', 'Fecha', 'Empresa', 'Consultor', 'Habla la empresa', 'Carencias con cita'], ST.transcripciones.map((t) => { const set = clientesDe(t); return [String(t.nombre).replace(/\.(txt|md|srt|vtt|docx|pdf|json)$/i, ''), F[t.momento || 'primera'] || '', fCorta(t.fecha), [...set].join(', '), t.hablantes.filter((x) => !set.has(x.n)).map((x) => x.n).join(', ') || '—', t.analisis ? t.analisis.pctCliente + ' %' : '—', t.analisis ? t.analisis.huecos.filter((x) => x.peso).length + ' de 7' : '—']; })), 'Antes de usar los porcentajes, compruebe que cada intervención está atribuida a quien la dijo: la empresa o el consultor.'); }
+        if (ST.transcripciones.length) { const F = (V.cruce && V.cruce.FASE_N) || {}; h += In.section('Entrevistas: quién habló', In.table(['Entrevista', 'Fase', 'Fecha', 'Empresa', 'Consultor', 'Habla la empresa', 'Carencias con cita'], ST.transcripciones.map((t) => { const set = clientesDe(t), est = E.sinEtiquetas(t) ? ' (sin hablantes separados: no se audita)' : E.rolesOk(t) ? '' : ' (roles sin confirmar)'; return [String(t.nombre).replace(/\.(txt|md|srt|vtt|docx|pdf|json)$/i, '') + est, F[t.momento || 'primera'] || '', fCorta(t.fecha), [...set].map((h) => E.nombreDe(t, h)).join(', ') || '—', t.hablantes.filter((x) => E.papelDe(t, x.n) === 'consultor' && !set.has(x.n)).map((x) => E.nombreDe(t, x.n)).join(', ') || '—', t.analisis && set.size ? t.analisis.pctCliente + ' %' : '—', t.analisis && set.size ? t.analisis.huecos.filter((x) => x.peso).length + ' de 7' : '—']; })), 'Antes de usar los porcentajes, compruebe que cada intervención está atribuida a quien la dijo: la empresa o el consultor.'); }
         // Lenguaje de la empresa: histórico completo
         if (V.historico && ST.transcripciones.length) h += In.section('Lenguaje de la empresa: histórico completo', V.historico.html(V.historico.calcular(), false), 'Incluye la conversación comercial y las métricas de lenguaje; los objetivos que desaparecen del lenguaje, a revisar con él.');
         // Nota de cada herramienta y datos que faltan

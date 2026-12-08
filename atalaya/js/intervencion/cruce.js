@@ -23,7 +23,8 @@
   const VACIAS = new Set('para como cuando donde quien quienes cual cuales sobre entre desde hasta tiene tienen hacer hace haces estas estan esta este esto eso esos esas porque pero tambien todo todos todas mucho muchos poco cosa cosas tienes vamos puede pueden seria sería ahora antes despues después aqui aquí empresa tuyo tuya hemos habeis habéis decir dime cuentame cuéntame usted ustedes suyo suya digame cuenteme hableme'.split(' '));
   // Sin la «s» final, la pregunta del guion (de usted) y la que se dijo en la sesión (de tú o de usted) se reconocen igual: «quiere» y «quieres»
   const palabras = (t) => norm(t).split(/[^a-zñ]+/).filter((w) => w.length > 3 && !VACIAS.has(w)).map((w) => (w.length > 4 && w.endsWith('s') ? w.slice(0, -1) : w));
-  const clientesDe = (tr) => new Set(tr.clientes && tr.clientes.length ? tr.clientes : (tr.hablantes[0] ? [tr.hablantes[0].n] : []));
+  // Las voces de la empresa: una sola fuente (escucha.js). Vacío si no se sabe quién es quién: entonces no se audita.
+  const clientesDe = (tr) => E.empresaDe(tr);
   // ¿Primera sesión o intervención? Por lo que se dice y por el punto en que está la cuenta
   const adivinarMomento = (tr) => {
     const t = norm(tr.turnos.map((x) => x.t).join(' ')), ST = S();
@@ -34,12 +35,11 @@
     const aceptada = ST.propuesta && ST.propuesta.generada && ST.plan.acciones.length;
     return aceptada && ST.transcripciones.some((x) => x !== tr && (x.momento || 'primera') === 'primera') ? 'intervencion' : 'primera';
   };
-  const nuevaTr = (nombre, texto, fecha, fase) => {
-    const p = E.parse(texto); if (!p.turnos.length) return null;
-    const clientes = E.clientePorDefecto(p.hablantes, S().sesion.consultor || (A.platform && A.platform.user && A.platform.user.nombre) || '', p);
-    const t = { id: uid(), nombre: nombre || 'Sesión ' + fCorta(hoy()), fecha: fecha || hoy(), turnos: p.turnos, hablantes: p.hablantes, clientes };
-    t.analisis = E.analizar(p, clientes); t.momento = MOMENTO[fase] ? fase : adivinarMomento(t); t.faseManual = !!MOMENTO[fase];
-    S().transcripciones.push(t); return t;
+  // La misma entrada que la Escucha (V.int.ingerir): quién es quién propuesto y pendiente de confirmar
+  const nuevaTr = (nombre, texto, fecha, fase, o) => {
+    const t = V.int.ingerir(nombre, texto, fecha, o); if (!t) return null;
+    t.momento = MOMENTO[fase] ? fase : adivinarMomento(t); t.faseManual = !!MOMENTO[fase];
+    return t;
   };
   const fechaDelNombre = (n) => { const m = String(n).match(/(20\d{2})[-_.]?(\d{2})[-_.]?(\d{2})/) || String(n).match(/(\d{2})[-_.](\d{2})[-_.](20\d{2})/); if (!m) return ''; return m[1].length === 4 ? `${m[1]}-${m[2]}-${m[3]}` : `${m[3]}-${m[2]}-${m[1]}`; };
 
@@ -50,15 +50,16 @@
     reflejos: ['ya veremos', 'no se', 'no lo se', 'depende', 'lo pensare', 'mas adelante', 'cuando se pueda', 'esperar', 'dudas', 'no me decido', 'lo dejamos']
   };
   const estimar = (tr) => {
-    const set = clientesDe(tr), txt = norm(tr.turnos.filter((x) => set.has(x.h)).map((x) => x.t).join(' ')), tot = Math.max(1, txt.split(/\s+/).length);
-    const out = Object.assign({}, (tr.analisis && tr.analisis.estimadas) || {});
+    const set = clientesDe(tr); if (!set.size) return {};
+    const txt = norm(tr.turnos.filter((x) => set.has(x.h)).map((x) => x.t).join(' ')), tot = Math.max(1, txt.split(/\s+/).length);
+    const out = Object.assign({}, (tr.analisis && tr.analisis.estimadas) || {}); // aquí ya se sabe quién es la empresa
     Object.keys(LEX_CTE).forEach((k) => { const n = LEX_CTE[k].reduce((a, w) => a + (txt.split(w).length - 1), 0), por1000 = (n / tot) * 1000; out[k] = Math.max(1, Math.min(5, Math.round(1 + (por1000 / 8) * 4))); });
     return out;
   };
   const deMomento = (m) => S().transcripciones.filter((t) => (t.momento || 'primera') === m && t.usar !== false);
   // Vista conjunta: todas las transcripciones de un momento como si fueran una (las medias quedan ponderadas por lo que habla el empresario)
   const conjunta = (m) => {
-    const l = deMomento(m); if (!l.length) return null;
+    const l = deMomento(m).filter(E.auditable); if (!l.length) return null; // sin saber quién es la empresa, no cuenta
     const turnos = l.flatMap((t) => { const set = clientesDe(t); return t.turnos.map((x) => ({ h: set.has(x.h) ? '__cliente' : '__otro', t: x.t })); });
     const an = E.analizar({ turnos, hablantes: [{ n: '__cliente', palabras: 1 }, { n: '__otro', palabras: 0 }] }, ['__cliente']);
     const est = {}; D.CONSTANTES.forEach((c) => { const v = l.map((t) => estimar(t)[c.id]).filter(Boolean); if (v.length) est[c.id] = Math.round(v.reduce((a, x) => a + x, 0) / v.length); });
@@ -69,6 +70,7 @@
   /* Síntomas a la foto */
   const aSintomas = (tr) => {
     const ST = S(), ya = new Set(ST.sintomas.map((s) => norm(s.cita || s.t))); let n = 0;
+    if (!E.auditable(tr)) return 0; // sin quién es quién no se lleva nada a la foto (ni del análisis guardado)
     ((tr.analisis && tr.analisis.sugeridos) || []).forEach((s) => { if (ya.has(norm(s.cita))) return; ya.add(norm(s.cita)); ST.sintomas.push(Object.assign({ id: uid(), gravedad: 3 }, s, { origen: 'transcripcion', tr: tr.id })); n++; });
     return n;
   };
@@ -83,16 +85,18 @@
      Aunque la grabadora meta frases del consultor en el turno del empresario (pasa a menudo cuando hablan
      seguido), cada respuesta se limpia frase a frase: fuera las preguntas, lo que explica o propone el consultor
      (la sesión, la propuesta, la auditoría, «como os he comentado», «te explico»…) y la pregunta del guion leída. */
-  const VOZ_CONS = /(\?|¿|\b(como (os|te|le|les) (he|hemos) (comentado|dicho|explicado|contado)|(te|os|le|les) (explico|cuento|propongo|pregunto|recomiendo|comento)|vamos a (ver|trabajar|hacer|empezar|repasar|hablar|centrarnos)|lo que vamos a hacer|lo que (yo )?(veo|haria|recomiendo)|mi recomendacion|nuestro (metodo|trabajo|equipo|enfoque)|nuestra (metodologia|propuesta)|la (propuesta|auditoria|intervencion|metodologia)|esta (sesion|hora|reunion)|en la (sesion|primera sesion)|cuentame|cuenteme|dime|digame|hablame|hableme|imaginate|imaginese|piensa en|piense en|antes de empezar|business avance|el consultor|consultoria)\b)/;
+  const VOZ_CONS = E.VOZ_CONS;
   const frasesR = (t) => D.frases(t, { preg: true });
   const esDelConsultor = (f, q) => VOZ_CONS.test(norm(f)) || (q && parecido(q, f) >= 0.5);
   const soloEmpresa = (t, q) => frasesR(t).filter((f) => !esDelConsultor(f, q)).join(' ').replace(/\s+/g, ' ').trim();
   const descartada = (t) => { const d = S().sesion.descartadas || []; const n = norm(t); return d.some((x) => x && (n.includes(x) || x.includes(n.slice(0, 60)))); };
   const responderGuion = () => {
-    const ST = S(), s = ST.sesion, trs = deMomento('primera'); s.respuestas = s.respuestas || {}; s.notas = s.notas || {}; s.hechas = s.hechas || {};
+    const ST = S(), s = ST.sesion, todas = deMomento('primera'), trs = todas.filter(E.auditable); s.respuestas = s.respuestas || {}; s.notas = s.notas || {}; s.hechas = s.hechas || {};
+    // Las transcripciones sin quién es quién no responden nada, pero tampoco se borra lo que ya salió de ellas
+    const dudosas = todas.filter((t) => !E.auditable(t)), deDudosa = (r) => !!r && (dudosas.some((t) => t.id === r.tr) || (!!r.cita && dudosas.some((t) => E.citaEnTurno(r.cita, t) >= 0)));
     let n = 0; const sin = [];
     D.GUION.forEach((b) => b.p.forEach((p, i) => {
-      const k = b.id + ':' + i; if (s.respuestas[k] && s.respuestas[k].origen === 'claude') { if (citaDeEmpresa(s.respuestas[k].cita, trs) && !descartada(s.respuestas[k].t)) return; delete s.respuestas[k]; if (s.auto && s.auto[k]) delete s.notas[k]; }
+      const k = b.id + ':' + i; if (s.respuestas[k] && s.respuestas[k].origen === 'claude') { if ((citaDeEmpresa(s.respuestas[k].cita, trs) || deDudosa(s.respuestas[k])) && !descartada(s.respuestas[k].t)) return; delete s.respuestas[k]; if (s.auto && s.auto[k]) delete s.notas[k]; }
       let mejor = null;
       trs.forEach((tr) => {
         const set = clientesDe(tr);
@@ -106,20 +110,20 @@
         s.respuestas[k] = { t: corto, tr: mejor.tr, conf: mejor.conf, origen: 'transcripcion' };
         if (!s.notas[k] || s.auto && s.auto[k]) { s.notas[k] = '«' + corto + '»'; s.auto = s.auto || {}; s.auto[k] = true; }
         s.hechas[k] = true; n++;
-      } else { if (s.respuestas[k] && s.respuestas[k].origen === 'transcripcion') delete s.respuestas[k]; if (s.auto && s.auto[k]) { delete s.notas[k]; delete s.auto[k]; s.hechas[k] = false; } sin.push(k); }
+      } else { if (deDudosa(s.respuestas[k])) return; if (s.respuestas[k] && s.respuestas[k].origen === 'transcripcion') delete s.respuestas[k]; if (s.auto && s.auto[k]) { delete s.notas[k]; delete s.auto[k]; s.hechas[k] = false; } sin.push(k); }
     }));
     s.sinRespuesta = sin;
     // Los objetivos no salen de una sola respuesta: los saca V.objSmart de todo lo que dice el empresario en las transcripciones del día
     return { n, sin };
   };
   // Una cita es de la empresa si aparece en un turno del empresario y no suena a consultor
-  const citaDeEmpresa = (cita, trs) => { const c = norm(cita || '').replace(/[«»"…]/g, '').trim(); if (c.length < 8 || esDelConsultor(cita)) return false; return trs.some((tr) => { const set = clientesDe(tr); return tr.turnos.some((x) => set.has(x.h) && norm(x.t).includes(c.slice(0, 60))); }); };
+  const citaDeEmpresa = (cita, trs) => !esDelConsultor(cita || '') && E.citaDeEmpresa(cita, trs);
   const responderConClaude = async () => {
     const v = A.ia ? await A.ia.asegurar('Responder el guion desde la transcripción') : null; if (!v) return null;
-    const ST = S(), trs = deMomento('primera'); if (!trs.length) return null;
+    const ST = S(), trs = deMomento('primera').filter(E.auditable); if (!trs.length) return null;
     const preguntas = D.GUION.flatMap((b) => b.p.map((p, i) => ({ k: b.id + ':' + i, q: p.q })));
-    const texto = trs.map((t) => { const set = clientesDe(t); return `### ${t.nombre} (${t.fecha})\n` + t.turnos.map((x) => `${set.has(x.h) ? 'EMPRESA' : 'CONSULTOR'} (${x.h}): ${x.t}`).join('\n'); }).join('\n\n').slice(0, 120000);
-    const j = await A.ia.json(`Eres consultor de pymes. Con las transcripciones de la primera sesión con el empresario, responde cada pregunta del guion solo con lo que dijo la EMPRESA (las líneas marcadas EMPRESA). Nunca uses lo que dice el CONSULTOR: sus preguntas, explicaciones, la propuesta, la metodología o frases como «como os he comentado»; si la grabadora ha mezclado en una línea de EMPRESA frases que son claramente del consultor, ignóralas. La cita literal tiene que ser palabras de la EMPRESA. Responde aunque la pregunta no se hiciera con esas palabras: busca la parte de la conversación que encaja con lo que pregunta. Respuesta breve en tercera persona y una cita literal que la respalde. Si no hay nada que responda una pregunta, no la incluyas. Devuelve JSON: {"respuestas":[{"k":"","respuesta":"","cita":""}]}.\nPreguntas: ${JSON.stringify(preguntas)}\n\nTranscripciones:\n${texto}`, { max: 16000 });
+    const texto = trs.map((t) => `### ${t.nombre} (${t.fecha})\n` + E.textoConRoles(t)).join('\n\n').slice(0, 120000);
+    const j = await A.ia.json(`Eres consultor de pymes. Con las transcripciones de la primera sesión con el empresario, responde cada pregunta del guion solo con lo que dijo la EMPRESA (las líneas marcadas EMPRESA). Nunca uses lo que dice el CONSULTOR ni las líneas OTRO: sus preguntas, explicaciones, la propuesta, la metodología o frases como «como os he comentado»; si la grabadora ha mezclado en una línea de EMPRESA frases que son claramente del consultor, ignóralas. La cita literal tiene que ser palabras de la EMPRESA. Responde aunque la pregunta no se hiciera con esas palabras: busca la parte de la conversación que encaja con lo que pregunta. Respuesta breve en tercera persona y una cita literal que la respalde. Si no hay nada que responda una pregunta, no la incluyas. Devuelve JSON: {"respuestas":[{"k":"","respuesta":"","cita":""}]}.\nPreguntas: ${JSON.stringify(preguntas)}\n\nTranscripciones:\n${texto}`, { max: 16000 });
     const s = ST.sesion; s.respuestas = s.respuestas || {}; s.auto = s.auto || {}; let n = 0;
     ((j && j.respuestas) || []).forEach((r) => { if (!r.k || !r.respuesta || !citaDeEmpresa(r.cita, trs) || descartada(r.respuesta)) return; s.respuestas[r.k] = { t: r.respuesta, cita: r.cita || '', conf: 'alta', origen: 'claude' }; if (!s.notas[r.k] || s.auto[r.k]) { s.notas[r.k] = r.respuesta + (r.cita ? ` — «${r.cita}»` : ''); s.auto[r.k] = true; } s.hechas[r.k] = true; n++; });
     const todas = preguntas.map((x) => x.k); s.sinRespuesta = todas.filter((k) => !s.respuestas[k]);
@@ -157,7 +161,7 @@
     // Lo que dice el consultor solo es acuerdo si lo cierra («quedamos en», «te encargas»…); sus preguntas nunca
     const RE_ACU_F = /\b(queda(mos)? en|acordamos|acordado|te encargas|se encarga|me comprometo|lo dejamos)\b/i;
     // Personas conocidas: quien habla, los asistentes, el consultor y el equipo de la propuesta
-    const ST0 = S(), conocidas = [...new Set([].concat((tr.hablantes || []).map((x) => x.n), String(ST0.sesion.asistentes || '').split(/[,;\/]| y /), ST0.sesion.consultor || '', ((ST0.propuesta && ST0.propuesta.equipo && ST0.propuesta.equipo.items) || []).map((x) => x.n)).map((x) => String(x || '').trim().split(/\s+/)[0]).filter((x) => x && x.length > 2 && /^[A-ZÁÉÍÓÚÑ]/.test(x) && !/^(hablante|speaker|persona|consultor|interlocutor)/i.test(x)))];
+    const ST0 = S(), conocidas = [...new Set([].concat((tr.hablantes || []).map((x) => x.n), Object.values(tr.nombres || {}).map((x) => x.n), String(ST0.sesion.asistentes || '').split(/[,;\/]| y /), ST0.sesion.consultor || '', ((ST0.propuesta && ST0.propuesta.equipo && ST0.propuesta.equipo.items) || []).map((x) => x.n)).map((x) => String(x || '').trim().split(/\s+/)[0]).filter((x) => x && x.length > 2 && /^[A-ZÁÉÍÓÚÑ]/.test(x) && !/^(hablante|speaker|persona|consultor|interlocutor)/i.test(x)))];
     const FUT = /\b[a-záéíóúñ]+(ará|erá|irá|arán|erán|irán)(?![\wÀ-ÿ])/i, NO_NOM = /^(Ahora|Luego|Vale|Bueno|Pues|También|Tambien|Entonces|Eso|Esto|Esta|Este|Todo|Nada|Mañana|Hoy|Ya|Yo|Nosotros|El|La|Los|Las|Lo|Un|Una|Si|No|Para|Con|En|De|Que|Y|Pero|Cuando|Antes|Después|Despues)$/;
     const respDe = (f, h) => { const k = conocidas.find((c) => new RegExp('(^|[^\\wÀ-ÿ])' + c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^\\wÀ-ÿ]|$)').test(f)); if (k) return k; const m = f.match(/^([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)\s+(?:se encarga|revisar|llamar|prepar|hablar|enviar|mandar|hacer|traer|pasar|cerrar|firmar|[a-záéíóúñ]+(?:ará|erá|irá))/); if (m && !NO_NOM.test(m[1])) return m[1]; if (/\b(me comprometo|me encargo|lo hago yo|lo preparo yo)\b/i.test(f) && set.has(h)) return String(h).split(/\s+/)[0]; return ''; };
     const esAcuerdo = (x) => { const f = x.f.trim(); if (/\?["»”)]*$/.test(f) || /^[¿]/.test(f)) return false; const fuerte = RE_ACU_F.test(f), compromiso = RE_ACU.test(f) || (FUT.test(f) && (!!respDe(f, x.h) || !!fechaRel(f, s.fecha))); return set.has(x.h) ? compromiso : fuerte; };
@@ -221,7 +225,7 @@
     // Primero las de primera sesión (síntomas, constantes, guion y sus objetivos); después las de intervención, que ya ven los objetivos
     nuevas.filter((t) => (t.momento || 'primera') === 'primera').forEach((t) => { sin += aSintomas(t); });
     if (nuevas.some((t) => (t.momento || 'primera') === 'primera')) { ctes = aConstantes(false); resp = responderGuion(); }
-    nuevas.filter((t) => t.momento === 'intervencion').forEach((t) => ses.push(extraerIntervencion(t)));
+    nuevas.filter((t) => t.momento === 'intervencion' && E.auditable(t)).forEach((t) => ses.push(extraerIntervencion(t)));
     guardar();
     const partes = [];
     if (sin) partes.push(pl(sin, 'síntoma nuevo', 'síntomas nuevos') + ' en la foto');
@@ -240,21 +244,21 @@
     const fase = () => { const x = $('#ivFase', host); return x ? x.value : 'primera'; };
     if (f) { const lb = f.closest('label'); if (lb && !$('#ivFase', host)) lb.insertAdjacentHTML('beforebegin', `<label class="small iv-fase">Fase<select class="input" id="ivFase">${Object.keys(MOMENTO).map((k) => `<option value="${k}" ${k === (S().faseSubida || 'primera') ? 'selected' : ''}>${esc(MOMENTO[k])}</option>`).join('')}<option value="auto">Que lo decida Atalaya por el contenido</option></select></label>`); const fs = $('#ivFase', host); if (fs) fs.onchange = () => { S().faseSubida = fs.value; }; }
     if (f) { f.multiple = true; const lab = f.closest('label'); if (lab && lab.firstChild && lab.firstChild.nodeType === 3) lab.firstChild.textContent = 'Subir archivos (uno o varios)';
-      f.onchange = async (e) => { const files = [...e.target.files], nuevas = []; for (const fl of files) { try { const t = nuevaTr(fl.name.replace(/\.[^.]+$/, ''), await E.leerArchivo(fl), fechaDelNombre(fl.name), fase()); if (t) nuevas.push(t); else toast(`«${fl.name}»: no tiene texto.`); } catch (x) { toast(`«${fl.name}»: ${x.message}`); } } if (!nuevas.length) return; const r = V.cruce.procesar(nuevas); render(); toast(`${pl(nuevas.length, 'transcripción analizada', 'transcripciones analizadas')}${r.length ? ': ' + r.join('; ') : ''}. Revise el momento de cada una.`); }; }
+      f.onchange = async (e) => { const files = [...e.target.files], nuevas = []; for (const fl of files) { try { const t = nuevaTr(fl.name.replace(/\.[^.]+$/, ''), await E.leerArchivo(fl), fechaDelNombre(fl.name), fase()); if (t) nuevas.push(t); else toast(`«${fl.name}»: no tiene texto.`); } catch (x) { toast(`«${fl.name}»: ${x.message}`); } } if (!nuevas.length) return; const r = V.cruce.procesar(nuevas); render(); const pend = nuevas.filter((t) => !E.auditable(t)).length; if (nuevas.length === 1) { V.int.avisoIngreso(nuevas[0]); return; } toast(`${pl(nuevas.length, 'transcripción leída', 'transcripciones leídas')}${r.length ? ': ' + r.join('; ') : ''}.${pend ? ` ${pl(pend, 'queda', 'quedan')} sin auditar hasta que confirme quién es quién.` : ''} Revise el momento de cada una.`, pend ? 'warn' : 'ok'); }; }
     const ta = $('#ivTrAdd', host); if (ta) { const o = ta.onclick; ta.onclick = () => { const n0 = ST.transcripciones.length, fz = fase(); o(); const nuevas = S().transcripciones.slice(n0); nuevas.forEach((t) => { t.momento = MOMENTO[fz] ? fz : adivinarMomento(t); t.faseManual = !!MOMENTO[fz]; }); if (nuevas.length) { const r = V.cruce.procesar(nuevas); render(); if (r.length) toast(r.join('; ') + '.'); } }; }
     if (!ST.transcripciones.length) return;
     const c1 = conjunta('primera'), c2 = deMomento('intervencion');
     const sec = document.createElement('section'); sec.className = 'glass pad stack iv-cuenta';
     sec.innerHTML = `<div class="row"><div><div class="eyebrow">Transcripciones de la cuenta</div><small class="muted">Cada una en su fase: las del <b>diagnóstico inicial</b> alimentan la foto, las constantes, el guion y los objetivos; las <b>comerciales</b> (propuesta y cierre) se guardan en el histórico sin mezclarse con el diagnóstico; las de <b>sesiones de trabajo</b>, el acta, los acuerdos y el avance de los objetivos.</small></div><span class="spacer"></span><button class="btn small" id="ivReap">Volver a aplicar a síntomas, constantes y guion</button></div>
-      <div class="table-wrap"><table class="ms-tab"><thead><tr><th style="text-align:left">Transcripción</th><th>Fecha</th><th>Fase</th><th>Palabras del cliente</th><th>Huecos</th><th>Yo / nosotros</th><th>Sesión</th><th>En medias</th></tr></thead><tbody>${ST.transcripciones.map((t) => `<tr data-tr="${t.id}"><td style="text-align:left"><b>${esc(t.nombre)}</b></td><td><input class="input" type="date" data-tk="fecha" value="${esc(t.fecha)}"></td><td><select class="input" data-tk="momento">${Object.keys(MOMENTO).map((k) => `<option value="${k}" ${(t.momento || 'primera') === k ? 'selected' : ''}>${FASE_N[k]}</option>`).join('')}</select></td><td>${t.analisis ? t.analisis.palabras.toLocaleString('es-ES') + ' · ' + t.analisis.pctCliente + ' %' : '—'}</td><td>${t.analisis ? t.analisis.huecos.filter((h) => h.peso).length + '/7' : '—'}</td><td>${t.analisis ? t.analisis.yo + '/' + t.analisis.nos : '—'}</td><td>${(t.momento || 'primera') === 'intervencion' ? `<select class="input" data-tk="sesion"><option value="">Automática</option>${ST.sesiones.filter((x) => x.tipo !== 'contacto').map((x) => `<option value="${x.id}" ${t.sesion === x.id ? 'selected' : ''}>${fCorta(x.fecha)} · ${esc(D.TIPOS_SESION[x.tipo] || x.tipo)}</option>`).join('')}</select>` : '—'}</td><td><input type="checkbox" data-tk="usar" ${t.usar !== false ? 'checked' : ''}></td></tr>`).join('')}</tbody></table></div>
+      <div class="table-wrap"><table class="ms-tab"><thead><tr><th style="text-align:left">Transcripción</th><th>Fecha</th><th>Fase</th><th>Palabras del cliente</th><th>Huecos</th><th>Yo / nosotros</th><th>Sesión</th><th>En medias</th></tr></thead><tbody>${ST.transcripciones.map((t0) => { const t = E.auditable(t0) ? t0 : Object.assign({}, t0, { analisis: null }); return t; }).map((t) => `<tr data-tr="${t.id}"><td style="text-align:left"><b>${esc(t.nombre)}</b>${E.sinEtiquetas(t) ? ' <small class="iv-rolest stop">Sin hablantes separados</small>' : E.rolesOk(t) ? '' : ' <small class="iv-rolest warn">Roles sin confirmar</small>'}</td><td><input class="input" type="date" data-tk="fecha" value="${esc(t.fecha)}"></td><td><select class="input" data-tk="momento">${Object.keys(MOMENTO).map((k) => `<option value="${k}" ${(t.momento || 'primera') === k ? 'selected' : ''}>${FASE_N[k]}</option>`).join('')}</select></td><td>${t.analisis ? t.analisis.palabras.toLocaleString('es-ES') + ' · ' + t.analisis.pctCliente + ' %' : '—'}</td><td>${t.analisis ? t.analisis.huecos.filter((h) => h.peso).length + '/7' : '—'}</td><td>${t.analisis ? t.analisis.yo + '/' + t.analisis.nos : '—'}</td><td>${(t.momento || 'primera') === 'intervencion' ? `<select class="input" data-tk="sesion"><option value="">Automática</option>${ST.sesiones.filter((x) => x.tipo !== 'contacto').map((x) => `<option value="${x.id}" ${t.sesion === x.id ? 'selected' : ''}>${fCorta(x.fecha)} · ${esc(D.TIPOS_SESION[x.tipo] || x.tipo)}</option>`).join('')}</select>` : '—'}</td><td><input type="checkbox" data-tk="usar" ${t.usar !== false ? 'checked' : ''}></td></tr>`).join('')}</tbody></table></div>
       ${c1 ? `<div class="eyebrow">Vista conjunta · ${pl(c1.n, 'transcripción', 'transcripciones')} de primera sesión</div><div class="iv-kp"><div><span>Palabras del empresario</span><b>${c1.palabras.toLocaleString('es-ES')}</b></div><div><span>Huecos con cita (conjunto)</span><b>${c1.an.huecos.filter((h) => h.peso).length}/7</b></div><div><span>Huecos por sesión (media)</span><b>${c1.huecosMedia.toLocaleString('es-ES', { maximumFractionDigits: 1 })}</b></div><div><span>Yo / nosotros (media)</span><b>${Math.round(c1.yoMedia)}/${Math.round(c1.nosMedia)}</b></div><div><span>Habla el empresario (media)</span><b>${Math.round(c1.pctMedia)} %</b></div></div>
         <div class="small"><b>Constantes por el lenguaje (media):</b> ${D.CONSTANTES.map((c) => `${esc(c.n)} ${c1.est[c.id] || '—'}`).join(' · ')}</div>
         <div class="small"><b>Huecos que más se repiten:</b> ${c1.an.huecos.filter((h) => h.peso).sort((a, b) => b.peso - a.peso).slice(0, 4).map((h) => `${esc(h.n)} (${h.peso})`).join(' · ') || '—'}</div>` : ''}
       ${c2.length ? `<div class="small"><b>${pl(c2.length, 'sesión de intervención', 'sesiones de intervención')}:</b> ${c2.map((t) => `${esc(t.nombre)} → ${(() => { const s = ST.sesiones.find((x) => x.id === t.sesion); return s ? 'sesión del ' + fCorta(s.fecha) : 'sin vincular'; })()}${t.extraido ? '' : ' (sin extraer)'}`).join(' · ')} <button class="btn ghost small" id="ivExtInt">Extraer acta, acuerdos y avances</button></div>` : ''}`;
     const ancla = host.querySelector(':scope > .grid'); if (ancla && ancla.nextSibling) host.insertBefore(sec, ancla.nextSibling); else host.appendChild(sec);
-    $$('tr[data-tr]', sec).forEach((tr) => { const t = ST.transcripciones.find((x) => x.id === tr.dataset.tr); $$('[data-tk]', tr).forEach((i) => (i.onchange = () => { const k = i.dataset.tk; t[k] = i.type === 'checkbox' ? i.checked : i.value; if (k === 'momento' && t.momento === 'intervencion' && !t.extraido) extraerIntervencion(t); if (k === 'sesion') { t.extraido = null; extraerIntervencion(t); } guardar(); render(); })); });
+    $$('tr[data-tr]', sec).forEach((tr) => { const t = ST.transcripciones.find((x) => x.id === tr.dataset.tr); $$('[data-tk]', tr).forEach((i) => (i.onchange = () => { const k = i.dataset.tk; t[k] = i.type === 'checkbox' ? i.checked : i.value; if (k === 'momento' && t.momento === 'intervencion' && !t.extraido && E.auditable(t)) extraerIntervencion(t); if (k === 'sesion' && E.auditable(t)) { t.extraido = null; extraerIntervencion(t); } guardar(); render(); })); });
     $('#ivReap', sec).onclick = () => { const r = []; let n = 0; deMomento('primera').forEach((t) => (n += aSintomas(t))); if (n) r.push(pl(n, 'síntoma nuevo', 'síntomas nuevos')); const c = aConstantes(false); if (c) r.push(pl(c, 'constante', 'constantes') + ' por el lenguaje'); const g = responderGuion(); r.push(`${g.n} preguntas con respuesta, ${g.sin.length} sin respuesta`); guardar(); render(); toast(r.join('; ') + '.'); };
-    const ei = $('#ivExtInt', sec); if (ei) ei.onclick = () => { const r = deMomento('intervencion').map((t) => extraerIntervencion(t)); guardar(); render(); toast(r.map((x) => `sesión del ${fCorta(x.s.fecha)}: ${pl(x.acuerdos, 'acuerdo', 'acuerdos')}`).join('; ') + '.'); };
+    const ei = $('#ivExtInt', sec); if (ei) ei.onclick = () => { const r = deMomento('intervencion').filter(E.auditable).map((t) => extraerIntervencion(t)); guardar(); render(); toast(r.map((x) => `sesión del ${fCorta(x.s.fecha)}: ${pl(x.acuerdos, 'acuerdo', 'acuerdos')}`).join('; ') + '.'); };
   };
 
   /* ---------- Vista: guion con las respuestas de la transcripción ---------- */

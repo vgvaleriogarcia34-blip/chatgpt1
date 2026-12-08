@@ -447,3 +447,17 @@ body.arch-on #ivPanel { margin-top: 18px; }
 .ct-hoja-w .paper.rp.ct-doc .ct-borr-doc { display: none; }
 .pdf-print .paper.rp.ct-doc .ct-borr-doc { display: block; }
 .paper.rp.ct-doc table.ct-tabla th, .paper.rp.ct-doc table.ct-tabla td { overflow-wrap: break-word; }
+/* ¿Quién es quién? Papel de cada voz de la transcripción */
+.iv-rolest { display: inline-block; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); font: 600 var(--t-xs) var(--font-data); margin-right: 6px; }
+.iv-rolest.ok { color: var(--go); border-color: rgba(47, 178, 74, 0.4); background: rgba(47, 178, 74, 0.08); }
+.iv-rolest.warn { color: var(--warn); border-color: rgba(250, 178, 25, 0.45); background: rgba(250, 178, 25, 0.08); }
+.iv-rolest.stop { color: var(--stop); border-color: rgba(224, 72, 72, 0.45); background: rgba(224, 72, 72, 0.09); }
+.iv-rolesaviso a { color: inherit; text-decoration: underline; }
+.iv-quien-l { display: grid; gap: 10px; }
+.iv-voz { display: grid; gap: 8px 14px; grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.6fr) minmax(0, 1.4fr); align-items: start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.iv-voz-h { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.iv-voz-m { display: grid; gap: 4px; min-width: 0; }
+.iv-voz-m small { color: var(--muted); overflow-wrap: anywhere; }
+.iv-voz-f { display: grid; gap: 6px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); }
+.iv-voz-f label { display: grid; gap: 4px; }
+@media (max-width: 860px) { .iv-voz { grid-template-columns: minmax(0, 1fr); } }

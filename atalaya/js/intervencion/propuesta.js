@@ -497,7 +497,7 @@
       const ctx = {};
       if (fs.objetivos) ctx.objetivos = (ST.objetivos || []).map((o) => ({ dice: o.dice, smart: fraseObj(o), beneficio: o.beneficio, como: o.como }));
       if (fs.triaje) { ctx.causas = causasOrdenadas().slice(0, 8).map((x) => ({ causa: x.c.t, citas: x.ss.map((s) => s.cita).filter(Boolean).slice(0, 2) })); ctx.triaje = ruta().map((x) => ({ area: x.a.n, nivel: x.n })); ctx.constantes = ST.constantes; }
-      if (fs.transcripciones) ctx.lecturas = ST.transcripciones.map((t) => (t.ia ? { resumen: t.ia.resumen, cita: t.ia.cita_clave, alertas: t.ia.alertas } : { huecos: t.analisis && t.analisis.huecos.filter((h) => h.peso).map((h) => h.id) })).slice(0, 4);
+      if (fs.transcripciones) ctx.lecturas = ST.transcripciones.filter((t) => A.intervEscucha.auditable(t)).map((t) => { const ia = t.ia ? A.intervEscucha.filtrarIA(t.ia, t) : null; return ia ? { resumen: ia.resumen, cita: ia.cita_clave, alertas: ia.alertas } : { huecos: t.analisis && t.analisis.huecos.filter((h) => h.peso).map((h) => h.id) }; }).slice(0, 4); // solo lo que dijo la empresa
       if (fs.plan) { ctx.plan = (ST.plan.acciones || []).filter((a) => a.clave).slice(0, 12).map((a) => ({ t: a.t, fase: a.f, entregable: a.ent })); ctx.sesiones = ST.sesiones.length; }
       let presu = 110000; const textos = docs.map((d) => { const t = d.texto.slice(0, Math.max(4000, Math.floor(presu / docs.length))); return `### ${TIPOS_ADJ[d.tipo] || 'Documento'}: ${d.nombre} (${d.fecha})\n${t}`; }).join('\n\n');
       try {

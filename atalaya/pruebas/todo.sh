@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Atalaya · todas las pruebas: sintaxis de los JS, servidor (Mapa societario y planes) y navegador (humo, Mapa societario,
-# su página y los planes).
+# Atalaya · todas las pruebas: sintaxis de los JS, escucha (quién es quién), servidor (Mapa societario y planes) y navegador
+# (humo, Mapa societario, su página, los planes y la escucha de la auditoría integral).
 # Cada suite arranca su propio servidor con una base temporal y la API de Anthropic simulada: no usa red de pago, ni claves,
 # ni datos reales. Necesita Node 22 (node:sqlite), las dependencias del servidor (cd server && npm install) y Playwright
 # con Chromium. Imprime «TODO OK» o «FALLOS» por suite y sale con 1 si alguna falla.
 # Uso: bash pruebas/todo.sh            (CAPTURAS=<carpeta> también deja las capturas del mapa en esa carpeta;
-#      PLANES_CAPTURAS=<carpeta> deja las de los planes)
+#      PLANES_CAPTURAS=<carpeta> deja las de los planes; ROLES_CAPTURAS=<carpeta>, las de «¿Quién es quién?»)
 set -u
 cd "$(dirname "$0")/.."
 export LANG="${LANG:-C.UTF-8}"
@@ -25,12 +25,14 @@ sintaxis() {
   return $mal
 }
 suite "Sintaxis de todos los JS" sintaxis
+suite "Escucha: quién es quién (sin navegador: lectura, papeles y lectura de Claude filtrada)" node --test pruebas/escucha-roles.test.mjs
 suite "Servidor: /api/mapa (aislamiento, tamaño, cuota, IA simulada)" node --test pruebas/servidor-mapa.test.mjs
 suite "Servidor: qué abre cada plan (Mapa societario, Grupos, Consultora, Profesional, Esencial, demostración)" node --test pruebas/servidor-planes.test.mjs
 suite "Navegador: humo de todos los mundos y navegación" node pruebas/navegador/humo.mjs
 suite "Navegador: Mapa societario de principio a fin" node pruebas/navegador/mapa.mjs
 suite "Navegador: página del Mapa societario" node pruebas/navegador/portada.mjs
 suite "Navegador: planes (Mapa societario suelto, cartera con mapa por cliente, Grupos con grupo y cartera, demostración)" node pruebas/navegador/planes.mjs
+suite "Navegador: escucha de la auditoría integral (quién es quién; lo que dice el consultor no se audita)" node pruebas/navegador/escucha.mjs
 if [ -n "${CAPTURAS:-}" ]; then suite "Capturas en $CAPTURAS" node pruebas/navegador/capturas.mjs "$CAPTURAS"; fi
 echo
 if [ "$fallos" -eq 0 ]; then echo "TODO OK"; else echo "FALLOS: $fallos suite(s)"; exit 1; fi

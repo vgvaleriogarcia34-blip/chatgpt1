@@ -305,7 +305,9 @@
   /* ---------- Informes ---------- */
   const I = () => A.informe;
   const cover = (o) => I().cover(Object.assign({ empresa: empresa(), tipo: 'Auditoría integral' }, o));
-  const citaClave = () => { const ST = S(); const t = ST.transcripciones.find((x) => x.ia && x.ia.cita_clave); if (t) return t.ia.cita_clave; const s = ST.sintomas.find((x) => x.cita && x.cita.split(' ').length > 5); return s ? s.cita : ''; };
+  // La lectura de Claude de cada transcripción, solo con lo que dijo la empresa (escucha.js)
+  const iaDe = (t) => (t.ia && A.intervEscucha.auditable(t) ? A.intervEscucha.filtrarIA(t.ia, t) : null);
+  const citaClave = () => { const ST = S(); const t = ST.transcripciones.find((x) => (iaDe(x) || {}).cita_clave); if (t) return iaDe(t).cita_clave; const s = ST.sintomas.find((x) => x.cita && x.cita.split(' ').length > 5); return s ? s.cita : ''; };
   const tablaConst = () => I().table(['Constante', 'Lectura', 'Estado'], D.CONSTANTES.map((c) => [c.n + ' · ' + c.q.toLowerCase(), cte(c.id) ? c.e[cte(c.id) - 1] : 'Por valorar', cte(c.id) ? { h: I().pill(D.nivelConst(cte(c.id)), ST_N[D.nivelConst(cte(c.id))]) } : '—']));
   const tablaTriaje = () => I().table(['Área', 'Triaje', 'Síntomas', 'Hipótesis de causa'], ruta().map((x) => [x.a.n, x.n ? { h: I().pill(x.n, TRIAJE[x.n].n) } : '—', String(x.ss.length), x.cs.map((c) => c.t).join(' · ') || '—']));
   const tablaObjetivos = () => { const l = (S().objetivos || []).filter((o) => o.dice || o.especifica); return l.length ? I().table(['#', 'Lo que quiere (sus palabras)', 'Objetivo SMART', 'Indicador', 'Beneficio', 'SMART'], l.map((o, i) => { const sm = smartObj(o), ev = evalObj(o); return ['O' + (i + 1), o.dice ? '«' + o.dice + '»' : '—', fraseObj(o) || '—', o.indicador ? `${o.indicador}: ${o.actual || 'por medir'} → ${o.valor || 'por fijar'} ${o.unidad || ''}` : '—', { h: I().pill(ev.st, ST_N[ev.st]) }, sm.filter((y) => y.ok).length + '/5']; })) + l.filter((o) => (o.como || '').trim()).map((o) => `<p style="margin:8px 0 2px"><b>Cómo se alcanzará ${'O' + (l.indexOf(o) + 1)}:</b></p><ul style="margin:0">${o.como.split('\n').filter((t) => t.trim()).map((t) => `<li>${esc(t.trim())}</li>`).join('')}</ul>`).join('') : ''; };
@@ -318,7 +320,7 @@
     guia() {
       const In = I(); In.reset(); marca('guia');
       const ST = S(), r = ruta(), l = causasOrdenadas(), v20 = veinte(), s = ST.sesion;
-      const res = ST.transcripciones.flatMap((t) => (t.analisis ? t.analisis.resig : []).map((x) => ({ dice: x.cita, quiere: x.quiere, pregunta: x.pregunta })).concat(t.ia && t.ia.resignificaciones ? t.ia.resignificaciones : []));
+      const res = ST.transcripciones.flatMap((t) => (t.analisis && A.intervEscucha.auditable(t) ? t.analisis.resig : []).map((x) => ({ dice: x.cita, quiere: x.quiere, pregunta: x.pregunta })).concat((iaDe(t) || {}).resignificaciones || []));
       let h = cover({ kicker: 'Uso interno del consultor', titulo: 'Guía del auditor', subtitulo: 'Hoja de preguntas de la primera sesión y hoja de ruta de la auditoría integral' });
       h += In.callout('<b>Documento interno.</b> No se entrega a la empresa. Llévelo a la primera sesión: pregunte, marque y anote. Con la grabación de la sesión se completan después los síntomas, las causas, las prioridades y la hoja de ruta.', 'warn');
       h += In.section('Antes de la sesión', `<ul><li>Confirme una hora sin interrupciones y, si puede ser, fuera del despacho del empresario.</li><li>Pida permiso para grabar y explique para qué: «para escucharle a usted y no a mis notas».</li><li>Lleve esta hoja impresa; la grabadora hace el resto.</li><li>Regla de la sesión: hoy se escucha, no se juzga ni se dan soluciones. Apunte frases literales.</li><li>Fíjese en lo que repite, lo que minimiza y lo que coloca fuera («el banco», «la gente»): ahí suele estar el síntoma.</li></ul>
@@ -342,7 +344,7 @@
         });
       } else h += In.callout('La hoja de ruta de la auditoría integral (hipótesis priorizadas, qué verificar y pedir en cada área y las preguntas de contraste) se elabora con lo que la dirección cuente en la primera sesión.');
       if (res.length) h += In.section('Lo que dice y lo que quiere decir', In.table(['Dice', 'Puede estar diciendo', 'Pregunta para confirmarlo'], res.slice(0, 14).map((x) => ['«' + x.dice + '»', x.quiere, x.pregunta])));
-      const pend = ST.transcripciones.flatMap((t) => (t.ia && t.ia.preguntas_pendientes) || []);
+      const pend = ST.transcripciones.flatMap((t) => (iaDe(t) || {}).preguntas_pendientes || []);
       if (pend.length) h += In.section('Preguntas pendientes para la auditoría', `<ul>${pend.map((q) => `<li>${esc(q)}</li>`).join('')}</ul>`);
       h += In.section('Señales de alarma durante la intervención', `<ul><li>El empresario pide resultados en semanas sobre causas de fondo: recordar el orden (primero ordenar, después dar claridad).</li><li>Las decisiones se revocan en el pasillo: volver al acuerdo de gobierno.</li><li>Las tareas de la empresa no avanzan entre sesiones: revisar los responsables y el plan de trabajo.</li><li>Aparece una urgencia con plazo (inspección, banco, litigio): tratarla aparte y con profesional externo.</li></ul>`);
       h += In.foot('Guía del auditor · uso interno del consultor.');

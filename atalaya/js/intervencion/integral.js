@@ -161,7 +161,7 @@
     const l = S().transcripciones.filter((t) => (t.momento || 'primera') === 'primera' && t.usar !== false); if (!l.length) return [];
     const f = l.map((t) => t.fecha || '').sort().pop(); return f ? l.filter((t) => (t.fecha || '') === f) : l;
   };
-  const clientesDe = (tr) => new Set(tr.clientes && tr.clientes.length ? tr.clientes : (tr.hablantes && tr.hablantes[0] ? [tr.hablantes[0].n] : []));
+  const clientesDe = (tr) => A.intervEscucha.empresaDe(tr); // vacío si no se sabe quién es quién: no se saca nada
   const frases = (t) => D.frases(t, { min: 3 });
   const contexto = async () => {
     let ventas = 0, poliza = 0;
@@ -221,12 +221,13 @@
     ST.objetivosLeidos = new Date().toISOString(); guardar();
     return { n, quitados };
   };
-  const desdeTranscripciones = async () => { const x = await contexto(), r = extraer(x); const a = await aplicar(r.lista); return Object.assign(a, { descartes: r.descartes.length, trs: r.trs }); };
+  // Sin ninguna transcripción del día en la que se sepa quién es la empresa no se toca nada (ni se quitan los objetivos que hay)
+  const desdeTranscripciones = async () => { if (!transDelDia().some((t) => clientesDe(t).size)) return { n: 0, quitados: 0, descartes: 0, trs: 0 }; const x = await contexto(), r = extraer(x); const a = await aplicar(r.lista); return Object.assign(a, { descartes: r.descartes.length, trs: r.trs }); };
   const conClaude = async () => {
     const v = A.ia ? await A.ia.asegurar('Sacar los objetivos SMART de las transcripciones') : null; if (!v) return null;
-    const trs = transDelDia(); if (!trs.length) return null; const x = await contexto();
-    const texto = trs.map((t) => `### ${t.nombre} (${t.fecha})\n` + (t.turnos || []).map((u) => `${u.h}: ${u.t}`).join('\n')).join('\n\n').slice(0, 120000);
-    const j = await A.ia.json(`Eres consultor de pymes. De las transcripciones de la primera sesión con el empresario, saca sus objetivos principales para la empresa (de 2 a 6), con lo que él dijo. No incluyas condiciones del contrato ni de la propuesta comercial del consultor (componente variable, honorarios, pagos, cláusulas): no son objetivos de la empresa. Para cada objetivo: "dice" (cita literal), "especifica" (empieza por un verbo en infinitivo y describe lo que hará él), "indicador", "actual" y "valor" (números, si los dijo o se deducen), "unidad", "fecha" (AAAA-MM-DD, si la dijo; la sesión es del ${trs[0].fecha || V.int.hoy()}), "solo" (true si depende solo de él), "beneficio" (lo que gana la empresa, con cifra si se puede${x.ventas ? `; las ventas anuales son ${x.ventas} €` : ''}), "contras" (lo que le cuesta) y "merece" ("si" solo si él dijo que compensa o que no puede seguir igual; si no, ""). Devuelve JSON: {"objetivos":[...],"descartados":["condiciones del contrato que encontraste"]}.\n\nTranscripciones:\n${texto}`, { max: 8000 });
+    const trs = transDelDia().filter((t) => clientesDe(t).size); if (!trs.length) return null; const x = await contexto();
+    const texto = trs.map((t) => `### ${t.nombre} (${t.fecha})\n` + A.intervEscucha.textoConRoles(t)).join('\n\n').slice(0, 120000);
+    const j = await A.ia.json(`Eres consultor de pymes. De las transcripciones de la primera sesión con el empresario, saca sus objetivos principales para la empresa (de 2 a 6), con lo que él dijo. Cada línea va marcada EMPRESA, CONSULTOR u OTRO: los objetivos salen solo de las líneas EMPRESA; las del CONSULTOR y OTRO son contexto y nunca se citan. No incluyas condiciones del contrato ni de la propuesta comercial del consultor (componente variable, honorarios, pagos, cláusulas): no son objetivos de la empresa. Para cada objetivo: "dice" (cita literal), "especifica" (empieza por un verbo en infinitivo y describe lo que hará él), "indicador", "actual" y "valor" (números, si los dijo o se deducen), "unidad", "fecha" (AAAA-MM-DD, si la dijo; la sesión es del ${trs[0].fecha || V.int.hoy()}), "solo" (true si depende solo de él), "beneficio" (lo que gana la empresa, con cifra si se puede${x.ventas ? `; las ventas anuales son ${x.ventas} €` : ''}), "contras" (lo que le cuesta) y "merece" ("si" solo si él dijo que compensa o que no puede seguir igual; si no, ""). Devuelve JSON: {"objetivos":[...],"descartados":["condiciones del contrato que encontraste"]}.\n\nTranscripciones:\n${texto}`, { max: 8000 });
     const lista = ((j && j.objetivos) || []).filter((o) => o && (o.dice || o.especifica) && !esContrato(o)).slice(0, 6).map((o) => { const T = temaDe((o.especifica || '') + ' ' + (o.dice || '') + ' ' + (o.indicador || '')); return { id: uid(), auto: 'claude', tema: (T && T.id) || 'c' + uid(), dice: String(o.dice || '').slice(0, 300), especifica: o.especifica || '', indicador: o.indicador || '', actual: o.actual != null ? String(o.actual) : '', valor: o.valor != null ? String(o.valor) : '', unidad: o.unidad || '', fecha: /^\d{4}-\d{2}-\d{2}$/.test(o.fecha || '') ? o.fecha : '', responsable: '', solo: !!o.solo, beneficio: o.beneficio || '', contras: o.contras || '', merece: o.merece === 'si' ? 'si' : '', como: '' }; });
     // Con Claude se sustituyen también los que sacaron las reglas y nadie ha tocado
     const ST = S(); ST.objetivos = ST.objetivos.filter((o) => !(o.auto === 'reglas' && o.firma === firma(o)));

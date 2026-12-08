@@ -5,13 +5,27 @@
 (function () {
   const A = window.Atalaya, V = A.interv; if (!V || !V.start) return;
   const start0 = V.start;
+  // La empresa modelo ya abierta antes de existir quién es quién: sus conversaciones se guardaron sin papeles. Se ponen los de
+  // su consultora (Elena Ríos), confirmados, solo si dejan a la empresa exactamente como estaba (nada más cambia).
+  const papelesModelo = async (st) => {
+    const Pm = A.platform && A.platform.modelo, E = A.intervEscucha; if (!Pm || !Pm.activa() || !E) return;
+    let n = 0;
+    (st.transcripciones || []).forEach((t) => {
+      if (t.roles) return;
+      const det = E.detectarRoles(t, [st.sesion && st.sesion.consultor]), emp = Object.keys(det.roles).filter((h) => det.roles[h] === 'empresa').sort();
+      if (det.confianza !== 'alta' || JSON.stringify(emp) !== JSON.stringify((t.clientes || []).slice().sort())) return;
+      Object.assign(t, { roles: det.roles, rolesConfianza: 'alta', rolesMotivo: det.motivo, rolesConfirmados: true, nombres: t.nombres || {} }); n++;
+    });
+    if (n) { await V.int.guardarYa(); V.int.render(); }
+  };
   V.start = async () => {
     await start0();
-    const st = V.estado && V.estado(); if (!st || !st.__modelo) return;
+    const st = V.estado && V.estado(); if (!st) return;
+    if (!st.__modelo) { await papelesModelo(st); return; }
     const pend = st.__modelo; delete st.__modelo;
     const C = V.cruce, I = V.int;
     try {
-      const nuevas = pend.textos.map((t) => C.nuevaTr(t.nombre, t.texto, t.fecha, t.momento)).filter(Boolean);
+      const nuevas = pend.textos.map((t) => C.nuevaTr(t.nombre, t.texto, t.fecha, t.momento, { confirmar: true })).filter(Boolean);
       if (nuevas.length) C.procesar(nuevas);
       st.sintomas.filter((s) => !s.causa).forEach((s) => { const c = I.sugerirCausa(s); if (c) s.causa = I.asegurarCausa(c).id; });
       // Se descartan las causas que las cifras de la empresa contradicen (su deuda neta es de 1,6 veces el EBITDA, en verde)
