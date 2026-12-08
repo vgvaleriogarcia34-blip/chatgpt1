@@ -29,6 +29,10 @@ function respuesta(body) {
     const c = linea('CONSULTOR'), e = linea('EMPRESA');
     return JSON.stringify({ resumen: 'Lectura de prueba.', cita_clave: c, sintomas: [{ t: 'Síntoma sacado del consultor', cita: c, area: 'gob', patron: 'mando', gravedad: 4 }, { t: 'Síntoma de la empresa', cita: e, area: 'ope', patron: 'limite', gravedad: 3 }], resignificaciones: [{ dice: c, quiere: 'Lectura de prueba del consultor', pregunta: '¿Prueba?' }, { dice: e, quiere: 'Lectura de prueba de la empresa', pregunta: '¿Prueba?' }], causas: [{ t: 'Causa de prueba', area: 'ope', explica: ['Síntoma sacado del consultor', 'Síntoma de la empresa'], prioridad: 1 }], constantes: { tension: 3 }, alertas: [], preguntas_pendientes: [] });
   }
+  if (/saca sus objetivos principales/i.test(t)) {
+    const c = linea('CONSULTOR'), e = linea('EMPRESA');
+    return JSON.stringify({ objetivos: [{ dice: c, especifica: 'Facturar dos millones', indicador: 'Ventas anuales', actual: '1200000', valor: '2000000', unidad: '€', fecha: '2027-12-31', solo: false, beneficio: '', contras: '', merece: '' }, { dice: e, especifica: 'Ordenar la empresa', indicador: 'Procesos escritos', actual: '', valor: '2000000', unidad: '', fecha: '2027-12-31', solo: true, beneficio: '', contras: '', merece: '' }], descartados: [] });
+  }
   if (/responde cada pregunta del guion/i.test(t)) {
     let qs = []; try { qs = JSON.parse((t.match(/Preguntas: (\[.*?\])\n/) || [])[1] || '[]'); } catch (x) { qs = []; }
     const c = linea('CONSULTOR'), e = linea('EMPRESA');

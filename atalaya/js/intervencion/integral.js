@@ -161,7 +161,12 @@
     const l = S().transcripciones.filter((t) => (t.momento || 'primera') === 'primera' && t.usar !== false); if (!l.length) return [];
     const f = l.map((t) => t.fecha || '').sort().pop(); return f ? l.filter((t) => (t.fecha || '') === f) : l;
   };
-  const clientesDe = (tr) => A.intervEscucha.empresaDe(tr); // vacío si no se sabe quién es quién: no se saca nada
+  // Los objetivos solo salen de voces de la empresa con papeles fiables (confirmados o propuesta clara; en lo guardado
+  // antes de los papeles, elegidos a mano). Si no, no se saca nada: se pide confirmar quién es quién en la Escucha.
+  const EE = () => A.intervEscucha;
+  const clientesDe = (tr) => EE().empresaFiable(tr);
+  const fiablesDelDia = () => transDelDia().filter((t) => clientesDe(t).size);
+  const fuenteDe = (tr, j) => { const u = (tr.turnos || [])[j] || {}; return { tr: tr.id, trN: tr.nombre, h: u.h || '', quien: EE().nombreDe(tr, u.h), m: u.m != null ? u.m : null }; };
   const frases = (t) => D.frases(t, { min: 3 });
   const contexto = async () => {
     let ventas = 0, poliza = 0;
@@ -169,12 +174,13 @@
     return { ventas, poliza };
   };
   const extraer = (x) => {
-    const trs = transDelDia(), base = (trs[0] && trs[0].fecha) || S().sesion.fecha || V.int.hoy(), por = {}, descartes = [];
+    const trs = fiablesDelDia(), base = (trs[0] && trs[0].fecha) || S().sesion.fecha || V.int.hoy(), por = {}, descartes = [];
     let fechaG = '', urge = '';
     trs.forEach((tr) => {
       const set = clientesDe(tr), tu = tr.turnos || [];
       tu.forEach((u, j) => {
-        if (!set.has(u.h)) { const f = fechaDe(u.t, base); if (f && /(conseguir|objetivo|quieres|quiere|meta)/i.test(u.t)) fechaG = fechaG || f; return; }
+        // Lo que dice el consultor (preguntas, fechas o cifras que propone) no da objetivo ni fecha: solo sirve de contexto
+        if (!set.has(u.h)) return;
         const prev = tu.slice(Math.max(0, j - 2), j).filter((y) => !set.has(y.h)).map((y) => y.t).join(' ');
         const preguntaObj = /(conseguir|objetivo|quieres|quiere|c[oó]mo sabr[ií]as?|qu[eé] n[uú]mero|para cu[aá]ndo|qu[eé] ganar)/i.test(prev);
         let enDeseo = false;
@@ -190,8 +196,9 @@
           const pzs = fr.split(/,\s*y\s+|\s+y\s+que\s+|;\s*/i);
           pzs.forEach((pz) => {
             const T = temaDe(pz); if (!T) return;
-            const o = por[T.id] || (por[T.id] = { T, dice: [], med: null, fecha: '' });
-            const dc = pzs.length > 1 && pz.split(/\s+/).length >= 4 ? pz.trim().replace(/^(y\s+)?/i, '').replace(/^\w/, (c) => c.toUpperCase()) : fr; if (deseo && !o.dice.includes(dc)) o.dice.push(dc);
+            const o = por[T.id] || (por[T.id] = { T, dice: [], med: null, fecha: '', fuente: null });
+            const dc = pzs.length > 1 && pz.split(/\s+/).length >= 4 ? pz.trim().replace(/^(y\s+)?/i, '').replace(/^\w/, (c) => c.toUpperCase()) : fr; if (deseo && !o.dice.includes(dc)) { o.dice.push(dc); if (!o.fuente) o.fuente = fuenteDe(tr, j); }
+            if (!o.fuente) o.fuente = fuenteDe(tr, j);
             const md = mide || /\d/.test(cifras(pz)) ? medida(pz, T) : null; if (md && (!o.med || (md.actual && !o.med.actual))) o.med = md;
             const fl = fechaDe(pz, base); if (fl) o.fecha = fl;
           });
@@ -199,7 +206,7 @@
       });
     });
     const lista = Object.values(por).filter((o) => o.dice.length || o.med).map((o) => {
-      const T = o.T, ob = { id: uid(), auto: 'reglas', tema: T.id, dice: (o.dice.join(' ') || '').slice(0, 300), especifica: T.esp, indicador: T.ind, actual: o.med && o.med.actual ? o.med.actual : '', valor: o.med ? o.med.valor : '', unidad: T.u, fecha: o.fecha || fechaG, responsable: '', solo: T.solo && !/\b(que (los |las )?(clientes|bancos?|proveedores)|que el banco)\b/i.test(o.dice.join(' ')), beneficio: '', contras: T.coste ? T.coste + ' (estimado: confírmelo con él)' : '', merece: urge ? 'si' : '', mereceCita: urge, como: '' };
+      const T = o.T, ob = { id: uid(), auto: 'reglas', fuente: o.fuente, tema: T.id, dice: (o.dice.join(' ') || '').slice(0, 300), especifica: T.esp, indicador: T.ind, actual: o.med && o.med.actual ? o.med.actual : '', valor: o.med ? o.med.valor : '', unidad: T.u, fecha: o.fecha || fechaG, responsable: '', solo: T.solo && !/\b(que (los |las )?(clientes|bancos?|proveedores)|que el banco)\b/i.test(o.dice.join(' ')), beneficio: '', contras: T.coste ? T.coste + ' (estimado: confírmelo con él)' : '', merece: urge ? 'si' : '', mereceCita: urge, como: '' };
       ob.beneficio = T.ben(ob, x) || '';
       return ob;
     });
@@ -210,28 +217,34 @@
   const firma = (o) => JSON.stringify([o.especifica, o.indicador, o.actual, o.valor, o.unidad, o.fecha, o.solo, o.beneficio, o.contras, o.merece, o.como]);
   const esContrato = (o) => CONTRATO.test((o.dice || '') + ' ' + (o.especifica || ''));
   // Mete los objetivos en el expediente: sustituye los que puso Atalaya y nadie ha tocado y quita las condiciones del contrato sin trabajar
-  const aplicar = async (lista) => {
+  const aplicar = async (lista, o2) => {
     const ST = S(), r0 = ST.sesion.respuestas && ST.sesion.respuestas['objetivos:0'];
-    const intacto = (o) => (o.auto && o.firma === firma(o)) || (!o.especifica && !o.indicador && r0 && (o.dice || '').slice(0, 60) === (r0.t || '').slice(0, 60));
+    const intacto = (o) => (o.auto && o.firma === firma(o)) || (!(o2 && o2.soloAuto) && !o.especifica && !o.indicador && r0 && (o.dice || '').slice(0, 60) === (r0.t || '').slice(0, 60));
     const antes = ST.objetivos.length;
-    ST.objetivos = ST.objetivos.filter((o) => !(esContrato(o) && !o.especifica) && !intacto(o));
+    ST.objetivos = ST.objetivos.filter((o) => (o2 && o2.soloAuto ? !intacto(o) : !(esContrato(o) && !o.especifica) && !intacto(o)));
     const quitados = antes - ST.objetivos.length;
     let n = 0;
     lista.forEach((o) => { if (ST.objetivos.some((x) => x.tema === o.tema || norm(x.indicador || '') === norm(o.indicador))) return; o.firma = firma(o); ST.objetivos.push(o); n++; });
     ST.objetivosLeidos = new Date().toISOString(); guardar();
     return { n, quitados };
   };
-  // Sin ninguna transcripción del día en la que se sepa quién es la empresa no se toca nada (ni se quitan los objetivos que hay)
-  const desdeTranscripciones = async () => { if (!transDelDia().some((t) => clientesDe(t).size)) return { n: 0, quitados: 0, descartes: 0, trs: 0 }; const x = await contexto(), r = extraer(x); const a = await aplicar(r.lista); return Object.assign(a, { descartes: r.descartes.length, trs: r.trs }); };
+  // Sin ninguna transcripción del día con quién es quién fiable no se toca nada (ni se quitan los objetivos que hay): sinRoles
+  const desdeTranscripciones = async (o2) => { const dia = transDelDia(); if (!fiablesDelDia().length) return { n: 0, quitados: 0, descartes: 0, trs: 0, sinRoles: dia.length > 0 }; const x = await contexto(), r = extraer(x); const a = await aplicar(r.lista, o2); return Object.assign(a, { descartes: r.descartes.length, trs: r.trs }); };
+  const MSG_ROLES = 'Confirme quién es quién en Escucha para sacar los objetivos: solo salen de lo que dijo la empresa.';
   const conClaude = async () => {
     const v = A.ia ? await A.ia.asegurar('Sacar los objetivos SMART de las transcripciones') : null; if (!v) return null;
-    const trs = transDelDia().filter((t) => clientesDe(t).size); if (!trs.length) return null; const x = await contexto();
+    const trs = fiablesDelDia(); if (!trs.length) return transDelDia().length ? { n: 0, quitados: 0, sinRoles: true } : null; const x = await contexto();
     const texto = trs.map((t) => `### ${t.nombre} (${t.fecha})\n` + A.intervEscucha.textoConRoles(t)).join('\n\n').slice(0, 120000);
     const j = await A.ia.json(`Eres consultor de pymes. De las transcripciones de la primera sesión con el empresario, saca sus objetivos principales para la empresa (de 2 a 6), con lo que él dijo. Cada línea va marcada EMPRESA, CONSULTOR u OTRO: los objetivos salen solo de las líneas EMPRESA; las del CONSULTOR y OTRO son contexto y nunca se citan. No incluyas condiciones del contrato ni de la propuesta comercial del consultor (componente variable, honorarios, pagos, cláusulas): no son objetivos de la empresa. Para cada objetivo: "dice" (cita literal), "especifica" (empieza por un verbo en infinitivo y describe lo que hará él), "indicador", "actual" y "valor" (números, si los dijo o se deducen), "unidad", "fecha" (AAAA-MM-DD, si la dijo; la sesión es del ${trs[0].fecha || V.int.hoy()}), "solo" (true si depende solo de él), "beneficio" (lo que gana la empresa, con cifra si se puede${x.ventas ? `; las ventas anuales son ${x.ventas} €` : ''}), "contras" (lo que le cuesta) y "merece" ("si" solo si él dijo que compensa o que no puede seguir igual; si no, ""). Devuelve JSON: {"objetivos":[...],"descartados":["condiciones del contrato que encontraste"]}.\n\nTranscripciones:\n${texto}`, { max: 8000 });
-    const lista = ((j && j.objetivos) || []).filter((o) => o && (o.dice || o.especifica) && !esContrato(o)).slice(0, 6).map((o) => { const T = temaDe((o.especifica || '') + ' ' + (o.dice || '') + ' ' + (o.indicador || '')); return { id: uid(), auto: 'claude', tema: (T && T.id) || 'c' + uid(), dice: String(o.dice || '').slice(0, 300), especifica: o.especifica || '', indicador: o.indicador || '', actual: o.actual != null ? String(o.actual) : '', valor: o.valor != null ? String(o.valor) : '', unidad: o.unidad || '', fecha: /^\d{4}-\d{2}-\d{2}$/.test(o.fecha || '') ? o.fecha : '', responsable: '', solo: !!o.solo, beneficio: o.beneficio || '', contras: o.contras || '', merece: o.merece === 'si' ? 'si' : '', como: '' }; });
+    // Lo que dijo la empresa (para comprobar cifras y fechas): ni una cifra ni una fecha que solo dijera el consultor
+    const base = trs[0].fecha || V.int.hoy(), dichas = trs.flatMap((t) => { const set = clientesDe(t); return t.turnos.filter((u) => set.has(u.h)).flatMap((u) => frases(u.t)); });
+    const numsE = new Set(dichas.flatMap((f) => nums(f))), fechasE = new Set(dichas.map((f) => fechaDe(f, base)).filter(Boolean));
+    const cifraOk = (v) => { if (v == null || v === '') return ''; const n = nums(String(v)); return n.length && n.every((k) => numsE.has(k)) ? String(v) : ''; };
+    let fuera = 0;
+    const lista = ((j && j.objetivos) || []).filter((o) => o && o.dice && !esContrato(o)).filter((o) => { const d = EE().dondeCita(o.dice, trs); if (d && d.empresa && d.fiable) { o._d = d; return true; } fuera++; return false; }).slice(0, 6).map((o) => { const T = temaDe((o.especifica || '') + ' ' + (o.dice || '') + ' ' + (o.indicador || '')); return { id: uid(), auto: 'claude', fuente: fuenteDe(o._d.tr, o._d.j), tema: (T && T.id) || 'c' + uid(), dice: String(o.dice || '').slice(0, 300), especifica: o.especifica || '', indicador: o.indicador || '', actual: cifraOk(o.actual), valor: cifraOk(o.valor), unidad: o.unidad || '', fecha: /^\d{4}-\d{2}-\d{2}$/.test(o.fecha || '') && fechasE.has(o.fecha) ? o.fecha : '', responsable: '', solo: !!o.solo, beneficio: o.beneficio || '', contras: o.contras || '', merece: o.merece === 'si' ? 'si' : '', como: '' }; });
     // Con Claude se sustituyen también los que sacaron las reglas y nadie ha tocado
     const ST = S(); ST.objetivos = ST.objetivos.filter((o) => !(o.auto === 'reglas' && o.firma === firma(o)));
-    return aplicar(lista);
+    return Object.assign(await aplicar(lista), { descartadas: fuera });
   };
 
   /* ---------- Clasificación SMART para los informes ---------- */
@@ -254,7 +267,10 @@
     if (c.fuera.length) h += `<p class="rp-muted" style="margin:10px 0 0">Las condiciones del contrato o de la propuesta (por ejemplo, el componente variable) no son objetivos de la empresa y no figuran aquí.</p>`;
     return h;
   };
-  V.objSmart = { leerFrase, cifrasF, extraer, aplicar, desdeTranscripciones, conClaude, clasificar, seccion: seccionObjetivos, esContrato };
+  // ¿La frase de un objetivo la dijo la empresa? 'ok' (en un turno de la empresa con papeles fiables), 'dudosa' (solo en
+  // transcripciones sin quién es quién fiable) o 'no' (la dijo otra voz o no está en lo que dijo la empresa)
+  const origenFrase = (o) => { if (!o || !o.dice) return { e: 'ok' }; const d = EE().dondeCita(o.dice, S().transcripciones); if (!d) return { e: 'no' }; if (!d.empresa) return { e: d.fiable ? 'no' : 'dudosa', d }; return { e: d.fiable ? 'ok' : 'dudosa', d }; };
+  V.objSmart = { leerFrase, cifrasF, extraer, aplicar, desdeTranscripciones, conClaude, clasificar, seccion: seccionObjetivos, esContrato, firma, origenFrase, MSG_ROLES };
 
   // Al procesar transcripciones de primera sesión se sacan también los objetivos
   const proc0 = V.cruce.procesar;
@@ -273,8 +289,8 @@
     bar.innerHTML = `<small class="muted">${c.smart.length} SMART · ${c.trabajar.length} por trabajar${c.fuera.length ? ` · ${c.fuera.length} condición del contrato (no cuenta como objetivo)` : ''}</small><span class="spacer"></span><button class="btn ghost small" id="ivObjT">Sacar de las transcripciones del día</button><button class="btn ghost small" id="ivObjC">Sacar con Claude</button>`;
     const row = box.querySelector('.row'); if (row) row.after(bar); else box.prepend(bar);
     box.querySelectorAll('.iv-obj').forEach((d) => { const o = S().objetivos.find((x) => x.id === d.dataset.o); if (o && esContrato(o)) { const t = document.createElement('p'); t.className = 'small iv-sinr'; t.textContent = 'Esto es una condición del contrato o de la propuesta, no un objetivo de la empresa: no figura en los informes. Quítelo o reescríbalo como objetivo suyo.'; d.querySelector('.row').after(t); } else if (o && o.auto && o.firma === firma(o)) { const t = document.createElement('small'); t.className = 'iv-autot media'; t.textContent = `Sacado de la transcripción${o.auto === 'claude' ? ' con Claude' : ''}: confírmelo con él${o.mereceCita ? ` · compensa: «${o.mereceCita}»` : ''}`; d.querySelector('.row').appendChild(t); } });
-    $('#ivObjT', bar).onclick = async () => { const a = await desdeTranscripciones(); render(); toast(a.trs ? `${pl(a.n, 'objetivo nuevo', 'objetivos nuevos')}${a.quitados ? `; ${pl(a.quitados, 'quitado', 'quitados')} (sin tocar o condiciones del contrato)` : ''}.` : 'No hay transcripciones de primera sesión.'); };
-    $('#ivObjC', bar).onclick = async (e) => { e.target.disabled = true; e.target.textContent = 'Leyendo…'; try { const a = await conClaude(); if (!a) toast('Sin conexión con Claude o sin transcripciones: use «Sacar de las transcripciones del día».'); else { render(); toast(`${pl(a.n, 'objetivo', 'objetivos')} con Claude.`); } } catch (x) { toast('No se pudo: ' + x.message); } e.target.disabled = false; e.target.textContent = 'Sacar con Claude'; };
+    $('#ivObjT', bar).onclick = async () => { const a = await desdeTranscripciones(); render(); if (a.sinRoles) return toast(MSG_ROLES, 'warn'); toast(a.trs ? `${pl(a.n, 'objetivo nuevo', 'objetivos nuevos')}${a.quitados ? `; ${pl(a.quitados, 'quitado', 'quitados')} (sin tocar o condiciones del contrato)` : ''}.` : 'No hay transcripciones de primera sesión.'); };
+    $('#ivObjC', bar).onclick = async (e) => { e.target.disabled = true; e.target.textContent = 'Leyendo…'; try { const a = await conClaude(); if (!a) toast('Sin conexión con Claude o sin transcripciones: use «Sacar de las transcripciones del día».'); else if (a.sinRoles) toast(MSG_ROLES, 'warn'); else { render(); toast(`${pl(a.n, 'objetivo', 'objetivos')} con Claude${a.descartadas ? `; ${pl(a.descartadas, 'descartado', 'descartados')} porque su frase no la dijo la empresa` : ''}.`); } } catch (x) { toast('No se pudo: ' + x.message); } e.target.disabled = false; e.target.textContent = 'Sacar con Claude'; };
   };
 
   /* ================= INFORME INTEGRAL: LA FOTO COMPLETA ================= */

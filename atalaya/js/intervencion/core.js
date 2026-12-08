@@ -265,9 +265,11 @@
   };
   const fraseObj = (o) => { const q = (o.especifica || o.dice || '').trim().replace(/[.\s]+$/, ''); if (!q) return ''; const fn = (v) => (/^\d+(\.\d+)?$/.test(String(v)) && +v >= 10000 ? (+v).toLocaleString('es-ES') : v), yaDice = /\b(a cero|a la mitad|el doble|duplicar)\b/i.test(q) || o.valor && new RegExp('(^|\\D)' + String(o.valor).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(\\D|$)').test(V.objSmart && V.objSmart.cifrasF ? V.objSmart.cifrasF(q) : q.replace(/(\d)\.(?=\d{3})/g, '$1')); return `${q}${o.valor && o.unidad !== 'hito' && !yaDice ? `, ${o.actual ? 'pasando de ' + fn(o.actual) + ' a ' : 'hasta '}${fn(o.valor)} ${o.unidad || ''}`.replace(/\s+$/, '') : ''}${o.fecha ? ', antes del ' + fLarga(o.fecha) : ''}${o.beneficio ? ', para ' + o.beneficio.charAt(0).toLowerCase() + o.beneficio.slice(1).replace(/[.\s]+$/, '') : ''}.`; };
   const objNuevo = () => ({ id: uid(), dice: '', especifica: '', indicador: '', actual: '', valor: '', unidad: '', fecha: '', responsable: '', solo: false, beneficio: '', contras: '', merece: '', como: '' });
-  const objetivosHTML = () => `<div class="iv-objs" id="ivObjs"><div class="row"><div><div class="eyebrow">Objetivos del empresario</div><small class="muted">Que los ponga él. Usted le ayuda a que sean SMART (concretos, medibles, alcanzables, relevantes y con fecha) y a decir cómo los va a alcanzar.</small></div><span class="spacer"></span><button class="btn small" id="ivObjN">Añadir un objetivo</button></div>
+  const objetivosHTML = () => `<div class="iv-objs" id="ivObjs"><div class="row"><div><div class="eyebrow">Objetivos del empresario</div><small class="muted">Que los ponga él. Usted le ayuda a que sean SMART (concretos, medibles, alcanzables, relevantes y con fecha) y a decir cómo los va a alcanzar.</small></div><span class="spacer"></span>${ST.transcripciones.length ? '<button class="btn ghost small" id="ivObjRe">Volver a sacar los objetivos de lo que dijo la empresa</button>' : ''}<button class="btn small" id="ivObjN">Añadir un objetivo</button></div>
+    ${objAvisoRoles()}
     ${(ST.objetivos || []).map((o, i) => { const sm = smartObj(o), ev = evalObj(o); return `<div class="iv-obj" data-o="${o.id}" data-ir="intervencion:objetivo:${esc(o.id)}"><div class="row"><b class="iv-oid">O${i + 1}</b><span class="iv-smart">${sm.map((y) => `<i class="${y.ok ? 'ok' : ''}" title="${esc(y.n + ': ' + y.h)}">${y.k}</i>`).join('')}</span><span class="ms-luz ${o.borrada ? '' : ev.st}" title="${esc(o.borrada ? 'Sin frase' : ev.t)}"></span><small class="muted iv-oev">${esc(o.borrada ? 'Sin frase: escriba lo que quiere con sus palabras.' : ev.t)}</small><span class="spacer"></span><button class="icon-btn" data-odel aria-label="Quitar el objetivo">×</button></div>
       <label class="small">1 · Lo que quiere, con sus palabras <span class="muted">(al salir del cuadro o con Intro se revisa el SMART)</span><textarea class="input" rows="2" data-ok="dice" placeholder="«Quiero dejar de apagar fuegos y que la empresa gane dinero de verdad»">${esc(o.dice)}</textarea></label>
+      ${objFuente(o)}
       <p class="iv-oaviso small" data-oaviso></p>
       <label class="small">2 · Qué hará él (con un verbo al principio y que dependa de él)<input class="input" data-ok="especifica" value="${esc(o.especifica)}" placeholder="Dedicar las mañanas del lunes a dirigir y delegar la operativa del almacén"></label>
       <div class="iv-g3"><label class="small">Indicador<input class="input" data-ok="indicador" value="${esc(o.indicador)}" placeholder="Horas en operativa por semana"></label><label class="small">Hoy<input class="input" data-ok="actual" value="${esc(o.actual)}" placeholder="45"></label><label class="small">Meta<input class="input" data-ok="valor" value="${esc(o.valor)}" placeholder="20"></label><label class="small">Unidad<input class="input" data-ok="unidad" value="${esc(o.unidad)}" placeholder="horas"></label><label class="small">Fecha límite<input class="input" type="date" data-ok="fecha" value="${esc(o.fecha)}"></label><label class="small">Responsable<input class="input" data-ok="responsable" value="${esc(o.responsable)}" placeholder="El empresario"></label></div>
@@ -322,7 +324,27 @@
     const avisos = [nh ? `${nh === 1 ? 'Un hito marcado' : nh + ' hitos marcados'} como hecho${nh === 1 ? '' : 's'} en la mesa queda${nh === 1 ? '' : 'n'} hecho${nh === 1 ? '' : 's'} también aquí.` : '', c && c.conflictos.length ? A.mesa.textoConflictos(c.conflictos) : ''].filter(Boolean).join(' ');
     toast(c ? 'Meta actualizada en la mesa de trabajo.' + (avisos ? ' ' + avisos : '') : 'Objetivo en la mesa de trabajo como meta SMART, con su plan de acción.', c && c.conflictos.length ? 'warn' : '');
   };
+  /* De dónde sale cada objetivo: quién dijo su frase. Los que sacó Atalaya de una frase que no dijo la empresa se señalan
+     y se pregunta (Quitar / Conservar); nunca se quitan solos. Los puestos a mano no se tocan. */
+  const minN = (m) => (m == null ? '' : ` · min ${m}`);
+  const objFuente = (o) => {
+    if (!o.dice || !V.objSmart || !V.objSmart.origenFrase) return '';
+    const r = V.objSmart.origenFrase(o), d = r.d, dicho = d ? `${esc(E.nombreDe(d.tr, d.h))} · ${esc(d.tr.nombre)}${minN(d.tr.turnos[d.j] && d.tr.turnos[d.j].m)}` : '';
+    if (r.e === 'ok') return d ? `<small class="muted iv-ofuente">Dicho por ${dicho}</small>` : '';
+    if (!o.auto || o.citaRevisada) return d ? `<small class="muted iv-ofuente">${d.empresa ? 'Dicho por' : 'Frase de'} ${dicho}</small>` : '';
+    return `<div class="alert warn small iv-ono" data-ono="${esc(o.id)}"><b>${r.e === 'dudosa' ? 'No se sabe si esta frase la dijo la empresa' : 'Esta frase no la dijo la empresa'}</b>${d ? ` (${d.empresa ? '' : 'la dijo '}${dicho})` : ''}. ${r.e === 'dudosa' ? 'Confirme quién es quién en Escucha. ' : ''}<button class="btn small" data-onoq>Quitar</button> <button class="btn ghost small" data-onoc>Conservar</button></div>`;
+  };
+  const objAvisoRoles = () => {
+    const primera = ST.transcripciones.filter((t) => (t.momento || 'primera') === 'primera' && t.usar !== false);
+    if (!primera.length || primera.some(E.fiable)) return '';
+    return `<p class="alert warn small iv-objroles">${esc((V.objSmart && V.objSmart.MSG_ROLES) || 'Confirme quién es quién en Escucha para sacar los objetivos.')} <a href="#escucha" data-irescucha>Ir a la Escucha</a></p>`;
+  };
   const wireObjetivos = (host) => {
+    $$('[data-irescucha]', host).forEach((a) => (a.onclick = (e) => { e.preventDefault(); const t = ST.transcripciones.find((x) => !E.fiable(x)); if (t) { trSel = t.id; quienAbierto = t.id; irQuien = true; } ir('escucha', { ver: true }); }));
+    const re = $('#ivObjRe', host); if (re) re.onclick = async () => { const a = await V.objSmart.desdeTranscripciones({ soloAuto: true }); render(); if (a.sinRoles) return toast(V.objSmart.MSG_ROLES, 'warn'); toast(`${pl(a.n, 'objetivo nuevo', 'objetivos nuevos')} de lo que dijo la empresa${a.quitados ? `; ${pl(a.quitados, 'objetivo automático sin tocar sustituido', 'objetivos automáticos sin tocar sustituidos')}` : ''}. Los puestos a mano no se tocan.`); };
+    $$('[data-ono]', host).forEach((b) => { const o = ST.objetivos.find((x) => x.id === b.dataset.ono); if (!o) return;
+      $('[data-onoq]', b).onclick = (e) => { e.stopPropagation(); ST.objetivos = ST.objetivos.filter((x) => x !== o); render(); toast('Objetivo quitado.'); };
+      $('[data-onoc]', b).onclick = (e) => { e.stopPropagation(); o.citaRevisada = true; render(); }; });
     const n = $('#ivObjN', host); if (n) n.onclick = () => { ST.objetivos.push(objNuevo()); render(); const l = $$('.iv-obj', host); const u = l[l.length - 1]; if (u) { u.scrollIntoView({ block: 'center' }); $('[data-ok=dice]', u).focus(); } };
     $$('.iv-obj', host).forEach((d) => {
       const o = ST.objetivos.find((x) => x.id === d.dataset.o), i = ST.objetivos.indexOf(o);
@@ -546,7 +568,7 @@
     const todas = ST.transcripciones.map((t) => (t === tr ? prueba : t));
     const lista = decision ? quitarPend.lista : ST.sintomas.filter((s) => s.cita && s.origen !== 'documentacion' && !s.conservar && E.citaEnTurno(s.cita, prueba, (x) => !set.has(x.h)) >= 0 && !E.citaDeEmpresa(s.cita, todas));
     if (lista.length && !decision) { quitarPend = { id: tr.id, roles, nombres, lista }; render(); return; }
-    const antes = E.auditable(tr);
+    const antes = E.fiable(tr); // si no era fiable, al confirmar se saca todo de nuevo (síntomas, constantes, guion, objetivos)
     tr.roles = roles; tr.nombres = nombres; tr.rolesConfirmados = true; tr.clientesManual = true; if (!tr.rolesConfianza) tr.rolesConfianza = 'manual';
     E.reanalizar(tr);
     let quitados = 0;

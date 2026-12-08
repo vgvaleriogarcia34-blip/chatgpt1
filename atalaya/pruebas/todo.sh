@@ -33,6 +33,7 @@ suite "Navegador: Mapa societario de principio a fin" node pruebas/navegador/map
 suite "Navegador: página del Mapa societario" node pruebas/navegador/portada.mjs
 suite "Navegador: planes (Mapa societario suelto, cartera con mapa por cliente, Grupos con grupo y cartera, demostración)" node pruebas/navegador/planes.mjs
 suite "Navegador: escucha de la auditoría integral (quién es quién; lo que dice el consultor no se audita)" node pruebas/navegador/escucha.mjs
+suite "Navegador: objetivos SMART solo de lo que dijo la empresa (nunca del consultor)" node pruebas/navegador/objetivos.mjs
 if [ -n "${CAPTURAS:-}" ]; then suite "Capturas en $CAPTURAS" node pruebas/navegador/capturas.mjs "$CAPTURAS"; fi
 echo
 if [ "$fallos" -eq 0 ]; then echo "TODO OK"; else echo "FALLOS: $fallos suite(s)"; exit 1; fi

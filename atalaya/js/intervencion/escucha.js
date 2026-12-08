@@ -35,13 +35,18 @@
     const lineas = String(texto || '').replace(/\r/g, '').split('\n');
     const turnos = []; let actual = null;
     const ts = /^\s*\d{1,2}:\d{2}(:\d{2})?([.,]\d+)?(\s*-->\s*\d{1,2}:\d{2}(:\d{2})?([.,]\d+)?)?\s*$/;
-    const push = (h, t) => { t = t.trim(); if (!t) return; if (actual && actual.h === h) actual.t += ' ' + t; else { actual = { h, t }; turnos.push(actual); } };
+    // Minuto de la grabación, si el archivo lo trae («00:12:30», «[03:15]», «Speaker 1 00:01:02»): cada turno guarda el suyo en «m»
+    let marca = null;
+    const minuto = (x) => { const k = String(x || '').match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/); if (!k) return; marca = k[3] != null ? +k[1] * 60 + +k[2] : +k[1]; };
+    const push = (h, t) => { t = t.trim(); if (!t) return; if (actual && actual.h === h) actual.t += ' ' + t; else { actual = { h, t }; if (marca != null) actual.m = marca; turnos.push(actual); } };
     let hablante = E.SIN;
     lineas.forEach((l) => {
-      const s = l.trim(); if (!s || s === 'WEBVTT' || /^\d+$/.test(s) || ts.test(s) || /^NOTE\b/.test(s)) return;
+      const s = l.trim(); if (ts.test(s)) { minuto(s); return; }
+      if (!s || s === 'WEBVTT' || /^\d+$/.test(s) || /^NOTE\b/.test(s)) return;
+      if (/^\[?\d{1,2}:\d{2}/.test(s)) minuto(s);
       let m = s.match(/^<v\s+([^>]+)>(.*?)(<\/v>)?$/i); if (m) { hablante = m[1].trim(); push(hablante, m[2]); return; }
       // «Speaker 1 00:01:02» o «Ana García 01:02» en línea propia
-      m = s.match(/^([A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑáéíóúñ .'-]{0,38}?)\s+\(?\d{1,2}:\d{2}(:\d{2})?\)?\s*$/); if (m && esPersona(m[1])) { hablante = m[1].trim(); return; }
+      m = s.match(/^([A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑáéíóúñ .'-]{0,38}?)\s+\(?\d{1,2}:\d{2}(:\d{2})?\)?\s*$/); if (m && esPersona(m[1])) { hablante = m[1].trim(); minuto(s.slice(m[1].length)); return; }
       // «Nombre: texto» o «[00:01] Nombre: texto»
       m = s.match(/^(?:\[?\d{1,2}:\d{2}(?::\d{2})?\]?\s*)?([A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑáéíóúñ .'-]{0,38}?)\s*[:：]\s+(.+)$/); if (m && esPersona(m[1])) { hablante = m[1].trim(); push(hablante, m[2]); return; }
       push(hablante, s.replace(/^\[?\d{1,2}:\d{2}(:\d{2})?\]?\s*/, ''));
@@ -108,6 +113,21 @@
     return new Set((tr.clientes || []).filter((h) => h !== E.SIN));
   };
   E.auditable = (tr) => E.empresaDe(tr).size > 0;
+  // Para sacar algo NUEVO (objetivos, respuestas del guion, constantes, síntomas a la foto) no basta con la lista guardada:
+  // hacen falta papeles fiables (confirmados o propuesta clara; o, en lo guardado antes de los papeles, elegidos a mano).
+  // Para enseñar lo ya guardado sigue valiendo E.empresaDe.
+  E.fiable = (tr) => !!tr && !E.sinEtiquetas(tr) && (tr.roles ? !!(tr.rolesConfirmados || tr.rolesConfianza === 'alta') : !!tr.clientesManual) && E.empresaDe(tr).size > 0;
+  E.empresaFiable = (tr) => (E.fiable(tr) ? E.empresaDe(tr) : new Set());
+  // Quién dijo una frase y dónde: { tr, j, h, empresa, fiable } en la primera transcripción donde aparece (o null)
+  E.dondeCita = (cita, trs) => {
+    let hallada = null;
+    for (const tr of [].concat(trs || [])) {
+      const set = E.empresaDe(tr), j = E.citaEnTurno(cita, tr, (x) => set.has(x.h));
+      if (j >= 0) { const r = { tr, j, h: tr.turnos[j].h, empresa: true, fiable: E.fiable(tr) }; if (r.fiable) return r; hallada = hallada || r; continue; }
+      const k = E.citaEnTurno(cita, tr); if (k >= 0 && !hallada) hallada = { tr, j: k, h: tr.turnos[k].h, empresa: false, fiable: E.fiable(tr) };
+    }
+    return hallada;
+  };
   E.papelDe = (tr, h) => (tr.roles ? tr.roles[h] || 'otro' : E.empresaDe(tr).has(h) ? 'empresa' : 'consultor');
   // Con papeles confirmados (o elegidos a mano antes de existir los papeles)
   E.rolesOk = (tr) => !!(tr && (tr.rolesConfirmados || (!tr.roles && tr.clientesManual)));

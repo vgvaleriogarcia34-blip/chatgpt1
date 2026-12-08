@@ -58,8 +58,9 @@
   };
   const deMomento = (m) => S().transcripciones.filter((t) => (t.momento || 'primera') === m && t.usar !== false);
   // Vista conjunta: todas las transcripciones de un momento como si fueran una (las medias quedan ponderadas por lo que habla el empresario)
-  const conjunta = (m) => {
-    const l = deMomento(m).filter(E.auditable); if (!l.length) return null; // sin saber quién es la empresa, no cuenta
+  // (nuevas: solo transcripciones con papeles fiables, para valorar algo nuevo; sin ese parámetro, lo que se enseña)
+  const conjunta = (m, nuevas) => {
+    const l = deMomento(m).filter(nuevas ? E.fiable : E.auditable); if (!l.length) return null; // sin saber quién es la empresa, no cuenta
     const turnos = l.flatMap((t) => { const set = clientesDe(t); return t.turnos.map((x) => ({ h: set.has(x.h) ? '__cliente' : '__otro', t: x.t })); });
     const an = E.analizar({ turnos, hablantes: [{ n: '__cliente', palabras: 1 }, { n: '__otro', palabras: 0 }] }, ['__cliente']);
     const est = {}; D.CONSTANTES.forEach((c) => { const v = l.map((t) => estimar(t)[c.id]).filter(Boolean); if (v.length) est[c.id] = Math.round(v.reduce((a, x) => a + x, 0) / v.length); });
@@ -70,13 +71,13 @@
   /* Síntomas a la foto */
   const aSintomas = (tr) => {
     const ST = S(), ya = new Set(ST.sintomas.map((s) => norm(s.cita || s.t))); let n = 0;
-    if (!E.auditable(tr)) return 0; // sin quién es quién no se lleva nada a la foto (ni del análisis guardado)
+    if (!E.fiable(tr)) return 0; // sin quién es quién fiable no se lleva nada a la foto (ni del análisis guardado)
     ((tr.analisis && tr.analisis.sugeridos) || []).forEach((s) => { if (ya.has(norm(s.cita))) return; ya.add(norm(s.cita)); ST.sintomas.push(Object.assign({ id: uid(), gravedad: 3 }, s, { origen: 'transcripcion', tr: tr.id })); n++; });
     return n;
   };
   /* Primera valoración de las constantes: rellena las vacías con la media del lenguaje */
   const aConstantes = (forzar) => {
-    const ST = S(), c = conjunta('primera'); if (!c) return 0; ST.cteOrigen = ST.cteOrigen || {}; ST.cteLenguaje = c.est; let n = 0;
+    const ST = S(), c = conjunta('primera', true); if (!c) return 0; ST.cteOrigen = ST.cteOrigen || {}; ST.cteLenguaje = c.est; let n = 0;
     D.CONSTANTES.forEach((k) => { if (c.est[k.id] && (forzar || !cte(k.id) || ST.cteOrigen[k.id] === 'lenguaje')) { if (ST.constantes[k.id] !== c.est[k.id]) n++; ST.constantes[k.id] = c.est[k.id]; ST.cteOrigen[k.id] = 'lenguaje'; } });
     return n;
   };
@@ -91,9 +92,9 @@
   const soloEmpresa = (t, q) => frasesR(t).filter((f) => !esDelConsultor(f, q)).join(' ').replace(/\s+/g, ' ').trim();
   const descartada = (t) => { const d = S().sesion.descartadas || []; const n = norm(t); return d.some((x) => x && (n.includes(x) || x.includes(n.slice(0, 60)))); };
   const responderGuion = () => {
-    const ST = S(), s = ST.sesion, todas = deMomento('primera'), trs = todas.filter(E.auditable); s.respuestas = s.respuestas || {}; s.notas = s.notas || {}; s.hechas = s.hechas || {};
+    const ST = S(), s = ST.sesion, todas = deMomento('primera'), trs = todas.filter(E.fiable); s.respuestas = s.respuestas || {}; s.notas = s.notas || {}; s.hechas = s.hechas || {};
     // Las transcripciones sin quién es quién no responden nada, pero tampoco se borra lo que ya salió de ellas
-    const dudosas = todas.filter((t) => !E.auditable(t)), deDudosa = (r) => !!r && (dudosas.some((t) => t.id === r.tr) || (!!r.cita && dudosas.some((t) => E.citaEnTurno(r.cita, t) >= 0)));
+    const dudosas = todas.filter((t) => !E.fiable(t)), deDudosa = (r) => !!r && (dudosas.some((t) => t.id === r.tr) || (!!r.cita && dudosas.some((t) => E.citaEnTurno(r.cita, t) >= 0)));
     let n = 0; const sin = [];
     D.GUION.forEach((b) => b.p.forEach((p, i) => {
       const k = b.id + ':' + i; if (s.respuestas[k] && s.respuestas[k].origen === 'claude') { if ((citaDeEmpresa(s.respuestas[k].cita, trs) || deDudosa(s.respuestas[k])) && !descartada(s.respuestas[k].t)) return; delete s.respuestas[k]; if (s.auto && s.auto[k]) delete s.notas[k]; }
@@ -120,7 +121,7 @@
   const citaDeEmpresa = (cita, trs) => !esDelConsultor(cita || '') && E.citaDeEmpresa(cita, trs);
   const responderConClaude = async () => {
     const v = A.ia ? await A.ia.asegurar('Responder el guion desde la transcripción') : null; if (!v) return null;
-    const ST = S(), trs = deMomento('primera').filter(E.auditable); if (!trs.length) return null;
+    const ST = S(), trs = deMomento('primera').filter(E.fiable); if (!trs.length) return null;
     const preguntas = D.GUION.flatMap((b) => b.p.map((p, i) => ({ k: b.id + ':' + i, q: p.q })));
     const texto = trs.map((t) => `### ${t.nombre} (${t.fecha})\n` + E.textoConRoles(t)).join('\n\n').slice(0, 120000);
     const j = await A.ia.json(`Eres consultor de pymes. Con las transcripciones de la primera sesión con el empresario, responde cada pregunta del guion solo con lo que dijo la EMPRESA (las líneas marcadas EMPRESA). Nunca uses lo que dice el CONSULTOR ni las líneas OTRO: sus preguntas, explicaciones, la propuesta, la metodología o frases como «como os he comentado»; si la grabadora ha mezclado en una línea de EMPRESA frases que son claramente del consultor, ignóralas. La cita literal tiene que ser palabras de la EMPRESA. Responde aunque la pregunta no se hiciera con esas palabras: busca la parte de la conversación que encaja con lo que pregunta. Respuesta breve en tercera persona y una cita literal que la respalde. Si no hay nada que responda una pregunta, no la incluyas. Devuelve JSON: {"respuestas":[{"k":"","respuesta":"","cita":""}]}.\nPreguntas: ${JSON.stringify(preguntas)}\n\nTranscripciones:\n${texto}`, { max: 16000 });
@@ -225,7 +226,7 @@
     // Primero las de primera sesión (síntomas, constantes, guion y sus objetivos); después las de intervención, que ya ven los objetivos
     nuevas.filter((t) => (t.momento || 'primera') === 'primera').forEach((t) => { sin += aSintomas(t); });
     if (nuevas.some((t) => (t.momento || 'primera') === 'primera')) { ctes = aConstantes(false); resp = responderGuion(); }
-    nuevas.filter((t) => t.momento === 'intervencion' && E.auditable(t)).forEach((t) => ses.push(extraerIntervencion(t)));
+    nuevas.filter((t) => t.momento === 'intervencion' && E.fiable(t)).forEach((t) => ses.push(extraerIntervencion(t)));
     guardar();
     const partes = [];
     if (sin) partes.push(pl(sin, 'síntoma nuevo', 'síntomas nuevos') + ' en la foto');
@@ -256,9 +257,9 @@
         <div class="small"><b>Huecos que más se repiten:</b> ${c1.an.huecos.filter((h) => h.peso).sort((a, b) => b.peso - a.peso).slice(0, 4).map((h) => `${esc(h.n)} (${h.peso})`).join(' · ') || '—'}</div>` : ''}
       ${c2.length ? `<div class="small"><b>${pl(c2.length, 'sesión de intervención', 'sesiones de intervención')}:</b> ${c2.map((t) => `${esc(t.nombre)} → ${(() => { const s = ST.sesiones.find((x) => x.id === t.sesion); return s ? 'sesión del ' + fCorta(s.fecha) : 'sin vincular'; })()}${t.extraido ? '' : ' (sin extraer)'}`).join(' · ')} <button class="btn ghost small" id="ivExtInt">Extraer acta, acuerdos y avances</button></div>` : ''}`;
     const ancla = host.querySelector(':scope > .grid'); if (ancla && ancla.nextSibling) host.insertBefore(sec, ancla.nextSibling); else host.appendChild(sec);
-    $$('tr[data-tr]', sec).forEach((tr) => { const t = ST.transcripciones.find((x) => x.id === tr.dataset.tr); $$('[data-tk]', tr).forEach((i) => (i.onchange = () => { const k = i.dataset.tk; t[k] = i.type === 'checkbox' ? i.checked : i.value; if (k === 'momento' && t.momento === 'intervencion' && !t.extraido && E.auditable(t)) extraerIntervencion(t); if (k === 'sesion' && E.auditable(t)) { t.extraido = null; extraerIntervencion(t); } guardar(); render(); })); });
+    $$('tr[data-tr]', sec).forEach((tr) => { const t = ST.transcripciones.find((x) => x.id === tr.dataset.tr); $$('[data-tk]', tr).forEach((i) => (i.onchange = () => { const k = i.dataset.tk; t[k] = i.type === 'checkbox' ? i.checked : i.value; if (k === 'momento' && t.momento === 'intervencion' && !t.extraido && E.fiable(t)) extraerIntervencion(t); if (k === 'sesion' && E.fiable(t)) { t.extraido = null; extraerIntervencion(t); } guardar(); render(); })); });
     $('#ivReap', sec).onclick = () => { const r = []; let n = 0; deMomento('primera').forEach((t) => (n += aSintomas(t))); if (n) r.push(pl(n, 'síntoma nuevo', 'síntomas nuevos')); const c = aConstantes(false); if (c) r.push(pl(c, 'constante', 'constantes') + ' por el lenguaje'); const g = responderGuion(); r.push(`${g.n} preguntas con respuesta, ${g.sin.length} sin respuesta`); guardar(); render(); toast(r.join('; ') + '.'); };
-    const ei = $('#ivExtInt', sec); if (ei) ei.onclick = () => { const r = deMomento('intervencion').filter(E.auditable).map((t) => extraerIntervencion(t)); guardar(); render(); toast(r.map((x) => `sesión del ${fCorta(x.s.fecha)}: ${pl(x.acuerdos, 'acuerdo', 'acuerdos')}`).join('; ') + '.'); };
+    const ei = $('#ivExtInt', sec); if (ei) ei.onclick = () => { const r = deMomento('intervencion').filter(E.fiable).map((t) => extraerIntervencion(t)); guardar(); render(); toast(r.map((x) => `sesión del ${fCorta(x.s.fecha)}: ${pl(x.acuerdos, 'acuerdo', 'acuerdos')}`).join('; ') + '.'); };
   };
 
   /* ---------- Vista: guion con las respuestas de la transcripción ---------- */
