@@ -214,7 +214,7 @@ function migrarDesdeJson() {
       (Array.isArray(d.actividad) ? d.actividad.slice().reverse() : []).forEach((a) => sa.run(a.fecha, a.quien, a.accion, a.cuenta || null, a.email || null, a.antes ? JSON.stringify(a.antes) : null, a.despues ? JSON.stringify(a.despues) : null, a.nota || null, a.ip || null));
       // Registro del coste de IA de una base que funcionó con ALMACEN=json
       const il = s.prepare(`INSERT OR IGNORE INTO ia_llamadas (${IA_COLS.join(', ')}) VALUES (${IA_COLS.map(() => '?').join(', ')})`);
-      (Array.isArray(d.iaLlamadas) ? d.iaLlamadas : []).forEach((x) => il.run(...IA_COLS.map((k) => (k === 'extra' ? JSON.stringify(x.extra || null) : x[k] === undefined ? null : x[k]))));
+      (Array.isArray(d.iaLlamadas) ? d.iaLlamadas : []).forEach((x) => il.run(...IA_COLS.map((k) => (k === 'extra' ? JSON.stringify(x.extra || null) : k === 'interno' || k === 'flujo' ? (x[k] ? 1 : 0) : x[k] === undefined ? null : x[k]))));
       const idd = s.prepare(`INSERT OR REPLACE INTO ia_dias (${IA_DCOLS.join(', ')}) VALUES (${IA_DCOLS.map(() => '?').join(', ')})`);
       Object.values(d.iaDias && typeof d.iaDias === 'object' ? d.iaDias : {}).forEach((x) => idd.run(...IA_DCOLS.map((k) => x[k] == null ? (['dia', 'cuenta', 'empresa', 'funcion', 'modelo'].includes(k) ? '' : 0) : x[k])));
       s.exec('COMMIT');
@@ -1334,8 +1334,9 @@ function gastoMes(cuenta, mes) {
      · Detalle de cada llamada IA_COSTE_DIAS_DETALLE días (180; como mucho IA_COSTE_MAX_DETALLE filas, 200.000) y totales
        por día UTC, empresa, función y modelo IA_COSTE_DIAS_RESUMEN días (1.100).
    Quién llama lo dice el contexto IA_CTX: conIA pone la cuenta, la empresa y la función; la administración, «uso interno».
-   Una llamada sin contexto (no hay ninguna hoy: ninguna tarea programada llama a la IA) quedaría como uso interno «sin
-   identificar», a la vista en la administración. */
+   La única tarea programada que llama a la IA, la actualización automática del agente de mercado (MERCADO_AUTO_DIAS), va
+   a la cuenta y su empresa principal con la función «mercado-auto». Una llamada sin contexto (no hay ninguna hoy) quedaría
+   como uso interno «sin identificar», a la vista en la administración. */
 const IA_TARIFAS = cargarTarifas(env.IA_TARIFAS_JSON);
 if (IA_TARIFAS.error) console.error(IA_TARIFAS.error);
 const IA_CTX = new AsyncLocalStorage();
@@ -1416,7 +1417,12 @@ async function adminIA(ruta, params) {
   return b || {};
 }
 async function claveProduccionIA() {
-  if (env.ANTHROPIC_API_KEY_ID) return { id: env.ANTHROPIC_API_KEY_ID.trim(), nombre: CLAVE_IA_NOMBRE, por: 'ANTHROPIC_API_KEY_ID' };
+  if (env.ANTHROPIC_API_KEY_ID) {
+    // Se comprueba que existe: un identificador equivocado no filtraría nada y parecería gasto cero
+    const id = env.ANTHROPIC_API_KEY_ID.trim();
+    let k; try { k = await adminIA('/v1/organizations/api_keys/' + encodeURIComponent(id)); } catch (e) { if (e.http === 404) throw fallo(404, `ANTHROPIC_API_KEY_ID (${id}) no corresponde a ninguna clave de la organización.`); throw e; }
+    return { id: k.id || id, nombre: k.name || CLAVE_IA_NOMBRE, por: 'ANTHROPIC_API_KEY_ID' };
+  }
   const todas = []; let after = null;
   for (let i = 0; i < 50; i++) {
     const p = await adminIA('/v1/organizations/api_keys', { limit: 100, after_id: after });
@@ -1495,7 +1501,7 @@ function estadoProveedorIA() {
 }
 
 /* ---------- Resumen para la administración («Coste de IA») ---------- */
-const FUNCIONES_IA = { chat: 'Asistente', guia: 'Guía y navegación', mapa: 'Mapa societario', escucha: 'Auditoría integral (escucha)', extract: 'Extracción de documentos', mercado: 'Agente de mercado', revision: 'Revisión del sistema (administración)', 'sin-identificar': 'Sin identificar' };
+const FUNCIONES_IA = { chat: 'Asistente', guia: 'Guía y navegación', mapa: 'Mapa societario', escucha: 'Auditoría integral (escucha)', extract: 'Extracción de documentos', mercado: 'Agente de mercado', 'mercado-auto': 'Agente de mercado (actualización automática)', revision: 'Revisión del sistema (administración)', 'sin-identificar': 'Sin identificar' };
 function empresaNombreIA(cuenta, empresa) {
   const u = db.users.find((x) => x.id === cuenta);
   if (!u) return { nombre: 'Cuenta borrada', email: '', demo: false };
@@ -2676,7 +2682,7 @@ route('GET', /^\/api\/admin\/ia-coste$/, async (req) => {
   if (hasta < desde) [desde, hasta] = [hasta, desde];
   if (hasta > diaMas(desde, 399)) desde = diaMas(hasta, -399);
   return resumenCosteIA(desde, hasta);
-}, { admin: true });
+}, { admin: true, denegar403: true });
 // Consultar ahora a Anthropic (como mucho una vez cada IA_PROVEEDOR_MIN_SEG segundos, 60)
 route('POST', /^\/api\/admin\/ia-coste\/proveedor$/, async (req) => {
   if (!ADMIN_IA_KEY) throw fallo(409, 'Falta ANTHROPIC_ADMIN_KEY en el servidor: no se puede consultar a Anthropic. Puede introducir las cifras a mano.');
@@ -2685,7 +2691,7 @@ route('POST', /^\/api\/admin\/ia-coste\/proveedor$/, async (req) => {
   await actualizarProveedorIA();
   anotarActividad(req, 'ia.coste.proveedor', null, { nota: `Consulta a Anthropic: ${db.iaProveedor && db.iaProveedor.estado}` });
   return { proveedor: estadoProveedorIA() };
-}, { admin: true });
+}, { admin: true, denegar403: true });
 // Totales del proveedor introducidos a mano: por día, por mes o por tramo de días, en dólares
 function manualIA(body, antes) {
   const tipo = ['dia', 'mes', 'tramo'].includes(body.tipo) ? body.tipo : antes ? antes.tipo : null;
@@ -2703,7 +2709,7 @@ route('POST', /^\/api\/admin\/ia-coste\/manual$/, async (req, res, body) => {
   (db.iaProveedorManual = Array.isArray(db.iaProveedorManual) ? db.iaProveedorManual : []).push(x); save();
   anotarActividad(req, 'ia.coste.manual', null, { despues: x, nota: `Coste de Anthropic introducido a mano: ${x.usd} $ (${x.desde}${x.hasta !== x.desde ? ' a ' + x.hasta : ''})` });
   return { manual: x };
-}, { admin: true });
+}, { admin: true, denegar403: true });
 route('POST', /^\/api\/admin\/ia-coste\/manual\/([\w-]{1,40})$/, async (req, res, body, me, m) => {
   const L = db.iaProveedorManual || [], i = L.findIndex((x) => x.id === m[1]);
   if (i < 0) throw fallo(404, 'Esa cifra ya no existe.');
@@ -2711,14 +2717,14 @@ route('POST', /^\/api\/admin\/ia-coste\/manual\/([\w-]{1,40})$/, async (req, res
   L[i] = x; save();
   anotarActividad(req, 'ia.coste.manual', null, { antes, despues: x, nota: 'Cifra de Anthropic corregida' });
   return { manual: x };
-}, { admin: true });
+}, { admin: true, denegar403: true });
 route('DELETE', /^\/api\/admin\/ia-coste\/manual\/([\w-]{1,40})$/, async (req, res, body, me, m) => {
   const L = db.iaProveedorManual || [], x = L.find((y) => y.id === m[1]);
   if (!x) throw fallo(404, 'Esa cifra ya no existe.');
   db.iaProveedorManual = L.filter((y) => y.id !== m[1]); save();
   anotarActividad(req, 'ia.coste.manual', null, { antes: x, nota: 'Cifra de Anthropic quitada' });
   return { ok: true };
-}, { admin: true });
+}, { admin: true, denegar403: true });
 // Borrar una cuenta borra todo lo suyo: datos, análisis de mercado, sesiones, enlaces de contraseña, invitaciones
 // (con sus respuestas), solicitudes de contacto con su correo y uso de IA (va en la propia cuenta).
 // En el registro de actividad queda que se borró (correo, plan y fechas), no sus datos.
@@ -3682,7 +3688,8 @@ async function manejar(req, res) {
     if (u && u.demo) demoVista = Date.now(); // uso reciente de la demostración (aplaza el restablecimiento nocturno)
     if (r.opts.integracion) { /* ya autenticada arriba */ }
     else if (r.opts.admin) {
-      if (!isAdmin(req)) return send(res, 401, { error: 'Entre con la contraseña de administración' });
+      // Las rutas con «denegar403» responden 403 a una cuenta con sesión que no es la administración (las demás, 401 como siempre)
+      if (!isAdmin(req)) return send(res, r.opts.denegar403 && u ? 403 : 401, { error: 'Entre con la contraseña de administración' });
     } else if (!r.opts.public) {
       if (!u) return send(res, 401, { error: 'Inicie sesión' });
       if (!r.opts.noAccess && !access(u).ok) return send(res, 402, { error: 'Su acceso necesita activarse' });
@@ -3991,7 +3998,8 @@ if (autoDias > 0) {
     for (const u of db.users) {
       const a = D.mercado(u.id);
       if (u.demo || !a || !a.perfil || access(u).motivo !== 'pagado' || !IA_PLAN.mercado.planes.includes(u.plan) || Date.now() - Date.parse(a.fecha) < autoDias * 864e5) continue;
-      try { const n = await agenteMercado(a.perfil); n.perfil = a.perfil; D.setMercado(u.id, n); } catch (e) { console.error('Agente de mercado:', e.message); }
+      // Tarea programada: fuera de las cuotas (como siempre), pero su coste de IA va a la cuenta y a su empresa principal
+      try { const n = await conCosteIA({ cuenta: u.id, empresa: 'principal', funcion: 'mercado-auto' }, () => agenteMercado(a.perfil)); n.perfil = a.perfil; D.setMercado(u.id, n); } catch (e) { console.error('Agente de mercado:', e.message); }
     }
-  }, 6 * 3600e3);
+  }, num('MERCADO_AUTO_REVISAR_SEG', 6 * 3600) * 1e3);
 }

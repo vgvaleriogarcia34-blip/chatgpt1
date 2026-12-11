@@ -42,6 +42,9 @@ function respuesta(body) {
   }
   // Carpeta de la empresa: clasificación de un archivo dudoso. El archivo de prueba lleva «TIPO_PRUEBA=<tipo>»; sin marca, documento
   if (/Clasifique este archivo de la carpeta/.test(t)) { const m = t.match(/TIPO_PRUEBA=(\w+)/); return JSON.stringify({ tipo: m ? m[1] : 'documento' }); }
+  // Agente de mercado: un análisis y una competencia mínimos (inventados)
+  if (/Busca en fuentes oficiales/.test(t)) return JSON.stringify({ resumen: 'Análisis de mercado de prueba.', macroGlobal: [], macroEspana: [] });
+  if (/principales competidores/.test(t)) return JSON.stringify({ competencia: [] });
   if (/SOLO JSON/i.test(t)) return '{}';
   return 'Respuesta de prueba del asistente: sin datos reales.';
 }
@@ -87,7 +90,7 @@ function sse(res, m) {
   res.end();
 }
 
-/* API de administración simulada: GET /v1/organizations/api_keys y GET /v1/organizations/analytics/cost (coste por clave y
+/* API de administración simulada: GET /v1/organizations/api_keys (lista y una por id) y GET /v1/organizations/analytics/cost (coste por clave y
    día, céntimos en cadena, paginado, data_refreshed_at). Se configura con POST /__admin {clave, claves, costes, refrescado}:
    costes = { 'AAAA-MM-DD': { [api_key_id]: { amount, list_amount } } } en dólares (se devuelven en céntimos). */
 function adminApi(req, res, cfg, registro) {
@@ -100,6 +103,8 @@ function adminApi(req, res, cfg, registro) {
     const L = cfg.claves || [], lim = +q.get('limit') || 20, desde = q.get('after_id') ? L.findIndex((k) => k.id === q.get('after_id')) + 1 : 0, page = L.slice(desde, desde + lim);
     return json(200, { data: page.map((k) => Object.assign({ type: 'api_key', created_at: '2026-01-01T00:00:00Z', status: 'active' }, k)), has_more: desde + lim < L.length, first_id: page[0] ? page[0].id : null, last_id: page.length ? page[page.length - 1].id : null });
   }
+  const una = u.pathname.match(/^\/v1\/organizations\/api_keys\/([\w-]+)$/);
+  if (una) { const k = (cfg.claves || []).find((x) => x.id === una[1]); return k ? json(200, Object.assign({ type: 'api_key', created_at: '2026-01-01T00:00:00Z', status: 'active' }, k)) : json(404, { type: 'error', error: { type: 'not_found_error', message: 'API key not found' } }); }
   if (u.pathname === '/v1/organizations/analytics/cost') {
     if (req.headers['anthropic-beta'] !== 'analytics-usage-cost-2026-08-24') return json(404, { type: 'error', error: { type: 'not_found_error', message: 'Not found' } });
     const a = q.get('starting_at'), b = q.get('ending_at');

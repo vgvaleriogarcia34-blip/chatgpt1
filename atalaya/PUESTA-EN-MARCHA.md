@@ -272,6 +272,7 @@ Una cuenta para enseñar Atalaya 360° en reuniones y ferias, con empresas ficti
 | `IA_PROVEEDOR_HORAS` · `IA_PROVEEDOR_DIAS` · `IA_PROVEEDOR_MIN_SEG` | `6` · `90` · `60` | Cada cuántas horas se consulta a Anthropic, cuántos días hacia atrás (como mucho 365) y la espera mínima entre consultas pedidas a mano. |
 | `IA_TARIFAS_JSON` | — | Añade o corrige tarifas sin tocar el código: `{"modelos":[{"modelo":"…","desde":"AAAA-MM-DD","hasta":null,"entrada":…,"salida":…,"lectura":…,"escritura5m":…,"escritura1h":…}],"busquedaWeb":[{"desde":null,"usd":0.01}]}` (dólares por millón de tokens). Al arrancar se valoran las llamadas pendientes que ya tengan tarifa. |
 | `IA_COSTE_DIAS_DETALLE` · `IA_COSTE_MAX_DETALLE` · `IA_COSTE_DIAS_RESUMEN` | `180` · `200000` · `1100` | Cuánto se guarda: detalle por llamada (días y filas) y totales por día. |
+| `MERCADO_AUTO_REVISAR_SEG` | `21600` | Cada cuántos segundos revisa la actualización automática del agente de mercado si toca actualizar (solo para pruebas; la frecuencia la da `MERCADO_AUTO_DIAS`). |
 
 La migración 3 de la base añade las tablas `ia_llamadas` e `ia_dias`. Una versión anterior del servidor no arranca con una base ya migrada: para volver atrás, restaure la copia de la base anterior al despliegue.
 

@@ -5,7 +5,8 @@
 // comparación por día UTC con lo que reporta Anthropic: por la API de administración (coste de la clave «Atalaya
 // producción», con su corte) o introducido a mano, con las referencias de la auditoría (noviembre 0,49 $; del 1 al 11 de
 // diciembre 6,05 $; el 8 de diciembre 4,08 $) sin repartir entre clientes. Solo la administración; sobrevive a un reinicio;
-// las cuotas no cambian. Cuentas, empresas y claves ficticias.
+// las cuotas no cambian. La tarea programada que llama a la IA (agente de mercado automático) va a su cuenta. Cuentas,
+// empresas y claves ficticias.
 // Uso: node --test pruebas/servidor-coste-ia.test.mjs
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -114,7 +115,9 @@ test('mapa con imágenes, otra cuenta y llamada de la administración (uso inter
 });
 
 test('solo la administración; sin clave de administración, estado «sin configurar»', async () => {
-  for (const r of [await c.api('/admin/ia-coste'), await c.api('/admin/ia-coste/manual', 'POST', { tipo: 'dia', desde: hoy(), usd: 1 }), await c.api('/admin/ia-coste/proveedor', 'POST', {})]) assert.ok([401, 403].includes(r.status), 'una cuenta no entra: ' + r.status);
+  // Una cuenta con sesión: 403; sin sesión: 401
+  for (const r of [await c.api('/admin/ia-coste'), await c.api('/admin/ia-coste/manual', 'POST', { tipo: 'dia', desde: hoy(), usd: 1 }), await c.api('/admin/ia-coste/manual/aud-2026-11', 'DELETE', {}), await c.api('/admin/ia-coste/proveedor', 'POST', {})]) assert.equal(r.status, 403, 'una cuenta no entra');
+  assert.equal((await cliente(S.url).api('/admin/ia-coste')).status, 401);
   const k = await coste();
   assert.equal(k.proveedor.estado, 'sin-configurar');
   assert.match(k.proveedor.mensaje, /ANTHROPIC_ADMIN_KEY/);
@@ -274,5 +277,43 @@ test('cifras de Anthropic por la API de administración: clave por nombre, coste
     const e2 = await a2.api('/admin/ia-coste/proveedor', 'POST', {});
     assert.equal(e2.body.proveedor.estado, 'error'); assert.match(e2.body.proveedor.mensaje, /401/);
     assert.ok(!JSON.stringify(e2.body).includes('clave-admin-falsa-de-prueba'));
+    // Con ANTHROPIC_API_KEY_ID: se comprueba que la clave existe (uno equivocado no se confunde con gasto cero)
+    S2.ia.configurarAdmin({ clave: 'clave-admin-falsa-de-prueba' });
+    await S2.reiniciar({ ANTHROPIC_API_KEY_ID: 'apikey_inexistente' });
+    assert.equal((await a2.api('/admin/login', 'POST', { password: CLAVE_ADMIN })).status, 200);
+    const e3 = await a2.api('/admin/ia-coste/proveedor', 'POST', {});
+    assert.equal(e3.body.proveedor.estado, 'error'); assert.match(e3.body.proveedor.mensaje, /ANTHROPIC_API_KEY_ID/);
+    await S2.reiniciar({ ANTHROPIC_API_KEY_ID: 'apikey_produccion' });
+    assert.equal((await a2.api('/admin/login', 'POST', { password: CLAVE_ADMIN })).status, 200);
+    const ok2 = await a2.api('/admin/ia-coste/proveedor', 'POST', {});
+    assert.equal(ok2.body.proveedor.estado, 'ok'); assert.equal(ok2.body.proveedor.clave.por, 'ANTHROPIC_API_KEY_ID'); assert.equal(ok2.body.proveedor.clave.nombre, 'Atalaya producción');
   } finally { await S2.parar(); }
+});
+
+test('tarea programada (actualización automática del agente de mercado): su coste va a la cuenta, sin tocar las cuotas', async () => {
+  const S3 = await arrancarServidor({ MERCADO_AUTO_DIAS: '0.00002', MERCADO_AUTO_REVISAR_SEG: '1' });
+  try {
+    const a3 = cliente(S3.url);
+    assert.equal((await a3.api('/admin/login', 'POST', { password: CLAVE_ADMIN })).status, 200);
+    const u = cliente(S3.url); assert.equal((await u.alta('coste-mercado@example.com', 'profesional')).status, 200);
+    const id = (await u.api('/me')).body.user.id;
+    assert.equal((await a3.api('/admin/users/' + id, 'PATCH', { pagado: true })).status, 200);
+    const r = await u.api('/mercado/actualizar', 'POST', { sector: 'Ficticio', actividad: 'Prueba', region: 'Murcia' });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const usoAntes = (await a3.api('/admin/users')).body.users.find((x) => x.id === id).usoIA;
+    // Espera a que el temporizador actualice el análisis por su cuenta
+    let k = null;
+    for (let i = 0; i < 60; i++) {
+      k = (await a3.api('/admin/ia-coste')).body;
+      if (k.recientes.some((x) => x.funcion === 'mercado-auto')) break;
+      await new Promise((ok) => setTimeout(ok, 250));
+    }
+    const auto = k.recientes.filter((x) => x.funcion === 'mercado-auto');
+    assert.ok(auto.length >= 1, 'la tarea programada debe quedar registrada');
+    assert.ok(auto.every((x) => !x.empresa.interno && x.empresa.cuenta === id && x.empresa.empresa === 'principal' && x.usd > 0 && x.funcionNombre === 'Agente de mercado (actualización automática)'));
+    assert.ok(k.recientes.filter((x) => x.funcion === 'mercado').length === 2, 'la actualización a mano: dos llamadas (macro y competencia)');
+    assert.ok(!k.porEmpresa.some((x) => x.interno), 'nada queda como uso interno ni sin identificar');
+    const usoDespues = (await a3.api('/admin/users')).body.users.find((x) => x.id === id).usoIA;
+    assert.deepEqual(usoDespues, usoAntes, 'la tarea programada no gasta cuota');
+  } finally { await S3.parar(); }
 });
