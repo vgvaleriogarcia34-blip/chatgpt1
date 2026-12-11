@@ -12,6 +12,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { cargarTarifas, instrumentarFetch, tarifaDe, valorar } from './ia-registro.mjs';
 
 const env = process.env;
 const num = (k, d) => (env[k] != null && env[k] !== '' && !isNaN(+env[k]) ? +env[k] : d);
@@ -153,7 +154,7 @@ function cargarJson() {
 
 /* --- SQLite: esquema con migraciones numeradas (PRAGMA user_version) --- */
 const COLS = { // tabla → registros [clave, valor] de la base en memoria
-  meta: (d) => ['admin', 'adminEnv', 'adminTotp', 'adminAcceso', 'admin2faReset', 'sesionesHash', 'hubspot', 'codigosPrueba', 'iaCostes'].filter((k) => d[k] != null).map((k) => [k, d[k]]),
+  meta: (d) => ['admin', 'adminEnv', 'adminTotp', 'adminAcceso', 'admin2faReset', 'sesionesHash', 'hubspot', 'codigosPrueba', 'iaCostes', 'iaRegistroDesde', 'iaProveedor', 'iaProveedorManual', 'iaProveedorSembrado'].filter((k) => d[k] != null).map((k) => [k, d[k]]),
   usuarios: (d) => d.users.map((u) => [u.id, u]),
   sesiones: (d) => Object.entries(d.sessions),
   sesiones_admin: (d) => Object.entries(d.adminSessions),
@@ -172,8 +173,15 @@ const MIGRACIONES = [
   // 2 · registro de actividad del gestor de usuarios
   `CREATE TABLE actividad (id INTEGER PRIMARY KEY AUTOINCREMENT, fecha TEXT NOT NULL, quien TEXT NOT NULL, accion TEXT NOT NULL, cuenta TEXT, email TEXT, antes TEXT, despues TEXT, nota TEXT, ip TEXT);
   CREATE INDEX actividad_fecha ON actividad (fecha);
-  CREATE INDEX actividad_cuenta ON actividad (cuenta);`
+  CREATE INDEX actividad_cuenta ON actividad (cuenta);`,
+  // 3 · coste de IA: una fila por llamada a Anthropic (sin textos; request_id único) y totales por día UTC
+  `CREATE TABLE ia_llamadas (id INTEGER PRIMARY KEY AUTOINCREMENT, request_id TEXT UNIQUE, fecha TEXT NOT NULL, dia TEXT NOT NULL, cuenta TEXT, empresa TEXT, funcion TEXT NOT NULL, interno INTEGER NOT NULL, modelo TEXT, modelo_pedido TEXT, flujo INTEGER NOT NULL, ent INTEGER NOT NULL, sal INTEGER NOT NULL, cr INTEGER NOT NULL, cw INTEGER NOT NULL, cw5 INTEGER, cw1 INTEGER, busq INTEGER NOT NULL, img INTEGER NOT NULL, usd REAL, pendiente TEXT, extra TEXT);
+  CREATE INDEX ia_llamadas_dia ON ia_llamadas (dia);
+  CREATE TABLE ia_dias (dia TEXT NOT NULL, cuenta TEXT NOT NULL, empresa TEXT NOT NULL, funcion TEXT NOT NULL, modelo TEXT NOT NULL, n INTEGER NOT NULL, ent INTEGER NOT NULL, sal INTEGER NOT NULL, cr INTEGER NOT NULL, cw INTEGER NOT NULL, busq INTEGER NOT NULL, img INTEGER NOT NULL, usd REAL NOT NULL, pendientes INTEGER NOT NULL, PRIMARY KEY (dia, cuenta, empresa, funcion, modelo));`
 ];
+// Columnas del registro del coste de IA (tabla ia_llamadas) y de sus totales por día (ia_dias)
+const IA_COLS = ['request_id', 'fecha', 'dia', 'cuenta', 'empresa', 'funcion', 'interno', 'modelo', 'modelo_pedido', 'flujo', 'ent', 'sal', 'cr', 'cw', 'cw5', 'cw1', 'busq', 'img', 'usd', 'pendiente', 'extra'];
+const IA_DCOLS = ['dia', 'cuenta', 'empresa', 'funcion', 'modelo', 'n', 'ent', 'sal', 'cr', 'cw', 'busq', 'img', 'usd', 'pendientes'];
 function migrarEsquema(s) {
   const v = s.prepare('PRAGMA user_version').get().user_version;
   if (v > MIGRACIONES.length) { console.error(`\n  ERROR: la base tiene el esquema ${v} y este servidor solo conoce hasta el ${MIGRACIONES.length}. Actualiza el servidor.\n`); process.exit(1); }
@@ -204,6 +212,11 @@ function migrarDesdeJson() {
       // Registro de actividad de una base que funcionó con ALMACEN=json
       const sa = s.prepare('INSERT INTO actividad (fecha, quien, accion, cuenta, email, antes, despues, nota, ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
       (Array.isArray(d.actividad) ? d.actividad.slice().reverse() : []).forEach((a) => sa.run(a.fecha, a.quien, a.accion, a.cuenta || null, a.email || null, a.antes ? JSON.stringify(a.antes) : null, a.despues ? JSON.stringify(a.despues) : null, a.nota || null, a.ip || null));
+      // Registro del coste de IA de una base que funcionó con ALMACEN=json
+      const il = s.prepare(`INSERT OR IGNORE INTO ia_llamadas (${IA_COLS.join(', ')}) VALUES (${IA_COLS.map(() => '?').join(', ')})`);
+      (Array.isArray(d.iaLlamadas) ? d.iaLlamadas : []).forEach((x) => il.run(...IA_COLS.map((k) => (k === 'extra' ? JSON.stringify(x.extra || null) : x[k] === undefined ? null : x[k]))));
+      const idd = s.prepare(`INSERT OR REPLACE INTO ia_dias (${IA_DCOLS.join(', ')}) VALUES (${IA_DCOLS.map(() => '?').join(', ')})`);
+      Object.values(d.iaDias && typeof d.iaDias === 'object' ? d.iaDias : {}).forEach((x) => idd.run(...IA_DCOLS.map((k) => x[k] == null ? (['dia', 'cuenta', 'empresa', 'funcion', 'modelo'].includes(k) ? '' : 0) : x[k])));
       s.exec('COMMIT');
     } catch (e) { s.exec('ROLLBACK'); throw e; }
     const nu = s.prepare('SELECT COUNT(*) AS n FROM usuarios').get().n, ids = new Set(d.users.map((u) => u.id)).size;
@@ -367,6 +380,58 @@ const ACT = sql ? {
   borrarCuenta: () => 0
 };
 
+/* --- Registro del coste de IA: una fila por llamada (detalle, ventana acotada) y totales por día UTC (más tiempo) ---
+   SQLite: tablas ia_llamadas (request_id único: la misma respuesta no se apunta dos veces) e ia_dias. ALMACEN=json:
+   db.iaLlamadas (como mucho 20.000) y db.iaDias. Las cuentas internas (administración, sin cuenta) van con cuenta y
+   empresa vacías en ia_dias. */
+const iaClave = (r) => [r.dia, r.cuenta || '', r.empresa || '', r.funcion, r.modelo || '(sin modelo)'];
+const iaFilaDia = (r) => ({ n: 1, ent: r.ent, sal: r.sal, cr: r.cr, cw: r.cw, busq: r.busq, img: r.img, usd: r.usd == null ? 0 : r.usd, pendientes: r.usd == null ? 1 : 0 });
+const IAR = sql ? {
+  insertar: (r) => (rotarCopias(), tx(() => {
+    const fila = Object.assign({}, r, { interno: r.interno ? 1 : 0, flujo: r.flujo ? 1 : 0, extra: JSON.stringify(r.extra || null) });
+    const ch = Number(stmt(`INSERT OR IGNORE INTO ia_llamadas (${IA_COLS.join(', ')}) VALUES (${IA_COLS.map(() => '?').join(', ')})`).run(...IA_COLS.map((k) => (fila[k] === undefined ? null : fila[k]))).changes);
+    if (!ch) return false;
+    const d = iaFilaDia(r), k = iaClave(r);
+    stmt(`INSERT INTO ia_dias (${IA_DCOLS.join(', ')}) VALUES (${IA_DCOLS.map(() => '?').join(', ')}) ON CONFLICT(dia, cuenta, empresa, funcion, modelo) DO UPDATE SET n = n + excluded.n, ent = ent + excluded.ent, sal = sal + excluded.sal, cr = cr + excluded.cr, cw = cw + excluded.cw, busq = busq + excluded.busq, img = img + excluded.img, usd = usd + excluded.usd, pendientes = pendientes + excluded.pendientes`)
+      .run(...k, d.n, d.ent, d.sal, d.cr, d.cw, d.busq, d.img, d.usd, d.pendientes);
+    return true;
+  })),
+  dias: (desde, hasta) => stmt('SELECT * FROM ia_dias WHERE dia >= ? AND dia <= ?').all(desde, hasta),
+  llamadas: (desde, hasta, limite) => stmt('SELECT * FROM ia_llamadas WHERE dia >= ? AND dia <= ? ORDER BY id DESC LIMIT ?').all(desde, hasta, limite).map((r) => Object.assign({}, r, { interno: !!r.interno, flujo: !!r.flujo, extra: r.extra ? JSON.parse(r.extra) : null })),
+  pendientes: () => stmt('SELECT * FROM ia_llamadas WHERE usd IS NULL').all().map((r) => Object.assign({}, r, { extra: r.extra ? JSON.parse(r.extra) : null })),
+  valorada: (r, usd, extra) => tx(() => {
+    stmt('UPDATE ia_llamadas SET usd = ?, pendiente = NULL, extra = ? WHERE id = ? AND usd IS NULL').run(usd, JSON.stringify(extra), r.id);
+    stmt('UPDATE ia_dias SET usd = usd + ?, pendientes = pendientes - 1 WHERE dia = ? AND cuenta = ? AND empresa = ? AND funcion = ? AND modelo = ?').run(usd, ...iaClave(r));
+  }),
+  purgar: (limDetalle, limResumen, max) => {
+    let k = Number(stmt('DELETE FROM ia_llamadas WHERE dia < ?').run(limDetalle).changes);
+    const sobra = Number(stmt('SELECT COUNT(*) AS n FROM ia_llamadas').get().n) - max;
+    if (sobra > 0) k += Number(stmt('DELETE FROM ia_llamadas WHERE id IN (SELECT id FROM ia_llamadas ORDER BY id LIMIT ?)').run(sobra).changes);
+    return k + Number(stmt('DELETE FROM ia_dias WHERE dia < ?').run(limResumen).changes);
+  }
+} : {
+  insertar: (r) => {
+    db.iaLlamadas = Array.isArray(db.iaLlamadas) ? db.iaLlamadas : []; db.iaDias = db.iaDias && typeof db.iaDias === 'object' ? db.iaDias : {};
+    if (r.request_id && db.iaLlamadas.some((x) => x.request_id === r.request_id)) return false;
+    db.iaLlamadasN = (db.iaLlamadasN || 0) + 1;
+    db.iaLlamadas.push(Object.assign({ id: db.iaLlamadasN }, r));
+    if (db.iaLlamadas.length > 20000) db.iaLlamadas.splice(0, db.iaLlamadas.length - 20000);
+    const k = iaClave(r), d = iaFilaDia(r), x = (db.iaDias[k.join('|')] = db.iaDias[k.join('|')] || { dia: k[0], cuenta: k[1], empresa: k[2], funcion: k[3], modelo: k[4], n: 0, ent: 0, sal: 0, cr: 0, cw: 0, busq: 0, img: 0, usd: 0, pendientes: 0 });
+    Object.keys(d).forEach((c) => { x[c] += d[c]; });
+    save(); return true;
+  },
+  dias: (desde, hasta) => Object.values(db.iaDias || {}).filter((x) => x.dia >= desde && x.dia <= hasta),
+  llamadas: (desde, hasta, limite) => (db.iaLlamadas || []).filter((x) => x.dia >= desde && x.dia <= hasta).slice(-limite).reverse(),
+  pendientes: () => (db.iaLlamadas || []).filter((x) => x.usd == null),
+  valorada: (r, usd, extra) => { r.usd = usd; r.pendiente = null; r.extra = extra; const x = (db.iaDias || {})[iaClave(r).join('|')]; if (x) { x.usd += usd; x.pendientes -= 1; } save(); },
+  purgar: (limDetalle, limResumen) => {
+    const a = (db.iaLlamadas || []).length, b = Object.keys(db.iaDias || {}).length;
+    if (db.iaLlamadas) db.iaLlamadas = db.iaLlamadas.filter((x) => x.dia >= limDetalle);
+    Object.keys(db.iaDias || {}).forEach((k) => { if (db.iaDias[k].dia < limResumen) delete db.iaDias[k]; });
+    const k = a - (db.iaLlamadas || []).length + b - Object.keys(db.iaDias || {}).length; if (k) save(); return k;
+  }
+};
+
 /* Al parar el servidor (systemd, Docker, Ctrl+C; también en cada despliegue): deja de aceptar conexiones nuevas, termina
    las peticiones en curso (una escritura del mapa, una lectura con IA) durante APAGADO_MS como mucho (8 s por defecto:
    Docker espera 10 s antes de matar el proceso), guarda lo pendiente, cierra la base y sale. Antes salía en el acto y lo que
@@ -400,6 +465,8 @@ if (process.argv.includes('--exportar-json')) {
     sql.prepare('SELECT cuenta, clave, v FROM datos').all().forEach((r) => { (out.data[r.cuenta] = out.data[r.cuenta] || {})[r.clave] = JSON.parse(r.v); });
     sql.prepare('SELECT cuenta, v FROM mercado').all().forEach((r) => { out.mercado[r.cuenta] = JSON.parse(r.v); });
     out.actividad = ACT.listar({ limite: 1e9 });
+    out.iaLlamadas = sql.prepare('SELECT * FROM ia_llamadas ORDER BY id').all().map((r) => Object.assign({}, r, { extra: r.extra ? JSON.parse(r.extra) : null }));
+    out.iaDias = Object.fromEntries(sql.prepare('SELECT * FROM ia_dias').all().map((r) => [[r.dia, r.cuenta, r.empresa, r.funcion, r.modelo].join('|'), Object.assign({}, r)]));
   }
   fs.writeFileSync(dest, JSON.stringify(out), { mode: 0o600 });
   console.log(`Base exportada a ${dest} (${out.users.length} cuentas).`);
@@ -1151,7 +1218,8 @@ async function claude() {
   if (!env.ANTHROPIC_API_KEY && !env.ANTHROPIC_AUTH_TOKEN && env.ATALAYA_IA !== '1') return (anthropic = false);
   try {
     const { default: Anthropic } = await import('@anthropic-ai/sdk');
-    anthropic = new Anthropic();
+    // Todas las llamadas pasan por fetchIA: cada respuesta de /v1/messages queda en el registro del coste de IA
+    anthropic = new Anthropic({ fetch: fetchIA });
   } catch { anthropic = false; }
   return anthropic;
 }
@@ -1214,8 +1282,9 @@ function costeLlamada(r, params) {
   const pr = precioDe(pedido, chars / 3);
   return (chars / 3) * pr.entrada / 1e6 + ((params && params.max_tokens) || 16000) * pr.salida / 1e6 + busq * IA_PRECIO.busqueda;
 }
-/* ---------- Registro de costes de IA ----------
-   Cada llamada a la API deja su uso real (tokens de entrada y salida, de caché si los hay, imágenes enviadas, modelo) y su
+/* ---------- Cómputo de gasto para los topes (demostración e IA cubierta) ----------
+   No es el registro del coste de IA (ver «Coste de IA» más abajo): es el cómputo prudente, en euros, que usan los topes y
+   que no cambia para no cambiar cuándo se para una cuenta. Cada llamada a la API deja su uso real (tokens de entrada y salida, de caché si los hay, imágenes enviadas, modelo) y su
    coste estimado en euros con la tabla de precios de arriba (IA_PRECIO_MODELO y EUR_USD). Si el modelo que respondió no
    está en la tabla, se guardan los tokens y el coste queda «sin precio» (aparte, se estima al precio del principal solo
    para el tope de una cuenta con IA cubierta). Acotado: db.iaCostes.meses['AAAA-MM'][cuenta][función] con los totales del
@@ -1249,6 +1318,240 @@ function anotarCostes(u, funcion, em, llamadas) {
 function gastoMes(cuenta, mes) {
   const A = ((db.iaCostes && db.iaCostes.meses) || {})[mes || mesIA()] || {}, F = A[cuenta] || {};
   return Object.values(F).reduce((t, x) => ({ eur: t.eur + (x.eur || 0), supuesto: t.supuesto + (x.eurSupuesto || 0), n: t.n + (x.n || 0) }), { eur: 0, supuesto: 0, n: 0 });
+}
+
+/* ---------- Coste de IA: lo que cobra Anthropic, llamada a llamada ----------
+   Distinto de los créditos (lo que compran los clientes) y del cómputo prudente de arriba (que sigue sirviendo para los
+   topes de la demostración y de la IA cubierta, sin cambios). Aquí:
+     · Cada respuesta de POST /v1/messages pasa por fetchIA (ia-registro.mjs), el fetch del único cliente de Anthropic del
+       servidor: con o sin flujo, reintentos incluidos. Se guarda la fecha UTC, la empresa (o «uso interno»), la función, la
+       cuenta, el modelo que devuelve Anthropic, el request-id, los tokens reales (entrada sin caché, salida, lectura y
+       escritura de caché con su reparto a 5 min y 1 h) y las búsquedas web. Nunca la pregunta, la respuesta ni claves.
+     · El coste en dólares sale de la tabla de tarifas con fechas (ia-registro.mjs; IA_TARIFAS_JSON para corregirla). Sin
+       uso en la respuesta o sin tarifa para ese modelo ese día, queda «pendiente de valorar» (null, nunca 0). Al arrancar se
+       vuelven a valorar los pendientes (por si se ha añadido la tarifa).
+     · La misma respuesta (mismo request-id) se apunta una sola vez; un reintento es otra petición y tiene su propio registro.
+     · Detalle de cada llamada IA_COSTE_DIAS_DETALLE días (180; como mucho IA_COSTE_MAX_DETALLE filas, 200.000) y totales
+       por día UTC, empresa, función y modelo IA_COSTE_DIAS_RESUMEN días (1.100).
+   Quién llama lo dice el contexto IA_CTX: conIA pone la cuenta, la empresa y la función; la administración, «uso interno».
+   Una llamada sin contexto (no hay ninguna hoy: ninguna tarea programada llama a la IA) quedaría como uso interno «sin
+   identificar», a la vista en la administración. */
+const IA_TARIFAS = cargarTarifas(env.IA_TARIFAS_JSON);
+if (IA_TARIFAS.error) console.error(IA_TARIFAS.error);
+const IA_CTX = new AsyncLocalStorage();
+const conCosteIA = (ctx, fn) => IA_CTX.run(Object.assign({}, IA_CTX.getStore() || {}, ctx), fn);
+const IA_COSTE_DIAS_DETALLE = num('IA_COSTE_DIAS_DETALLE', 180), IA_COSTE_MAX_DETALLE = num('IA_COSTE_MAX_DETALLE', 200000), IA_COSTE_DIAS_RESUMEN = num('IA_COSTE_DIAS_RESUMEN', 1100);
+function registrarLlamadaIA(info) {
+  const c = info.ctx || {}, fecha = info.fecha || now(), dia = fecha.slice(0, 10), m = info.mensaje, us = (m && m.uso) || {};
+  const interno = !!c.interno || !c.cuenta;
+  const v = valorar(IA_TARIFAS, { dia, modeloPedido: info.modeloPedido, mensaje: m, cortado: info.cortado });
+  const ok = IAR.insertar({
+    request_id: info.requestId || null, fecha, dia, cuenta: interno ? null : c.cuenta, empresa: interno ? null : c.empresa || 'principal',
+    funcion: c.funcion || 'sin-identificar', interno, modelo: (m && m.modelo) || null, modelo_pedido: info.modeloPedido || null, flujo: !!info.stream,
+    ent: us.ent || 0, sal: us.sal || 0, cr: us.cr || 0, cw: us.cw || 0, cw5: us.cw5 == null ? null : us.cw5, cw1: us.cw1 == null ? null : us.cw1, busq: us.busq || 0, img: info.imagenes || 0,
+    usd: v.usd, pendiente: v.pendiente, extra: { m, cortado: !!info.cortado, notas: v.notas }
+  });
+  if (ok && (!db.iaRegistroDesde || fecha < db.iaRegistroDesde)) { db.iaRegistroDesde = fecha; save(); }
+}
+const fetchIA = instrumentarFetch((...a) => fetch(...a), { registrar: registrarLlamadaIA, contexto: () => IA_CTX.getStore() || null, alFallar: (e) => console.error('Registro del coste de IA:', e.message) });
+// Pendientes que ya se pueden valorar (se ha añadido la tarifa de su modelo con IA_TARIFAS_JSON)
+function revalorarPendientesIA() {
+  let k = 0;
+  for (const r of IAR.pendientes()) {
+    const x = r.extra || {};
+    const v = valorar(IA_TARIFAS, { dia: r.dia, modeloPedido: r.modelo_pedido, mensaje: x.m || null, cortado: x.cortado });
+    if (v.usd != null) { IAR.valorada(r, v.usd, Object.assign({}, x, { notas: v.notas, revalorada: now() })); k++; }
+  }
+  if (k) console.log(`Coste de IA: ${k} llamadas pendientes valoradas con la tabla de tarifas actual.`);
+}
+try { revalorarPendientesIA(); } catch (e) { console.error('Coste de IA (revalorar pendientes):', e.message); }
+const purgarCosteIA = () => {
+  const dia = (d) => new Date(Date.now() - d * 864e5).toISOString().slice(0, 10);
+  try { const k = IAR.purgar(dia(IA_COSTE_DIAS_DETALLE), dia(IA_COSTE_DIAS_RESUMEN), IA_COSTE_MAX_DETALLE); if (k) console.log(`Coste de IA: ${k} filas antiguas borradas.`); } catch (e) { console.error('Purga del coste de IA:', e.message); }
+};
+
+/* ---------- Coste de IA según Anthropic (API de administración) ----------
+   Con ANTHROPIC_ADMIN_KEY (una clave de administración de la organización, distinta de ANTHROPIC_API_KEY) el servidor pide
+   a Anthropic el coste por día UTC de la clave de API «Atalaya producción» (ANTHROPIC_API_KEY_NOMBRE para otro nombre;
+   ANTHROPIC_API_KEY_ID para dar su identificador y no buscarla por nombre):
+     · GET /v1/organizations/api_keys (paginada con after_id) para encontrar la clave por su nombre;
+     · GET /v1/organizations/analytics/cost con api_key_ids[]=<clave>, group_by[]=api_key_id, time_bucket_width=1d,
+       order_by=time (beta analytics-usage-cost-2026-08-24): coste de esa clave por día. «list_amount» es el precio de lista
+       (comparable con la estimación de Atalaya) y «amount» el importe tras descuentos y antes de créditos; ambos en
+       céntimos de dólar. Como mucho 31 días por consulta; se pagina con page mientras has_more (un 410 obliga a empezar).
+     · data_refreshed_at marca hasta dónde están completos los datos (el corte). Un día solo cuenta como «reportado» si
+       termina antes del corte; sin datos (data_refreshed_at null) no es gasto cero.
+   Se consulta al arrancar (al minuto), cada IA_PROVEEDOR_HORAS horas (6) y cuando la administración lo pide (como mucho una
+   vez por minuto); se guarda el último resultado bueno con su corte. Nunca en cada vista de la página.
+   La administración también puede introducir a mano totales del proveedor por día, mes o tramo («introducido a mano»). Las
+   cifras de la auditoría del propietario se siembran una vez como «referencia de la auditoría» (se pueden corregir o quitar).
+   ANTHROPIC_ADMIN_BASE_URL cambia la dirección de la API de administración (las pruebas usan una simulada). */
+const ADMIN_IA_KEY = env.ANTHROPIC_ADMIN_KEY || '';
+const ADMIN_IA_URL = (env.ANTHROPIC_ADMIN_BASE_URL || env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com').replace(/\/+$/, '');
+const CLAVE_IA_NOMBRE = (env.ANTHROPIC_API_KEY_NOMBRE || 'Atalaya producción').trim();
+const IA_PROVEEDOR_HORAS = num('IA_PROVEEDOR_HORAS', 6);
+// Días hacia atrás que se piden (90; la API no da más de 365 ni nada anterior a 2026) y espera mínima entre consultas a mano
+const IA_PROVEEDOR_DIAS = Math.min(365, Math.max(1, num('IA_PROVEEDOR_DIAS', 90))), IA_PROVEEDOR_MIN_SEG = num('IA_PROVEEDOR_MIN_SEG', 60);
+const IA_ANALITICA_DESDE = '2026-01-01'; // la API de costes no da nada anterior
+const REFERENCIA_AUDITORIA = [
+  { id: 'aud-2026-11', tipo: 'mes', desde: '2026-11-01', hasta: '2026-11-30', usd: 0.49 },
+  { id: 'aud-2026-12-01-11', tipo: 'tramo', desde: '2026-12-01', hasta: '2026-12-11', usd: 6.05 },
+  { id: 'aud-2026-12-08', tipo: 'dia', desde: '2026-12-08', hasta: '2026-12-08', usd: 4.08 }
+];
+if (!db.iaProveedorSembrado) {
+  const L = (db.iaProveedorManual = Array.isArray(db.iaProveedorManual) ? db.iaProveedorManual : []);
+  REFERENCIA_AUDITORIA.forEach((x) => { if (!L.some((y) => y.id === x.id)) L.push(Object.assign({}, x, { origen: 'auditoria', nota: 'Cifra del proveedor al corte de la auditoría del propietario. Antes de existir el registro: sin atribuir.', creado: now() })); });
+  db.iaProveedorSembrado = now(); save();
+}
+const diaMas = (d, k) => new Date(Date.parse(d + 'T00:00:00Z') + k * 864e5).toISOString().slice(0, 10);
+async function adminIA(ruta, params) {
+  const q = new URLSearchParams();
+  Object.entries(params || {}).forEach(([k, v]) => { if (v == null || v === '') return; (Array.isArray(v) ? v : [v]).forEach((x) => q.append(k, String(x))); });
+  let r;
+  try {
+    r = await fetch(`${ADMIN_IA_URL}${ruta}${q.toString() ? '?' + q : ''}`, { headers: { 'x-api-key': ADMIN_IA_KEY, 'anthropic-version': '2026-10-21', 'anthropic-beta': 'analytics-usage-cost-2026-08-24', 'user-agent': 'Atalaya/2.2' }, signal: AbortSignal.timeout(20000) });
+  } catch (e) { throw fallo(502, 'No se ha podido conectar con la API de administración de Anthropic.'); }
+  let b = null; try { b = await r.json(); } catch { /* sin JSON */ }
+  if (!r.ok) { const e = fallo(502, `Anthropic ha respondido ${r.status}${b && b.error && b.error.message ? ': ' + String(b.error.message).slice(0, 200) : ''}`); e.http = r.status; throw e; }
+  return b || {};
+}
+async function claveProduccionIA() {
+  if (env.ANTHROPIC_API_KEY_ID) return { id: env.ANTHROPIC_API_KEY_ID.trim(), nombre: CLAVE_IA_NOMBRE, por: 'ANTHROPIC_API_KEY_ID' };
+  const todas = []; let after = null;
+  for (let i = 0; i < 50; i++) {
+    const p = await adminIA('/v1/organizations/api_keys', { limit: 100, after_id: after });
+    (p.data || []).forEach((k) => todas.push(k));
+    if (!p.has_more || !p.last_id) break;
+    after = p.last_id;
+  }
+  const norm = (x) => String(x || '').trim().toLowerCase();
+  let hay = todas.filter((k) => k.name === CLAVE_IA_NOMBRE);
+  if (!hay.length) hay = todas.filter((k) => norm(k.name) === norm(CLAVE_IA_NOMBRE));
+  if (!hay.length) throw fallo(404, `No hay ninguna clave de API llamada «${CLAVE_IA_NOMBRE}» en la organización.`);
+  if (hay.length > 1) { const activas = hay.filter((k) => k.status === 'active'); if (activas.length !== 1) throw fallo(409, `Hay ${hay.length} claves llamadas «${CLAVE_IA_NOMBRE}»: indique la buena en ANTHROPIC_API_KEY_ID.`); hay = activas; }
+  return { id: hay[0].id, nombre: hay[0].name, por: 'nombre' };
+}
+let consultandoIA = null;
+async function actualizarProveedorIA() {
+  if (!ADMIN_IA_KEY) return null;
+  if (consultandoIA) return consultandoIA;
+  consultandoIA = (async () => {
+    const P = (db.iaProveedor = db.iaProveedor && typeof db.iaProveedor === 'object' ? db.iaProveedor : { dias: {} });
+    P.intento = now();
+    try {
+      const clave = await claveProduccionIA();
+      const hoy = today(), ini = [diaMas(hoy, -(IA_PROVEEDOR_DIAS - 1)), IA_ANALITICA_DESDE].sort()[1];
+      const dias = {}; let corte = null, sinDatos = false;
+      // Tramos de 31 días como mucho; el final es hoy a las 00:00 UTC (los días en curso no están cerrados)
+      for (let a = ini; a < hoy; a = diaMas(a, 31)) {
+        const b = [diaMas(a, 31), hoy].sort()[0];
+        for (let intento = 0; intento < 3; intento++) {
+          const filas = []; let page = null, ref = null, roto = false;
+          try {
+            for (let i = 0; i < 100; i++) {
+              const p = await adminIA('/v1/organizations/analytics/cost', { starting_at: a + 'T00:00:00Z', ending_at: b + 'T00:00:00Z', time_bucket_width: '1d', 'group_by[]': 'api_key_id', 'api_key_ids[]': clave.id, order_by: 'time', order: 'asc', limit: 1000, page });
+              (p.data || []).forEach((x) => filas.push(x));
+              if (p.data_refreshed_at === null && !(p.data || []).length) sinDatos = true;
+              if (p.data_refreshed_at) ref = !ref || p.data_refreshed_at < ref ? p.data_refreshed_at : ref;
+              if (!p.has_more || !p.next_page) break;
+              page = p.next_page;
+            }
+          } catch (e) { if (e.http === 410 && intento < 2) roto = true; else throw e; }
+          if (roto) continue; // el cursor caducó porque llegaron datos nuevos: se empieza el tramo otra vez
+          filas.forEach((x) => {
+            const d = String(x.starting_at || '').slice(0, 10), c = x.cost || {};
+            if (!d) return;
+            const t = (dias[d] = dias[d] || { importe: 0, lista: 0 });
+            t.importe += (+c.amount || 0) / 100; t.lista += (+(c.list_amount != null ? c.list_amount : c.amount) || 0) / 100;
+          });
+          if (ref) corte = !corte || ref < corte ? ref : corte;
+          break;
+        }
+      }
+      // Días consultados sin filas y anteriores al corte: 0 $ reportados (sin uso de la clave ese día)
+      if (corte) for (let d = ini; d < hoy && diaMas(d, 1) <= corte.slice(0, 10); d = diaMas(d, 1)) if (!dias[d]) dias[d] = { importe: 0, lista: 0 };
+      const viejos = P.dias || {};
+      Object.keys(viejos).forEach((d) => { if (d < ini || d >= hoy) dias[d] = dias[d] || viejos[d]; });
+      Object.keys(dias).sort().slice(0, -400).forEach((d) => delete dias[d]);
+      Object.assign(P, { estado: 'ok', error: null, consultado: now(), corte: corte || P.corte || null, sinDatos: !corte && sinDatos, clave: { id: clave.id, nombre: clave.nombre, por: clave.por }, rango: { desde: ini, hasta: diaMas(hoy, -1) }, dias });
+    } catch (e) {
+      Object.assign(P, { estado: 'error', error: String(e.message || e).slice(0, 300), errorFecha: now() });
+      console.error('Coste de IA según Anthropic:', P.error);
+    }
+    save();
+    return P;
+  })();
+  try { return await consultandoIA; } finally { consultandoIA = null; }
+}
+if (ADMIN_IA_KEY) {
+  setTimeout(() => actualizarProveedorIA().catch(() => {}), 60e3).unref();
+  setInterval(() => actualizarProveedorIA().catch(() => {}), IA_PROVEEDOR_HORAS * 3600e3).unref();
+}
+function estadoProveedorIA() {
+  const P = db.iaProveedor || {};
+  const base = { claveNombre: CLAVE_IA_NOMBRE, endpoint: 'GET /v1/organizations/analytics/cost (api_key_ids[], 1d)', comparacion: 'Precio de lista (list_amount) frente a la estimación de Atalaya; el importe tras descuentos (amount) va aparte. Ambos antes de créditos.' };
+  if (!ADMIN_IA_KEY) return Object.assign(base, { estado: 'sin-configurar', mensaje: 'Falta ANTHROPIC_ADMIN_KEY en el servidor: no se consultan las cifras de Anthropic. Puede introducirlas a mano.', corte: P.corte || null, consultado: P.consultado || null });
+  return Object.assign(base, { estado: P.estado || 'pendiente', mensaje: P.estado === 'error' ? P.error : P.estado === 'ok' ? null : 'Aún no se ha consultado.', corte: P.corte || null, consultado: P.consultado || null, errorFecha: P.errorFecha || null, sinDatos: !!P.sinDatos, clave: P.clave || null, rango: P.rango || null });
+}
+
+/* ---------- Resumen para la administración («Coste de IA») ---------- */
+const FUNCIONES_IA = { chat: 'Asistente', guia: 'Guía y navegación', mapa: 'Mapa societario', escucha: 'Auditoría integral (escucha)', extract: 'Extracción de documentos', mercado: 'Agente de mercado', revision: 'Revisión del sistema (administración)', 'sin-identificar': 'Sin identificar' };
+function empresaNombreIA(cuenta, empresa) {
+  const u = db.users.find((x) => x.id === cuenta);
+  if (!u) return { nombre: 'Cuenta borrada', email: '', demo: false };
+  let nombre = u.empresa || u.nombre || u.email;
+  try { const reg = D.get(u.id, 'empresas'), e = reg && Array.isArray(reg.lista) ? reg.lista.find((x) => x && x.id === empresa) : null; if (e && e.nombre) nombre = e.nombre; else if (empresa !== 'principal') nombre = e ? empresa : 'Empresa borrada'; } catch { /* sin registro de empresas */ }
+  return { nombre, email: u.email, demo: !!u.demo };
+}
+const sumaIA = (L) => L.reduce((t, x) => ({ n: t.n + x.n, ent: t.ent + x.ent, sal: t.sal + x.sal, cr: t.cr + x.cr, cw: t.cw + x.cw, busq: t.busq + x.busq, img: t.img + x.img, usd: t.usd + x.usd, pendientes: t.pendientes + x.pendientes }), { n: 0, ent: 0, sal: 0, cr: 0, cw: 0, busq: 0, img: 0, usd: 0, pendientes: 0 });
+function agrupaIA(filas, clave, extra) {
+  const g = new Map();
+  filas.forEach((x) => { const k = clave(x); if (!g.has(k)) g.set(k, []); g.get(k).push(x); });
+  return Array.from(g, ([k, L]) => Object.assign({ clave: k }, extra(L[0]), sumaIA(L))).sort((a, b) => b.usd - a.usd || b.n - a.n);
+}
+function proveedorDia(d) {
+  const P = db.iaProveedor || {}, a = P.dias && P.dias[d], corteDia = P.corte ? P.corte.slice(0, 10) : null;
+  const m = (db.iaProveedorManual || []).find((x) => x.tipo === 'dia' && x.desde === d);
+  // La API manda; si además hay una cifra a mano o de la auditoría para ese día, va al lado para contrastarla
+  if (ADMIN_IA_KEY && a && corteDia && d < corteDia) return { usd: a.lista, importe: a.importe, origen: 'api', referencia: m ? { usd: m.usd, origen: m.origen } : null };
+  return m ? { usd: m.usd, importe: m.usd, origen: m.origen, id: m.id } : null;
+}
+function resumenCosteIA(desde, hasta) {
+  const filas = IAR.dias(desde, hasta);
+  const total = sumaIA(filas);
+  const interno = (x) => !x.cuenta;
+  const porEmpresa = agrupaIA(filas, (x) => (interno(x) ? 'interno' : x.cuenta + '/' + x.empresa), (x) => (interno(x) ? { interno: true, nombre: 'Uso interno', email: '', cuenta: null, empresa: null } : Object.assign({ interno: false, cuenta: x.cuenta, empresa: x.empresa }, empresaNombreIA(x.cuenta, x.empresa))));
+  const porFuncion = agrupaIA(filas, (x) => x.funcion, (x) => ({ funcion: x.funcion, nombre: FUNCIONES_IA[x.funcion] || x.funcion }));
+  const porModelo = agrupaIA(filas, (x) => x.modelo, (x) => ({ modelo: x.modelo, conTarifa: !!tarifaDe(IA_TARIFAS, x.modelo, hasta) }));
+  const porEmpresaFuncion = agrupaIA(filas, (x) => (interno(x) ? 'interno' : x.cuenta + '/' + x.empresa) + '|' + x.funcion, (x) => Object.assign({ funcion: x.funcion, funcionNombre: FUNCIONES_IA[x.funcion] || x.funcion }, interno(x) ? { interno: true, nombre: 'Uso interno', email: '', cuenta: null, empresa: null } : Object.assign({ interno: false, cuenta: x.cuenta, empresa: x.empresa }, empresaNombreIA(x.cuenta, x.empresa))));
+  // Comparación por día UTC con lo que dice Anthropic (API o a mano)
+  const porDia = new Map(); filas.forEach((x) => { const t = porDia.get(x.dia) || []; t.push(x); porDia.set(x.dia, t); });
+  const corteDia = db.iaProveedor && db.iaProveedor.corte ? db.iaProveedor.corte.slice(0, 10) : null;
+  const dias = [];
+  for (let d = hasta; d >= desde && dias.length < 400; d = diaMas(d, -1)) {
+    const s = sumaIA(porDia.get(d) || []), rep = proveedorDia(d);
+    if (!s.n && !rep) continue;
+    dias.push({ dia: d, estimado: s.usd, llamadas: s.n, pendientes: s.pendientes, reportado: rep ? rep.usd : null, importe: rep ? rep.importe : null, origen: rep ? rep.origen : null, referencia: (rep && rep.referencia) || null, diferencia: rep ? rep.usd - s.usd : null, despuesDelCorte: !!(ADMIN_IA_KEY && corteDia && d >= corteDia), antesDelRegistro: !db.iaRegistroDesde || d < db.iaRegistroDesde.slice(0, 10) });
+  }
+  const conRep = dias.filter((x) => x.reportado != null);
+  const reportado = conRep.length ? { usd: conRep.reduce((t, x) => t + x.reportado, 0), estimadoMismosDias: conRep.reduce((t, x) => t + x.estimado, 0), dias: conRep.length } : null;
+  if (reportado) reportado.sinAtribuir = reportado.usd - reportado.estimadoMismosDias;
+  // Totales del proveedor introducidos a mano y referencias de la auditoría, con la estimación de Atalaya en su periodo
+  const manual = (db.iaProveedorManual || []).slice().sort((a, b) => (b.desde || '').localeCompare(a.desde || '') || (a.tipo === 'dia') - (b.tipo === 'dia')).map((x) => {
+    const est = sumaIA(IAR.dias(x.desde, x.hasta));
+    return Object.assign({}, x, { estimado: est.usd, llamadas: est.n, pendientes: est.pendientes, diferencia: x.usd - est.usd, antesDelRegistro: !db.iaRegistroDesde || x.desde < db.iaRegistroDesde.slice(0, 10), enPeriodo: x.hasta >= desde && x.desde <= hasta });
+  });
+  const recientes = IAR.llamadas(desde, hasta, 60).map((r) => ({
+    fecha: r.fecha, requestId: r.request_id, modelo: r.modelo, funcion: r.funcion, funcionNombre: FUNCIONES_IA[r.funcion] || r.funcion, flujo: !!r.flujo,
+    ent: r.ent, sal: r.sal, cr: r.cr, cw: r.cw, cw5: r.cw5, cw1: r.cw1, busq: r.busq, img: r.img, usd: r.usd, pendiente: r.pendiente, notas: (r.extra && r.extra.notas) || [],
+    empresa: r.interno || !r.cuenta ? { interno: true, nombre: 'Uso interno' } : Object.assign({ interno: false, cuenta: r.cuenta, empresa: r.empresa }, empresaNombreIA(r.cuenta, r.empresa))
+  }));
+  const cubiertas = db.users.filter((u) => u.iaCubierta).map((u) => ({ cuenta: u.id, nombre: u.nombre || u.email, email: u.email, iaCubierta: u.iaCubierta, gastoMes: gastoMes(u.id) }));
+  return {
+    periodo: { desde, hasta }, registroDesde: db.iaRegistroDesde || null, total, reportado, porEmpresa, porFuncion, porModelo, porEmpresaFuncion, dias, manual, recientes, cubiertas,
+    proveedor: estadoProveedorIA(), eurUsd: EUR_USD,
+    tarifas: { comprobadas: IA_TARIFAS.comprobadas, fuente: IA_TARIFAS.fuente, error: IA_TARIFAS.error, modelos: IA_TARIFAS.modelos, busquedaWeb: IA_TARIFAS.busquedaWeb, geoUS: IA_TARIFAS.geoUS }
+  };
 }
 /* ---------- IA cubierta por Atalaya ----------
    La administración puede cubrir el uso de IA de una cuenta concreta (u.iaCubierta = { activa, topeEurMes, desde, nota }),
@@ -1424,7 +1727,9 @@ async function conIA(u, funcion, peso, chars, fn, req) {
     if (gasto.usd > 0) { const eur = gasto.usd / EUR_USD; d.eur = Math.round(((d.eur || 0) + eur) * 1e4) / 1e4; u.iaEurTotal = Math.round(((u.iaEurTotal || 0) + eur) * 1e4) / 1e4; save(); }
     anotarCostes(u, funcion, em || (req ? empresaIA(u, req) : null), gasto.llamadas.splice(0));
   };
-  try { const r = await IA_GASTO.run(gasto, fn); apuntar(); return r; } catch (e) {
+  // Quién hace la llamada, para el registro del coste de IA (cuenta, empresa y función)
+  const ctx = { cuenta: u.id, empresa: em || (req ? empresaIA(u, req) : 'principal'), funcion };
+  try { const r = await IA_CTX.run(ctx, () => IA_GASTO.run(gasto, fn)); apuntar(); return r; } catch (e) {
     apuntar(); // lo que llegó a responder la API se ha gastado, aunque la consulta falle después
     // Créditos: si la consulta falla, por lo que sea, se devuelven (se suma lo cobrado; nunca se vuelve a un saldo anterior)
     if (cargo) { u.creditosIA = r2((+u.creditosIA || 0) + cargo); movCreditos(u, cargo, 'Devolución: la consulta no se completó', { empresa: em, funcion }); save(); }
@@ -1809,14 +2114,15 @@ route('GET', /^\/api\/admin\/revision$/, async () => revisionSistema(), { admin:
 route('POST', /^\/api\/admin\/revision\/ia$/, async (req, res, body) => {
   const r = revisionSistema();
   const pregunta = String((body && body.pregunta) || '').slice(0, 1500);
-  const msg = await ask({
+  // Llamada de la administración: uso interno (no es de ninguna empresa cliente)
+  const msg = await conCosteIA({ funcion: 'revision', interno: true }, () => ask({
     max_tokens: 4000,
     output_config: { effort: 'medium' },
     system: `Es el técnico de guardia de Atalaya 360°, una aplicación web de Business Avance para pymes (Node 22, SQLite, Docker, Caddy, copias externas).
 Recibe la revisión automática del servidor en JSON (solo recuentos y estados, sin datos personales). Escriba para el administrador, que no es informático: de usted, en castellano de España, frases cortas, sin superlativos y sin tablas.
 Estructura: 1) Estado general en una o dos frases. 2) Qué corregir, de lo más urgente a lo menos, con el paso exacto (variable, orden o pantalla) y por qué importa. 3) Qué vigilar esta semana. No invente datos que no estén en la revisión; si algo no se puede saber con ella, dígalo y diga cómo comprobarlo.`,
     messages: [{ role: 'user', content: `Revisión del ${r.fecha}:\n${JSON.stringify(r).slice(0, 30000)}${pregunta ? `\n\nPregunta del administrador: ${pregunta}` : ''}` }],
-  });
+  }));
   return { revision: r, informe: textOf(msg) };
 }, { admin: true });
 route('POST', /^\/api\/admin\/configurar$/, async (req, res, body) => {
@@ -2344,8 +2650,8 @@ route('POST', /^\/api\/admin\/users\/([\w-]+)\/ia-cubierta$/, async (req, res, b
   save();
   return { user: adminDe(u) };
 }, { admin: true });
-// Costes de IA: por cuenta y función, del mes actual y del anterior, con el gasto de las cuentas cubiertas frente a su tope
-// y las últimas llamadas. Los euros son estimados con la tabla de precios del servidor (no son la factura de Anthropic).
+// Cómputo de los topes por cuenta y función, del mes actual y del anterior, con el gasto de las cuentas cubiertas frente a
+// su tope. Se mantiene para los topes y las integraciones; la administración enseña «Coste de IA» (GET /api/admin/ia-coste).
 route('GET', /^\/api\/admin\/ia-costes$/, async () => {
   const C = db.iaCostes || {}, M = C.meses || {}, mes = mesIA(), d = new Date(Date.parse(mes + '-01')); d.setUTCMonth(d.getUTCMonth() - 1);
   const meses = [mes, d.toISOString().slice(0, 7)];
@@ -2359,6 +2665,59 @@ route('GET', /^\/api\/admin\/ia-costes$/, async () => {
   });
   const cubiertas = db.users.filter((u) => u.iaCubierta).map((u) => Object.assign(quien(u.id), { iaCubierta: u.iaCubierta, gasto: meses.map((k) => Object.assign({ mes: k }, gastoMes(u.id, k))) }));
   return { meses: porMes, cubiertas, recientes: (C.recientes || []).slice(-60).reverse().map((x) => Object.assign({}, x, quien(x.cuenta))), precios: { modelos: IA_PRECIO_MODELO, eurUsd: EUR_USD } };
+}, { admin: true });
+/* Coste de IA (lo que cobra Anthropic): periodo en días UTC (desde y hasta, inclusive; por defecto, el mes en curso),
+   total, desglose por empresa (y uso interno), por función y por modelo, pendientes de valorar, comparación por día con
+   lo que dice Anthropic y los totales introducidos a mano. Solo la administración. */
+const diaOk = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) && !isNaN(Date.parse(d + 'T00:00:00Z'));
+route('GET', /^\/api\/admin\/ia-coste$/, async (req) => {
+  const q = new URL(req.url, 'http://x').searchParams, hoy = today();
+  let desde = diaOk(q.get('desde')) ? q.get('desde') : hoy.slice(0, 8) + '01', hasta = diaOk(q.get('hasta')) ? q.get('hasta') : hoy;
+  if (hasta < desde) [desde, hasta] = [hasta, desde];
+  if (hasta > diaMas(desde, 399)) desde = diaMas(hasta, -399);
+  return resumenCosteIA(desde, hasta);
+}, { admin: true });
+// Consultar ahora a Anthropic (como mucho una vez cada IA_PROVEEDOR_MIN_SEG segundos, 60)
+route('POST', /^\/api\/admin\/ia-coste\/proveedor$/, async (req) => {
+  if (!ADMIN_IA_KEY) throw fallo(409, 'Falta ANTHROPIC_ADMIN_KEY en el servidor: no se puede consultar a Anthropic. Puede introducir las cifras a mano.');
+  const P = db.iaProveedor || {};
+  if (P.intento && Date.now() - Date.parse(P.intento) < IA_PROVEEDOR_MIN_SEG * 1e3) return { proveedor: estadoProveedorIA(), espera: true };
+  await actualizarProveedorIA();
+  anotarActividad(req, 'ia.coste.proveedor', null, { nota: `Consulta a Anthropic: ${db.iaProveedor && db.iaProveedor.estado}` });
+  return { proveedor: estadoProveedorIA() };
+}, { admin: true });
+// Totales del proveedor introducidos a mano: por día, por mes o por tramo de días, en dólares
+function manualIA(body, antes) {
+  const tipo = ['dia', 'mes', 'tramo'].includes(body.tipo) ? body.tipo : antes ? antes.tipo : null;
+  if (!tipo) throw fallo(400, 'Indique si la cifra es de un día, de un mes o de un tramo de días.');
+  let desde = body.desde != null ? String(body.desde) : antes && antes.desde, hasta = body.hasta != null ? String(body.hasta) : antes && antes.hasta;
+  if (tipo === 'mes') { const m = String(body.mes || (desde || '').slice(0, 7)); if (!/^\d{4}-\d{2}$/.test(m)) throw fallo(400, 'Mes no válido (AAAA-MM).'); desde = m + '-01'; hasta = diaMas(new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 1)).toISOString().slice(0, 10), -1); }
+  if (tipo === 'dia') hasta = desde;
+  if (!diaOk(desde) || !diaOk(hasta) || hasta < desde) throw fallo(400, 'Fechas no válidas (días UTC, AAAA-MM-DD).');
+  const usd = +String(body.usd != null ? body.usd : antes ? antes.usd : '').replace(',', '.');
+  if (!isFinite(usd) || usd < 0 || usd > 1e7) throw fallo(400, 'Importe no válido (dólares, por ejemplo 4,08).');
+  return { tipo, desde, hasta, usd, nota: String(body.nota != null ? body.nota : (antes && antes.nota) || '').trim().slice(0, 300) };
+}
+route('POST', /^\/api\/admin\/ia-coste\/manual$/, async (req, res, body) => {
+  const x = Object.assign({ id: nid('pm') }, manualIA(body), { origen: 'manual', creado: now() });
+  (db.iaProveedorManual = Array.isArray(db.iaProveedorManual) ? db.iaProveedorManual : []).push(x); save();
+  anotarActividad(req, 'ia.coste.manual', null, { despues: x, nota: `Coste de Anthropic introducido a mano: ${x.usd} $ (${x.desde}${x.hasta !== x.desde ? ' a ' + x.hasta : ''})` });
+  return { manual: x };
+}, { admin: true });
+route('POST', /^\/api\/admin\/ia-coste\/manual\/([\w-]{1,40})$/, async (req, res, body, me, m) => {
+  const L = db.iaProveedorManual || [], i = L.findIndex((x) => x.id === m[1]);
+  if (i < 0) throw fallo(404, 'Esa cifra ya no existe.');
+  const antes = L[i], x = Object.assign({}, antes, manualIA(body, antes), { editado: now() });
+  L[i] = x; save();
+  anotarActividad(req, 'ia.coste.manual', null, { antes, despues: x, nota: 'Cifra de Anthropic corregida' });
+  return { manual: x };
+}, { admin: true });
+route('DELETE', /^\/api\/admin\/ia-coste\/manual\/([\w-]{1,40})$/, async (req, res, body, me, m) => {
+  const L = db.iaProveedorManual || [], x = L.find((y) => y.id === m[1]);
+  if (!x) throw fallo(404, 'Esa cifra ya no existe.');
+  db.iaProveedorManual = L.filter((y) => y.id !== m[1]); save();
+  anotarActividad(req, 'ia.coste.manual', null, { antes: x, nota: 'Cifra de Anthropic quitada' });
+  return { ok: true };
 }, { admin: true });
 // Borrar una cuenta borra todo lo suyo: datos, análisis de mercado, sesiones, enlaces de contraseña, invitaciones
 // (con sus respuestas), solicitudes de contacto con su correo y uso de IA (va en la propia cuenta).
@@ -3097,7 +3456,7 @@ route('POST', /^\/api\/chat$/, async (req, res, body, u) => {
   // Plan Mapa societario: el asistente solo responde dentro del propio mapa
   if (u.plan === 'mapa' && pagina !== 'mapa') throw fallo(403, MSG_PLAN_MAPA);
   const params = { system: SYSTEM_CHAT + (pagina ? `\nEl usuario está ahora en: ${pagina}.` : ''), tools, messages, output_config: { effort: 'low' } };
-  const r = await conIA(u, 'chat', guia ? PESO_GUIA : 1, largo + JSON.stringify(tools).length, () => (guia ? askGuia(params) : ask(params)), req);
+  const r = await conIA(u, 'chat', guia ? PESO_GUIA : 1, largo + JSON.stringify(tools).length, () => (guia ? conCosteIA({ funcion: 'guia' }, () => askGuia(params)) : ask(params)), req);
   return { content: r.content, stop_reason: r.stop_reason };
 });
 
@@ -3540,6 +3899,7 @@ const purgarInvitaciones = () => {
 // El registro de actividad se conserva ACTIVIDAD_DIAS (730 por defecto) y después se borra
 const purgar = () => {
   purgarInvitaciones();
+  purgarCosteIA();
   try { const n = ACT.purgar(new Date(Date.now() - ACTIVIDAD_DIAS * 864e5).toISOString()); if (n) console.log(`Registro de actividad: ${n} entradas de más de ${ACTIVIDAD_DIAS} días borradas.`); } catch (e) { console.error('Purga del registro de actividad:', e.message); }
 };
 purgar();

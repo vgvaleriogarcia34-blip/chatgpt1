@@ -75,9 +75,9 @@ export function arrancarIAEscrituras(tabla) {
       else if (/escritura notarial/i.test(t)) out = JSON.stringify(typeof tabla[arch] === 'function' ? tabla[arch]({ parte, texto: t, imagenes }) : tabla[arch] || { sociedad: null, resumen: 'Sin datos.' });
       else if (/SOLO JSON|Devuelve SOLO/i.test(t)) out = '{}';
       else out = 'Respuesta de prueba del asistente: sin datos reales.';
-      const lento = tabla.__espera || 0;
+      const lento = tabla.__espera || 0, rid = 'req_escritura_' + peticiones.length; // uno distinto por respuesta, aunque lleguen a la vez
       setTimeout(() => {
-        res.writeHead(200, { 'Content-Type': 'application/json', 'request-id': 'req_prueba' });
+        res.writeHead(200, { 'Content-Type': 'application/json', 'request-id': rid });
         res.end(JSON.stringify({ id: 'msg_prueba_' + peticiones.length, type: 'message', role: 'assistant', model: body.model || 'modelo-prueba', content: [{ type: 'text', text: out }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: Math.ceil(b.length / 4), output_tokens: Math.ceil(out.length / 4) } }));
       }, lento);
     });

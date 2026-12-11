@@ -5,7 +5,8 @@
 # ni datos reales. Necesita Node 22 (node:sqlite), las dependencias del servidor (cd server && npm install) y Playwright
 # con Chromium. Imprime «TODO OK» o «FALLOS» por suite y sale con 1 si alguna falla.
 # Uso: bash pruebas/todo.sh            (CAPTURAS=<carpeta> también deja las capturas del mapa en esa carpeta;
-#      PLANES_CAPTURAS=<carpeta> deja las de los planes; CREDITOS_CAPTURAS=<carpeta>, las de los créditos de IA; ROLES_CAPTURAS=<carpeta>, las de «¿Quién es quién?»)
+#      PLANES_CAPTURAS=<carpeta> deja las de los planes; CREDITOS_CAPTURAS=<carpeta>, las de los créditos de IA; ROLES_CAPTURAS=<carpeta>, las de «¿Quién es quién?»;
+#      COSTE_CAPTURAS=<carpeta>, las de «Coste de IA» en la administración)
 set -u
 cd "$(dirname "$0")/.."
 export LANG="${LANG:-C.UTF-8}"
@@ -19,7 +20,7 @@ suite() {
 }
 sintaxis() {
   local mal=0
-  for f in server/server.mjs server/generar-semilla-demo.mjs js/*.js js/*/*.js pruebas/*.mjs pruebas/*/*.mjs; do
+  for f in server/server.mjs server/ia-registro.mjs server/generar-semilla-demo.mjs js/*.js js/*/*.js pruebas/*.mjs pruebas/*/*.mjs; do
     node --check "$f" || { echo "Sintaxis: $f"; mal=1; }
   done
   return $mal
@@ -31,6 +32,8 @@ suite "Servidor: qué abre cada plan (Mapa societario, Grupos, Consultora, Profe
 suite "Servidor: créditos extra de IA (solo por encima de las cuotas, devolución, demostración, administración, compra apagada, aviso de Stripe)" node --test pruebas/servidor-creditos.test.mjs
 suite "Servidor: IA cubierta por Atalaya (sin cuotas ni créditos, tope en euros, solo administración, nunca la demostración) y registro de costes de IA" node --test pruebas/servidor-ia-cubierta.test.mjs
 suite "Servidor: parada ordenada (SIGTERM en un despliegue: lo que está en curso termina, se guarda y sale; con tope de espera)" node --test pruebas/servidor-apagado.test.mjs
+suite "Coste de IA sin servidor: fetch instrumentado con el SDK real (normal, caché, flujo, flujo cortado, reintento), tarifas con fechas, pendientes, rechazos y modelo de reserva" node --test pruebas/coste-ia-registro.test.mjs
+suite "Servidor: Coste de IA (cada llamada una vez, empresa o uso interno, pendientes, cifras de Anthropic por API o a mano, referencias de la auditoría, reinicio, solo administración)" node --test pruebas/servidor-coste-ia.test.mjs
 suite "Navegador: humo de todos los mundos y navegación" node pruebas/navegador/humo.mjs
 suite "Navegador: Mapa societario de principio a fin" node pruebas/navegador/mapa.mjs
 suite "Navegador: página del Mapa societario" node pruebas/navegador/portada.mjs
@@ -43,6 +46,7 @@ suite "Navegador: lectura en bloque del Mapa societario (Leer todas, pausa sin I
 suite "Navegador: lectura completa de escrituras largas (por partes, sin perder nada, pausa sin releer), estado de cada escritura, ayuda «?» y costes de IA" node pruebas/navegador/mapa-lectura-completa.mjs
 suite "Navegador: crear el mapa sin cortes (sin conexión: reintento, mensaje llano, seguir sin duplicar), «Ver el mapa», gestión interna automática y lectura por partes" node pruebas/navegador/mapa-crear.mjs
 suite "Navegador: carpeta de la empresa (primer acceso, reparto por destino, cartera, plan Mapa, demostración, 390 px)" node pruebas/navegador/carpeta-empresa.mjs
+suite "Navegador: Coste de IA en la administración (totales, desglose, estimado frente a reportado por día, referencias, cifra a mano, 390 px)" node pruebas/navegador/coste-ia.mjs
 suite "Navegador: créditos extra de IA (saldo, historial, aviso de límite con y sin compra, contador del mapa, administración)" node pruebas/navegador/creditos.mjs
 if [ -n "${CAPTURAS:-}" ]; then suite "Capturas en $CAPTURAS" node pruebas/navegador/capturas.mjs "$CAPTURAS"; fi
 echo

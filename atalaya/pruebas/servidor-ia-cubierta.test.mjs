@@ -20,7 +20,7 @@ function iaCara() {
       let body = {}; try { body = JSON.parse(b || '{}'); } catch (e) { /* vacío */ }
       pedidas.push(body.model);
       const raro = /MODELO_RARO/.test(b), fechado = /MODELO_FECHADO/.test(b);
-      res.writeHead(200, { 'Content-Type': 'application/json', 'request-id': 'req_prueba' });
+      res.writeHead(200, { 'Content-Type': 'application/json', 'request-id': 'req_cubierta_' + pedidas.length });
       res.end(JSON.stringify({ id: 'msg_prueba', type: 'message', role: 'assistant', model: raro ? 'modelo-sin-precio-prueba' : fechado ? body.model + '-20261201' : body.model, content: [{ type: 'text', text: '{"ok":true}' }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 1000000, output_tokens: 1000, cache_creation_input_tokens: 10, cache_read_input_tokens: 20 } }));
     });
   });

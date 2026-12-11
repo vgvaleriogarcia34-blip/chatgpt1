@@ -261,6 +261,20 @@ Una cuenta para enseñar Atalaya 360° en reuniones y ferias, con empresas ficti
 
 **Coste de la IA (supuestos del tope en euros).** El coste de cada consulta se calcula con el uso de tokens que devuelve la API: entrada a 4 $ por millón de tokens (la de caché, leída o escrita, se cuenta igual, por prudencia), salida a 20 $ por millón y búsquedas web a 10 $ cada mil; se divide entre `EUR_USD`. Si la respuesta no trae el uso, se estima a lo alto: un token por cada 3 caracteres enviados más la salida máxima pedida (16.000 tokens = 0,32 $) y las búsquedas que permita la herramienta. Orientativamente, una pregunta al asistente con el contexto de la página (unos 20.000 tokens de entrada y 600 de salida) cuesta unos 0,09 $ (0,08 €), y una actualización del agente de mercado (dos peticiones con hasta 16 búsquedas) entre 0,30 y 0,60 $. Con 1,5 € al día caben unas 15-20 preguntas al asistente. Al llegar al tope, la aplicación dice: «Por hoy se ha alcanzado el uso de IA previsto para la demostración. Vuelve a estar disponible mañana.» El gasto del día se ve en la ficha de la demostración.
 
+**Coste de IA (lo que cobra Anthropic).** Distinto del cómputo de los topes de arriba, que no cambia. Cada llamada a Anthropic queda en el registro con su uso real y su coste en dólares según la tabla de tarifas con fechas de `server/ia-registro.mjs`; la administración lo ve en «Coste de IA», con la comparación por día UTC frente a lo que reporta Anthropic.
+
+| Variable | Por defecto | Qué hace |
+|---|---|---|
+| `ANTHROPIC_ADMIN_KEY` (**secreta**) | — | Clave de administración de la organización de Anthropic (la crea un administrador de la organización en la Claude Console), distinta de `ANTHROPIC_API_KEY`. Solo la usa el servidor, para leer el coste por día de la clave de producción (`GET /v1/organizations/analytics/cost`, filtrado por esa clave). Sin ella, «Coste de IA» dice «sin configurar» y admite cifras a mano. |
+| `ANTHROPIC_API_KEY_NOMBRE` | `Atalaya producción` | Nombre de la clave de API cuyo coste se compara (se busca en `GET /v1/organizations/api_keys`). |
+| `ANTHROPIC_API_KEY_ID` | — | Identificador de esa clave (`apikey_…`), si se prefiere no buscarla por nombre o hay varias con el mismo nombre. |
+| `ANTHROPIC_ADMIN_BASE_URL` | la de la API | Dirección de la API de administración (solo para pruebas). |
+| `IA_PROVEEDOR_HORAS` · `IA_PROVEEDOR_DIAS` · `IA_PROVEEDOR_MIN_SEG` | `6` · `90` · `60` | Cada cuántas horas se consulta a Anthropic, cuántos días hacia atrás (como mucho 365) y la espera mínima entre consultas pedidas a mano. |
+| `IA_TARIFAS_JSON` | — | Añade o corrige tarifas sin tocar el código: `{"modelos":[{"modelo":"…","desde":"AAAA-MM-DD","hasta":null,"entrada":…,"salida":…,"lectura":…,"escritura5m":…,"escritura1h":…}],"busquedaWeb":[{"desde":null,"usd":0.01}]}` (dólares por millón de tokens). Al arrancar se valoran las llamadas pendientes que ya tengan tarifa. |
+| `IA_COSTE_DIAS_DETALLE` · `IA_COSTE_MAX_DETALLE` · `IA_COSTE_DIAS_RESUMEN` | `180` · `200000` · `1100` | Cuánto se guarda: detalle por llamada (días y filas) y totales por día. |
+
+La migración 3 de la base añade las tablas `ia_llamadas` e `ia_dias`. Una versión anterior del servidor no arranca con una base ya migrada: para volver atrás, restaure la copia de la base anterior al despliegue.
+
 **Comprobación**
 - [ ] `DEMO_PASSWORD` puesta como secreta en Coolify; tras desplegar, la consola dice «Cuenta de demostración creada: demo@businessavance.es».
 - [ ] Entrar con ella en `/acceso.html`: aviso de demostración, cartera con seis empresas cliente y ninguna petición de tarjeta.

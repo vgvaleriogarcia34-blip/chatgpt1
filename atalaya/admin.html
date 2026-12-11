@@ -51,11 +51,21 @@
     <div id="revInf" class="small"></div>
   </div>
   <div class="glass pad mt stack" id="iaCosBox" hidden>
-    <div class="row" style="flex-wrap:wrap"><h4>Costes de IA</h4><span class="spacer"></span><select id="iaCosMes" aria-label="Mes"></select><button class="btn ghost small" id="iaCosOk">Actualizar</button></div>
-    <p class="small muted" style="margin:0">Uso real de la API de IA por cuenta y función (tokens de entrada y salida, imágenes) y su coste estimado en euros con la tabla de precios del servidor. Sirve para medir y decidir precios; no es la factura del proveedor. Las cuentas con la IA cubierta aparecen con su gasto frente a su tope.</p>
-    <div id="iaCosCub" class="small"></div>
+    <div class="row" style="flex-wrap:wrap"><h4>Coste de IA</h4><span class="spacer"></span><select id="iaCosMes" aria-label="Periodo"></select><label class="small">Desde <input class="input" type="date" id="iaCosDesde"></label><label class="small">Hasta <input class="input" type="date" id="iaCosHasta"></label><button class="btn ghost small" id="iaCosOk">Actualizar</button></div>
+    <p class="small muted" style="margin:0">Lo que cobra Anthropic por la IA de Atalaya, llamada a llamada: tokens reales de cada respuesta valorados con la tarifa de su modelo ese día. No son los créditos de IA (lo que compran los clientes). Importes en dólares (USD) y días UTC; los euros son aproximados.</p>
+    <div class="kpis" id="iaCosKpi" style="margin-top:6px"></div>
+    <div id="iaCosProv" class="small"></div>
+    <div class="grid cols-2" id="iaCosDesg"></div>
+    <h5 style="margin:6px 0 0">Por empresa y función</h5>
     <div class="table-wrap" id="iaCosTabla"></div>
+    <h5 style="margin:6px 0 0">Estimado por Atalaya frente a reportado por Anthropic, por día (UTC)</h5>
+    <div class="table-wrap" id="iaCosDias"></div>
+    <h5 style="margin:6px 0 0">Cifras de Anthropic introducidas a mano y referencias</h5>
+    <div class="table-wrap" id="iaCosMan"></div>
+    <form class="row" id="iaCosManF" style="flex-wrap:wrap;align-items:flex-end;gap:10px"><label class="small">Periodo<select class="input" id="iaManTipo"><option value="dia">Un día</option><option value="mes">Un mes</option><option value="tramo">Un tramo de días</option></select></label><label class="small">Desde (o día)<input class="input" type="date" id="iaManDesde" required></label><label class="small" id="iaManHastaL">Hasta<input class="input" type="date" id="iaManHasta"></label><label class="small">Importe (USD)<input class="input" id="iaManUsd" inputmode="decimal" placeholder="4,08" style="max-width:110px" required></label><label class="small" style="flex:1;min-width:min(200px,100%)">Nota<input class="input" id="iaManNota" maxlength="300" placeholder="De dónde sale la cifra"></label><button class="btn">Añadir la cifra</button></form><p class="small" id="iaManMsg" style="margin:0"></p>
+    <div id="iaCosCub" class="small"></div>
     <details class="small"><summary>Últimas llamadas</summary><div class="table-wrap" id="iaCosRec"></div></details>
+    <details class="small"><summary>Tarifas que se aplican</summary><div class="table-wrap" id="iaCosTar"></div></details>
   </div>
   <div class="glass pad mt stack" id="actBox" hidden>
     <div class="row" style="flex-wrap:wrap"><h4>Registro de actividad</h4><span class="spacer"></span><input class="input" id="aq" placeholder="Correo, autor o acción" aria-label="Buscar en el registro" style="min-width:min(200px,100%)"><select id="aAcc" aria-label="Tipo de acción"></select><label class="small">Desde <input class="input" type="date" id="aDesde"></label><label class="small">Hasta <input class="input" type="date" id="aHasta"></label><button class="btn ghost" id="aCsv">Descargar CSV</button></div>

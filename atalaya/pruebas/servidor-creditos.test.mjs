@@ -19,7 +19,7 @@ function iaConFallo() {
     let b = ''; req.on('data', (c) => { b += c; });
     req.on('end', () => {
       if (/FALLO_PRUEBA/.test(b)) { res.writeHead(400, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'Fallo de prueba' } })); }
-      res.writeHead(200, { 'Content-Type': 'application/json', 'request-id': 'req_prueba' });
+      res.writeHead(200, { 'Content-Type': 'application/json', 'request-id': 'req_creditos_' + crypto.randomUUID() });
       res.end(JSON.stringify({ id: 'msg_prueba', type: 'message', role: 'assistant', model: 'modelo-prueba', content: [{ type: 'text', text: 'Respuesta de prueba.' }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 10, output_tokens: 5 } }));
     });
   });
