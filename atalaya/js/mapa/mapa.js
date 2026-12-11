@@ -1424,10 +1424,10 @@ async function analizar(it){
     otro.file=f;otro.nombre=it.nombre;otro.sinArchivo=false;if(!otro.ctx.archivo&&it.ctx.archivo)otro.ctx=it.ctx;it=otro}
   try{
     if(!/pdf/i.test(f.type||'')&&!/\.pdf$/i.test(f.name))it.ana={tipo:'imagen',paginas:1,conTexto:false,md:null,chars:0,lineas:[[]]};
-    else{const L=await pdfjs();const pdf=await L.getDocument({data:await f.arrayBuffer()}).promise;const lineas=[],textos=[];let md=`# ${f.name}\n`,chars=0;
+    else{const L=await pdfjs();const pdf=await L.getDocument({data:await f.arrayBuffer()}).promise;const lineas=[],textos=[],sinTexto=[];let md=`# ${f.name}\n`,chars=0;
       for(let i=1;i<=pdf.numPages;i++){const pg=await pdf.getPage(i),vp=pg.getViewport({scale:1}),tc=await pg.getTextContent();
-        const t=tc.items.map(x=>x.str+(x.hasEOL?'\n':' ')).join('').replace(/[ \t]+/g,' ').trim();chars+=t.length;textos.push(`\n## Página ${i}\n\n${t}\n`);md+=textos[i-1];lineas.push(lineasDe(tc.items,vp,L))}
-      it.ana={tipo:'pdf',pdf,paginas:pdf.numPages,conTexto:chars/pdf.numPages>300,md,chars,lineas,textos}}
+        const t=tc.items.map(x=>x.str+(x.hasEOL?'\n':' ')).join('').replace(/[ \t]+/g,' ').trim();chars+=t.length;if(t.length<SIN_TEXTO)sinTexto.push(i);textos.push(`\n## Página ${i}\n\n${t}\n`);md+=textos[i-1];lineas.push(lineasDe(tc.items,vp,L))}
+      it.ana={tipo:'pdf',pdf,paginas:pdf.numPages,conTexto:chars/pdf.numPages>300,md,chars,lineas,textos,sinTexto}}
     const txt=(it.ana.md||'').slice(0,8000);it.fecha=fechaDeTexto(f.name)||fechaDeTexto(txt);it.constitucion=/constituci[oó]n/i.test(f.name+' '+txt.slice(0,3000));
     it.paginas=it.ana.paginas;it.error='';
     const g=lecturaGuardada(it.lecId);
@@ -1464,20 +1464,22 @@ function reconstruirCola(){
    enteras de hasta LECT_CHARS caracteres. Cada parte recibe el JSON de las anteriores y devuelve el JSON completo
    actualizado; el código lo une además con lo ya leído (lectura a medias guardada en «parcial»: un límite de IA a mitad de
    una escritura no obliga a leer otra vez lo ya leído). Una escritura que cabe en una parte se lee con una sola consulta. */
-const LECT_PAGINAS=20, LECT_CHARS=60000;
+// En un PDF con texto, las páginas casi sin texto (anexos escaneados, firmas) van además como imagen en su parte
+const LECT_PAGINAS=20, LECT_CHARS=60000, SIN_TEXTO=80;
 function tramosDe(a){
   if(!a||a.tipo==='imagen'||!a.paginas)return [{desde:1,hasta:1}];
   const N=a.paginas,out=[];
   if(!a.conTexto){for(let d=1;d<=N;d+=LECT_PAGINAS)out.push({desde:d,hasta:Math.min(N,d+LECT_PAGINAS-1)});return out}
-  const T=a.textos||[];if(!T.length||(a.md||'').length<=LECT_CHARS)return [{desde:1,hasta:N}];
-  let d=1,len=0;
-  for(let i=1;i<=N;i++){const l=(T[i-1]||'').length;if(i>d&&len+l>LECT_CHARS){out.push({desde:d,hasta:i-1});d=i;len=0}len+=l}
+  const T=a.textos||[],V=new Set(a.sinTexto||[]);if(!T.length||((a.md||'').length<=LECT_CHARS&&V.size<=LECT_PAGINAS))return [{desde:1,hasta:N}];
+  let d=1,len=0,im=0;
+  for(let i=1;i<=N;i++){const l=(T[i-1]||'').length,v=V.has(i)?1:0;if(i>d&&(len+l>LECT_CHARS||im+v>LECT_PAGINAS)){out.push({desde:d,hasta:i-1});d=i;len=0;im=0}len+=l;im+=v}
   out.push({desde:d,hasta:N});return out}
+const imagenesDeTramo=(a,t)=>a&&a.conTexto?(a.sinTexto||[]).filter(n=>n>=t.desde&&n<=t.hasta):[];
 // Partes ya leídas de una lectura a medias (solo si es del mismo archivo y con las mismas partes)
 function parteHecha(it,tr){const q=it.parcial,a=it.ana;return q&&a&&q.r&&q.total===a.paginas&&q.partes===tr.length&&q.hechas>0&&q.hechas<tr.length?q.hechas:0}
 // Consultas de IA que gastará la lectura (mismos pesos que el servidor: 2 por lectura a fondo y 1 más cada 4 páginas en imagen, por parte)
 function costeDe(it){const a=it.ana;if(!a)return 2;if(a.tipo==='imagen')return 3;const tr=tramosDe(a);
-  return tr.slice(parteHecha(it,tr)).reduce((s,t)=>s+(a.conTexto?2:Math.min(6,2+Math.ceil((t.hasta-t.desde+1)/4))),0)}
+  return tr.slice(parteHecha(it,tr)).reduce((s,t)=>{const n=a.conTexto?imagenesDeTramo(a,t).length:t.hasta-t.desde+1;return s+Math.min(6,2+Math.ceil(n/4))},0)}
 function claveCola(it){const r=it.r||{},f=r.fecha||it.fecha,con=/constituci/i.test(r.tipo||'')||(!r.tipo&&it.constitucion);return (f||(con?'0000':'9999'))+(con?'0':'1')+String(it.n).padStart(6,'0')}
 function ordenarCola(){COLA.sort((a,b)=>claveCola(a).localeCompare(claveCola(b)))}
 
@@ -1519,21 +1521,23 @@ async function leerConIA(it){
     if(!r||typeof r!=='object'||Array.isArray(r))throw new Error('La IA no ha devuelto una propuesta legible'+(T>1?` de las páginas ${tr[k].desde}–${tr[k].hasta}`:'')+'.');
     acc=fusionarLectura(acc,r);
     // Las imágenes de esta parte ya no hacen falta en memoria (se vuelven a pintar si se ven o se guardan)
-    if(T>1){if(it.img)for(let n=tr[k].desde;n<=tr[k].hasta;n++)delete it.img[n];
+    if(T>1){if(it.img)for(let n=tr[k].desde;n<=tr[k].hasta;n++)delete it.img[n];/* se vuelven a pintar al verlas o guardarlas */
       if(k<T-1){it.parcial={total:a.paginas,partes:T,hechas:k+1,hasta:tr[k].hasta,r:acc};await guardarLectura(it)}}}}
   finally{it.prog=null}
   it.parcial=null;return acc}
 async function leerParte(it,tramo,k,T,acc){
   const a=it.ana,actual=it.ctx.soc&&socById(it.ctx.soc),usaTexto=a.tipo==='pdf'&&a.conTexto;let imgs=null,texto='';
   if(!usaTexto){imgs=[];if(a.tipo==='imagen')imgs=[it.file];else for(let n=tramo.desde;n<=tramo.hasta;n++){const p=await paginaDe(it,n);if(p)imgs.push(await aBlob(p.img))}}
-  else texto=T>1?`# ${it.nombre}\n`+(a.textos||[]).slice(tramo.desde-1,tramo.hasta).join('').slice(0,LECT_CHARS+5000):a.md.slice(0,LECT_CHARS);
+  else{texto=T>1?`# ${it.nombre}\n`+(a.textos||[]).slice(tramo.desde-1,tramo.hasta).join('').slice(0,LECT_CHARS+5000):a.md.slice(0,LECT_CHARS);
+    const vac=imagenesDeTramo(a,tramo);if(vac.length){imgs=[];for(const n of vac){const p=await paginaDe(it,n);if(p)imgs.push(await aBlob(p.img))}
+      texto=`(Las páginas ${vac.join(', ')} casi no tienen texto seleccionable, por ejemplo anexos escaneados: van además como imágenes, en ese orden, la primera imagen es la página ${vac[0]}.)\n`+texto}}
   const partes=T>1?`\n\nLECTURA POR PARTES: la escritura tiene ${a.paginas} páginas y se lee entera en ${T} partes seguidas. Parte ${k+1} de ${T}: páginas ${tramo.desde} a ${tramo.hasta} de ${a.paginas}. Los números de página son los del documento completo: úsalos tal cual en «pagina»${usaTexto?'':` (la primera imagen es la página ${tramo.desde}, la segunda la ${tramo.desde+1} y así)`}.${acc?`\nJSON con lo leído en las páginas 1 a ${tramo.desde-1}: complétalo y corrígelo con estas páginas y devuelve el JSON COMPLETO de toda la escritura (lo anterior que siga valiendo, más lo nuevo). No quites hallazgos anteriores; «socios_despues» y «administradores» son los que quedan al final de lo leído hasta ahora.\nLEÍDO HASTA AHORA: ${JSON.stringify(acc)}`:''}`:'';
   return sample.json(`Eres analista societario. Lee estas páginas de una escritura notarial española (pueden ser escaneos) y devuelve SOLO un JSON con esta forma:
 {"sociedad":"denominación","cif":"","domicilio":"","registro":"tomo, folio y hoja","nominal":null,"cargo_admin":"administrador único|administradores mancomunados|consejo…","tipo":"constitución|compraventa de participaciones|ampliación|nombramiento|poder|acta de titular real|otra","fecha":"AAAA-MM-DD","protocolo":"","notario":"","capital_despues":null,"participaciones_despues":null,"socios_despues":[{"nombre":"","participaciones":null,"pct":null,"es_sociedad":false,"pagina":null}],"administradores":[""],"pagina_administradores":null,"riesgos":[{"titulo":"","que":"","clase":"incumplimiento|revisar|nota","libro":"LSC|RRM|CCom|null","articulo":"número del artículo o null","registro_rechazaria":false,"pagina":1,"cita":"","caja":null,"nivel":"rojo|ambar","tema":"cuentas|vinculadas|retribucion|administracion|caja|gastos|libros|domicilio|transmision|otro","area":""}],"resumen":"dos frases"}
 Si un dato no aparece, pon null. Solo incluye en socios_despues a quienes la escritura deja como socios con su porcentaje si se puede calcular. «pagina» es el número de página del documento donde consta el dato. En cada riesgo, «cita» es el pasaje que lo muestra copiado tal cual de esa página (de 5 a 30 palabras, sin cambiar ninguna) y, si lees la página como imagen, «caja» es el rectángulo del pasaje en la página como [x0, y0, x1, y1] en fracciones de 0 a 1 desde la esquina superior izquierda (null si no lo sabes). En «riesgos» van todos los hallazgos, cada uno con su clase según este criterio.
 ${criterioTexto()}
 Archivo: ${it.nombre}.
-${actual?`Sociedad que creemos que es: ${actual.nombre}. Socios que tenemos hoy en el mapa: ${JSON.stringify((actual.socios||[]).map(x=>({nombre:x.nombre,pct:x.pct})))}.`:`Sociedades que ya están en el mapa del grupo: ${JSON.stringify(ST.soc.map(c=>c.nombre))}. Si la escritura es de una de ellas, usa su denominación tal cual.`}${partes}${usaTexto?'\n\nTEXTO DE LA ESCRITURA (Markdown, por páginas):\n'+texto:''}`,usaTexto?{modelTier:'complex',tarea:'lectura de escritura (texto)'}:{images:imgs,modelTier:'complex',tarea:'lectura de escritura (imagen)'});
+${actual?`Sociedad que creemos que es: ${actual.nombre}. Socios que tenemos hoy en el mapa: ${JSON.stringify((actual.socios||[]).map(x=>({nombre:x.nombre,pct:x.pct})))}.`:`Sociedades que ya están en el mapa del grupo: ${JSON.stringify(ST.soc.map(c=>c.nombre))}. Si la escritura es de una de ellas, usa su denominación tal cual.`}${partes}${usaTexto?'\n\nTEXTO DE LA ESCRITURA (Markdown, por páginas):\n'+texto:''}`,usaTexto?(imgs&&imgs.length?{images:imgs,modelTier:'complex',tarea:'lectura de escritura (texto e imagen)'}:{modelTier:'complex',tarea:'lectura de escritura (texto)'}):{images:imgs,modelTier:'complex',tarea:'lectura de escritura (imagen)'});
 }
 // Durante la lectura en bloque, la propia cola explica la pausa: el diálogo general de cuota no se abre solo (botón «Ver mis créditos»)
 const PL=()=>window.Atalaya&&window.Atalaya.platform;
@@ -1668,7 +1672,7 @@ function pintarCola(forzar){
     h('p',{class:'cola-resumen',id:'colaResumen',text:`${COLA.length} ${COLA.length===1?'escritura':'escrituras'} · ${n('pendiente')+n('preparando')} en cola · ${n('leyendo')} leyendo · ${n('propuesta')} leídas sin aplicar · ${n('aplicada')} aplicadas · ${n('saltada')} saltadas${n('error')?' · '+n('error')+' sin poder leer':''}`}),
     progreso,pausa,
     faltaArch?h('div',{class:'aviso-modo',id:'colaFaltaArchivo'},h('b',{text:`Faltan ${faltaArch} ${faltaArch===1?'escritura':'escrituras'} por leer.`}),' La lectura se paró antes de leerlas y su archivo ya no está abierto en esta página. Vuelva a añadirlas (o actualice la carpeta) y pulse «Leer todas»: lo ya leído no se vuelve a leer.'):null,
-    porLeer.length?(ia?h('div',{class:'aviso-modo',id:'colaCoste',text:`Leer ${porLeer.length===1?'la escritura pendiente':'las '+porLeer.length+' escrituras pendientes'} costará unas ${coste} consultas de IA. El borrador del mapa se hace sin IA. Las líneas a corregir incluyen la revisión general con IA, unas ${revision} consultas más. En total, unas ${total}${disp!=null?` (le quedan ${disp} disponibles)`:''}.${iaCubierta()?' Atalaya cubre el uso de IA de su cuenta: estas lecturas no gastan su cuota ni créditos.':''} La IA lee todas las páginas de cada escritura, por partes: un PDF con texto gasta 2 por cada parte de unos ${LECT_CHARS.toLocaleString('es-ES')} caracteres; uno escaneado, de 3 a 6 por cada ${LECT_PAGINAS} páginas; una foto, 3.${colaArrancada?' La lectura está en marcha: lo que añada se lee a continuación.':''}`}):h('p',{class:'aviso-modo',text:(esModelo()?'En la empresa modelo no se lee con IA: es un ejemplo guardado en este navegador.':SIN_IA)+' Puede registrar cada escritura sin leerla: se guardan sus páginas.'})):null,
+    porLeer.length?(ia?h('div',{class:'aviso-modo',id:'colaCoste',text:`Leer ${porLeer.length===1?'la escritura pendiente':'las '+porLeer.length+' escrituras pendientes'} costará unas ${coste} consultas de IA. El borrador del mapa se hace sin IA. Las líneas a corregir incluyen la revisión general con IA, unas ${revision} consultas más. En total, unas ${total}${disp!=null?` (le quedan ${disp} disponibles)`:''}.${iaCubierta()?' Atalaya cubre el uso de IA de su cuenta: estas lecturas no gastan su cuota ni créditos.':''} La IA lee todas las páginas de cada escritura, por partes: un PDF con texto gasta 2 por cada parte de unos ${LECT_CHARS.toLocaleString('es-ES')} caracteres (más si tiene páginas escaneadas, que van como imagen); uno escaneado, de 3 a 6 por cada ${LECT_PAGINAS} páginas; una foto, 3.${colaArrancada?' La lectura está en marcha: lo que añada se lee a continuación.':''}`}):h('p',{class:'aviso-modo',text:(esModelo()?'En la empresa modelo no se lee con IA: es un ejemplo guardado en este navegador.':SIN_IA)+' Puede registrar cada escritura sin leerla: se guardan sus páginas.'})):null,
     h('div',{class:'fila cola-botones'},acciones),
     h('div',{class:'cola-soltar',text:'O arrastre aquí los PDF o las fotos de las páginas'}),
     h('ol',{class:'cola-lista',id:'colaLista'},COLA.map(fila)),

@@ -5,6 +5,7 @@
 //    anteriores, la propuesta final los conserva y trae los datos de las últimas páginas.
 //  · Una escritura con texto de 60 páginas (más de 60.000 caracteres) se lee en 2 partes y la IA ve todas las páginas; el
 //    hallazgo de la página 58 llega a la propuesta.
+//  · Un PDF con texto cuyas 2 últimas páginas no tienen texto (anexo escaneado): esas páginas van además como imagen.
 //  · Otra escaneada de 41 páginas se queda sin IA (429) en su 2.ª parte: pausa; al seguir no se vuelve a leer la 1.ª parte.
 //  · La cola dice en palabras llanas en qué punto está cada escritura («leyendo las páginas 21–40 de 45») y deja abrirla.
 //  · Ayuda «?»: al pasar el ratón, al llegar con el teclado y al tocar (390 px, sin desplazamiento horizontal); Escape la cierra.
@@ -21,7 +22,7 @@ const CAPT = process.argv[2] || null;
 if (CAPT) fs.mkdirSync(CAPT, { recursive: true });
 const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'atalaya-completa-'));
 const SOC = 'Larga Prueba, S.L.', ANA = 'Ana Larga Prueba', LUIS = 'Luis Larga Prueba', EVA = 'Eva Larga Prueba';
-const ESC = 'larga-escaneada-45.pdf', TXT = 'larga-texto-60.pdf', PAUSA = 'larga-pausa-41.pdf';
+const ESC = 'larga-escaneada-45.pdf', TXT = 'larga-texto-60.pdf', PAUSA = 'larga-pausa-41.pdf', MIXTA = 'mixta-texto-12.pdf';
 const CLAUSULA = 'CLAUSULA FINAL DE PRUEBA: las participaciones no se pueden transmitir sin el consentimiento de la junta.';
 
 // Escaneada de 45 páginas: cada parte «ve» solo sus páginas. La 3.ª parte devuelve los riesgos vacíos (los «olvida»)
@@ -40,7 +41,11 @@ function lecturaTexto({ texto }) {
 }
 const lecturaPausa = ({ parte }) => ({ sociedad: SOC, tipo: 'nombramiento', fecha: '2023-03-03', protocolo: '41/2023', administradores: parte && parte.k === 3 ? [EVA] : [], pagina_administradores: parte && parte.k === 3 ? 41 : null, riesgos: [], resumen: 'Nombramiento de prueba.' });
 
-const tabla = { __espera: 350, [ESC]: lecturaEscaneada, [TXT]: lecturaTexto, [PAUSA]: lecturaPausa };
+// Texto con anexo sin texto: el hallazgo del anexo solo sale si llegan sus 2 páginas como imagen y el aviso de cuáles son
+const lecturaMixta = ({ texto, imagenes }) => ({ sociedad: SOC, tipo: 'otra', fecha: '2024-04-04', protocolo: '12/2024', resumen: 'Escritura con anexo de prueba.',
+  riesgos: imagenes === 2 && /Las páginas 11, 12 casi no tienen texto/.test(texto) ? [{ titulo: 'Hallazgo del anexo escaneado', que: 'Anexo (prueba).', clase: 'nota', pagina: 12, nivel: 'ambar', tema: 'otro' }] : [] });
+const tabla = { __espera: 350, [ESC]: lecturaEscaneada, [TXT]: lecturaTexto, [PAUSA]: lecturaPausa, [MIXTA]: lecturaMixta };
+fs.writeFileSync(path.join(DIR, MIXTA), pdfTexto(Array.from({ length: 12 }, (_, i) => (i >= 10 ? [] : [`PAGINA ${i + 1} DE LA ESCRITURA CON ANEXO DE LARGA PRUEBA, S.L.`, ...RELLENO, ...RELLENO, ...RELLENO]))));
 fs.writeFileSync(path.join(DIR, ESC), pdfEscaneado(45));
 fs.writeFileSync(path.join(DIR, PAUSA), pdfEscaneado(41));
 const largo = Array.from({ length: 60 }, (_, i) => [`PAGINA ${i + 1} DE LA ESCRITURA DE COMPRAVENTA DE LARGA PRUEBA, S.L.`, ...RELLENO, ...RELLENO, ...RELLENO, ...(i === 57 ? [CLAUSULA] : [])]);
@@ -73,13 +78,13 @@ try {
 
   await T.paso('tres escrituras largas añadidas: sin leer, con su estado claro, su coste por partes y «Ver la escritura»', async () => {
     const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('#vacioSubir')]);
-    await fc.setFiles([ESC, TXT, PAUSA].map((n) => path.join(DIR, n)));
+    await fc.setFiles([ESC, TXT, PAUSA, MIXTA].map((n) => path.join(DIR, n)));
     await p.waitForSelector('#dlgCola[open]');
-    await p.waitForFunction(() => document.querySelectorAll('#colaLista .cola-it[data-estado="pendiente"]').length === 3, null, { timeout: 60000 });
+    await p.waitForFunction(() => document.querySelectorAll('#colaLista .cola-it[data-estado="pendiente"]').length === 4, null, { timeout: 60000 });
     afirmar(!IA.peticiones.length, 'se ha leído algo antes de «Leer todas»');
-    // 45 escaneadas: 6 + 6 + 4; 60 con texto: 2 partes de 2; 41 escaneadas: 6 + 6 + 3
+    // 45 escaneadas: 6 + 6 + 4; 60 con texto: 2 partes de 2; 41 escaneadas: 6 + 6 + 3; texto con 2 páginas como imagen: 3
     const b = await p.textContent('#colaEmpezar');
-    afirmar(/^Leer todas \(≈ 35 consultas de IA\)$/.test(b), 'estimación: ' + b);
+    afirmar(/^Leer todas \(≈ 38 consultas de IA\)$/.test(b), 'estimación: ' + b);
     const fila = await p.textContent(`#colaLista .cola-it[data-nombre="${ESC}"]`);
     afirmar(/Añadida · sin leer/.test(fila) && /la IA leerá sus 45 páginas en 3 partes/.test(fila) && /≈ 16 consultas/.test(fila), 'fila de la escaneada: ' + fila);
     afirmar(/todas las páginas/.test(await p.textContent('#colaPasos')), 'los pasos no dicen que se leen todas las páginas');
@@ -186,6 +191,14 @@ try {
     afirmar((r.administradores || []).join() === EVA && r.pagina_administradores === 41, 'administración de la página 41: ' + JSON.stringify(r));
   });
 
+  await T.paso('PDF con texto y anexo sin texto: una consulta con el texto y las 2 páginas del anexo como imagen', async () => {
+    await p.waitForFunction((n) => window.A360.cola().some((x) => x.nombre === n && x.estado === 'propuesta'), MIXTA, { timeout: 60000 });
+    const L = de(MIXTA);
+    afirmar(L.length === 1 && !L[0].parte && L[0].imagenes === 2, 'consultas de la mixta: ' + JSON.stringify(L.map((x) => [x.parte, x.imagenes])));
+    const r = (await lectura(p, MIXTA)).r;
+    afirmar((r.riesgos || []).some((x) => x.pagina === 12), 'falta el hallazgo del anexo: ' + JSON.stringify(r.riesgos));
+  });
+
   await T.paso('390 px: la cola y la ayuda caben sin desplazamiento horizontal; tocar el «?» la enseña', async () => {
     await p.click('#colaVolver');
     await p.waitForSelector('#colaLista');
@@ -224,8 +237,8 @@ try {
     await a.waitForSelector('#iaCosT tr[data-funcion="mapa"]', { timeout: 20000 });
     const fila = await a.textContent('#iaCosT tr[data-funcion="mapa"]');
     const celdas = await a.$$eval('#iaCosT tr[data-funcion="mapa"] td', (L) => L.map((x) => x.textContent.trim()));
-    // 3 + 2 + 3 consultas que llegaron a la IA (la del 429 no) y 45 + 41 imágenes
-    afirmar(/completa-larga@example\.com/.test(fila) && celdas[2] === '8' && celdas[6] === '86' && /€/.test(celdas[7]), 'fila de costes: ' + celdas.join(' | '));
+    // 3 + 2 + 3 + 1 consultas que llegaron a la IA (la del 429 no) y 45 + 41 + 2 imágenes
+    afirmar(/completa-larga@example\.com/.test(fila) && celdas[2] === '9' && celdas[6] === '88' && /€/.test(celdas[7]), 'fila de costes: ' + celdas.join(' | '));
     if (CAPT) await a.locator('#iaCosBox').screenshot({ path: path.join(CAPT, 'completa-7-costes.png') });
     await a.context().close();
   });
