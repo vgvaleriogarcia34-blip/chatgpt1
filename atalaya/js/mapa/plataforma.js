@@ -86,17 +86,54 @@
     return out;
   }
 
+  /* ---------- Conexión con el servidor ----------
+     Un fallo de red (el navegador no recibe respuesta: «Failed to fetch») o una pasarela sin el servidor detrás (502, 503
+     o 504, o un 404 sin JSON, sin un error de Atalaya en el cuerpo, como durante un despliegue) no se enseña tal cual. Las lecturas y las
+     escrituras de documentos (PUT y DELETE de un documento: repetirlas da lo mismo) se reintentan solas con esperas
+     crecientes; si sigue sin haber conexión, el error lleva code «red» y un mensaje llano. Las consultas de IA no se
+     repiten solas (gastan cuota): se avisa con el mismo mensaje. A.esperarServidor() espera a que /api/health responda. */
+  const MSG_RED = 'No hay conexión con el servidor de Atalaya. Sus datos no se han perdido: vuelva a intentarlo en un momento.';
+  // (Atalaya siempre responde JSON con «error»: un 404 sin cuerpo JSON es el proxy, sin la ruta del servidor detrás)
+  const esRed = (e) => !!e && (e.code === 'red' || e.name === 'TypeError' || (((e.status >= 502 && e.status <= 504) || e.status === 404) && !(e.body && e.body.error)));
+  const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
+  // Esperas entre reintentos (las pruebas las acortan con window.A360_ESPERAS_RED antes de cargar la página)
+  const esperasRed = () => (Array.isArray(window.A360_ESPERAS_RED) ? window.A360_ESPERAS_RED : [500, 1500, 3500, 7000]);
+  const errorRed = (e) => Object.assign(new Error(MSG_RED), { code: 'red', causa: (e && e.message) || '' });
+  async function conRed(fn, reintentar) {
+    const esperas = reintentar ? esperasRed() : []; let ult = null;
+    for (let i = 0; ; i++) {
+      try { return await fn(); } catch (e) {
+        if (!esRed(e)) throw e;
+        ult = e; if (i >= esperas.length) break;
+        await dormir(esperas[i]);
+      }
+    }
+    throw errorRed(ult);
+  }
+  A.MSG_RED = MSG_RED; A.esRed = esRed;
+  // Espera a que el servidor vuelva a responder (hasta maxMs; por defecto 90 s, window.A360_ESPERA_SERVIDOR en las pruebas)
+  A.esperarServidor = async function (maxMs, cada) {
+    const fin = Date.now() + (maxMs != null ? maxMs : (+window.A360_ESPERA_SERVIDOR || 90000));
+    let paso = 1000;
+    for (;;) {
+      try { const r = await fetch('/api/health', { cache: 'no-store', credentials: 'same-origin' }); if (r.ok) return true; } catch (e) { /* sigue sin conexión */ }
+      if (Date.now() + paso > fin) return false;
+      if (cada) { try { cada(); } catch (e) { /* nada */ } }
+      await dormir(paso); paso = Math.min(paso * 1.6, 8000);
+    }
+  };
+
   /* ---------- Almacenes ---------- */
   function almacenServidor(emp) {
     const base = '/mapa/' + encodeURIComponent(emp);
     return {
       tipo: 'servidor',
-      async cargar() { const r = await P().api(base); A.cuotaInicial = r.cuota; A.espacio = { bytes: r.bytes, limite: r.limite }; return r.docs || {}; },
+      async cargar() { const r = await conRed(() => P().api(base), true); A.cuotaInicial = r.cuota; A.espacio = { bytes: r.bytes, limite: r.limite }; return r.docs || {}; },
       async guardar(ruta, v) {
-        const r = v == null ? await P().api(base + '/d/' + ruta, { method: 'DELETE', body: '{}' }) : await P().api(base + '/d/' + ruta, { method: 'PUT', body: JSON.stringify({ v }) });
+        const r = await conRed(() => (v == null ? P().api(base + '/d/' + ruta, { method: 'DELETE', body: '{}' }) : P().api(base + '/d/' + ruta, { method: 'PUT', body: JSON.stringify({ v }) })), true);
         if (r && r.bytes != null) A.espacio = { bytes: r.bytes, limite: (A.espacio && A.espacio.limite) || null };
       },
-      async leer(ruta) { const r = await P().api(base + '/d/' + ruta); return r ? r.v : null; }
+      async leer(ruta) { const r = await conRed(() => P().api(base + '/d/' + ruta), true); return r ? r.v : null; }
     };
   }
   // En este navegador (empresa modelo y modo sin servidor) el mapa cabe en el almacenamiento local: unos 4 millones de caracteres
@@ -158,7 +195,8 @@
       if (Array.isArray(entrada)) body.messages = entrada.map((m) => ({ role: m.role, content: typeof m.content === 'string' ? m.content : (m.content || []).map((x) => x.text || '').join('\n') }));
       else body.prompt = String(entrada || '');
       if (opts.images && opts.images.length) body.images = await imagenes(opts.images);
-      const r = await P().api('/mapa/' + encodeURIComponent(empServidor) + '/ia', { method: 'POST', body: JSON.stringify(body) });
+      // Sin reintento automático: una consulta que llegó al servidor ya gasta cuota aunque la respuesta se pierda
+      const r = await conRed(() => P().api('/mapa/' + encodeURIComponent(empServidor) + '/ia', { method: 'POST', body: JSON.stringify(body) }), false);
       cnt.poner(r.cuota);
       return r;
     }

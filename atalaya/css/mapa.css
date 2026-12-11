@@ -428,3 +428,13 @@
   .mp .linea{grid-template-columns:minmax(0,1fr)}
   .mp .bor-hall .accion{grid-template-columns:minmax(0,1fr)}
 }
+/* Resultado de «Crear el mapa»: «Ver el mapa» destacado; gestión interna con su estado */
+.mp .btn.btn-grande{font-size:16px;padding:12px 24px}
+.mp #lineasAcciones{margin:14px 0 6px}
+.mp #lineasGestion .pasos-act li.ok .pa-ico{color:var(--ok,#2e8b57)}
+.mp #lineasGestion .pasos-act li.ko .pa-ico{color:var(--bad,#c0392b)}
+@media (max-width:600px){
+  .mp #lineasGestion .pasos-act li{grid-template-columns:22px minmax(0,1fr)}
+  .mp #lineasGestion .pasos-act .pa-det{grid-column:2}
+  .mp .btn.btn-grande{flex:1 1 0;min-width:0}
+}

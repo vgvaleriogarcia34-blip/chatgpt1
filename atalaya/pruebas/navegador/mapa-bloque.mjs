@@ -202,7 +202,7 @@ try {
     afirmar(L.every((x, i) => !i || L[i - 1][1] >= x[1]), 'no están ordenadas por peso: ' + L.map((x) => x[1]).join(', '));
     afirmar(L[0][0] === 'riesgo' && L[0][2].includes('Participaciones intransmisibles'), 'la primera debe ser el incumplimiento: ' + L[0][2]);
     afirmar(L.some((x) => x[0] === 'acta' && x[2].includes('Toma de razón de una transmisión') && x[2].includes('Participaciones intransmisibles')), 'el acta debe decir qué riesgos cierra');
-    afirmar(/Hacer la revisión general \(≈ 2 consultas\)/.test(await p.textContent('#lineasActTodo')), 'coste de la revisión general');
+    afirmar(/^Revisión con IA \(≈ 2 consultas\)$/.test(await p.textContent('#lineasActTodo')), 'coste de la revisión con IA');
     await capt(p, 'lineas-1440.png');
     await a390(p, 'lineas-390.png', 'líneas a 390 px');
     await p.locator('#lineasLista .linea').first().locator('button').click();

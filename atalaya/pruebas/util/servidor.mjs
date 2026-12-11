@@ -40,7 +40,9 @@ export async function arrancarServidor(extra = {}) {
   const terminar = async () => { if (proc.exitCode != null) return; const fin = new Promise((r) => proc.once('exit', r)); proc.kill(); await fin; };
   await lanzar();
   return {
-    url, ia, datos, salida: () => salida,
+    url, ia, datos, salida: () => salida, pid: () => proc.pid,
+    // Espera a que el proceso termine por su cuenta (tras una señal enviada desde la prueba); devuelve el código de salida
+    esperarSalida: () => (proc.exitCode != null ? Promise.resolve(proc.exitCode) : new Promise((r) => proc.once('exit', (c) => r(c)))),
     // Reinicio con la misma base de datos (para comprobar que algo se guarda de verdad)
     async reiniciar() { await terminar(); await lanzar(); },
     async parar() { await terminar(); await ia.cerrar(); fs.rmSync(datos, { recursive: true, force: true }); }

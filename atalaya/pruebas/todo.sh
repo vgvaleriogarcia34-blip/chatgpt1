@@ -30,6 +30,7 @@ suite "Servidor: /api/mapa (aislamiento, tamaño, cuota, IA simulada)" node --te
 suite "Servidor: qué abre cada plan (Mapa societario, Grupos, Consultora, Profesional, Esencial, demostración)" node --test pruebas/servidor-planes.test.mjs
 suite "Servidor: créditos extra de IA (solo por encima de las cuotas, devolución, demostración, administración, compra apagada, aviso de Stripe)" node --test pruebas/servidor-creditos.test.mjs
 suite "Servidor: IA cubierta por Atalaya (sin cuotas ni créditos, tope en euros, solo administración, nunca la demostración) y registro de costes de IA" node --test pruebas/servidor-ia-cubierta.test.mjs
+suite "Servidor: parada ordenada (SIGTERM en un despliegue: lo que está en curso termina, se guarda y sale; con tope de espera)" node --test pruebas/servidor-apagado.test.mjs
 suite "Navegador: humo de todos los mundos y navegación" node pruebas/navegador/humo.mjs
 suite "Navegador: Mapa societario de principio a fin" node pruebas/navegador/mapa.mjs
 suite "Navegador: página del Mapa societario" node pruebas/navegador/portada.mjs
@@ -40,6 +41,7 @@ suite "Navegador: escrituras del Mapa societario (cola, páginas guardadas, viso
 suite "Navegador: carpeta conectada del Mapa societario (local y Google Drive simulado)" node pruebas/navegador/mapa-carpeta.mjs
 suite "Navegador: lectura en bloque del Mapa societario (Leer todas, pausa sin IA, borrador único, Crear el mapa, líneas a corregir, 390 px)" node pruebas/navegador/mapa-bloque.mjs
 suite "Navegador: lectura completa de escrituras largas (por partes, sin perder nada, pausa sin releer), estado de cada escritura, ayuda «?» y costes de IA" node pruebas/navegador/mapa-lectura-completa.mjs
+suite "Navegador: crear el mapa sin cortes (sin conexión: reintento, mensaje llano, seguir sin duplicar), «Ver el mapa», gestión interna automática y lectura por partes" node pruebas/navegador/mapa-crear.mjs
 suite "Navegador: carpeta de la empresa (primer acceso, reparto por destino, cartera, plan Mapa, demostración, 390 px)" node pruebas/navegador/carpeta-empresa.mjs
 suite "Navegador: créditos extra de IA (saldo, historial, aviso de límite con y sin compra, contador del mapa, administración)" node pruebas/navegador/creditos.mjs
 if [ -n "${CAPTURAS:-}" ]; then suite "Capturas en $CAPTURAS" node pruebas/navegador/capturas.mjs "$CAPTURAS"; fi

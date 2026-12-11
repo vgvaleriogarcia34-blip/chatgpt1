@@ -367,13 +367,28 @@ const ACT = sql ? {
   borrarCuenta: () => 0
 };
 
-// Al parar el servidor (systemd, Docker, Ctrl+C) se guarda lo pendiente y se cierra la base antes de salir
+/* Al parar el servidor (systemd, Docker, Ctrl+C; también en cada despliegue): deja de aceptar conexiones nuevas, termina
+   las peticiones en curso (una escritura del mapa, una lectura con IA) durante APAGADO_MS como mucho (8 s por defecto:
+   Docker espera 10 s antes de matar el proceso), guarda lo pendiente, cierra la base y sale. Antes salía en el acto y lo que
+   estaba en curso se cortaba sin respuesta. Una consulta de IA más larga que APAGADO_MS se sigue cortando: el mapa la pone
+   en pausa y se sigue después. Las respuestas durante el cierre llevan «Connection: close». */
 let cerrando = false;
+const APAGADO_MS = num('APAGADO_MS', 8000);
 ['SIGTERM', 'SIGINT'].forEach((sig) => process.on(sig, () => {
   if (cerrando) return; cerrando = true;
-  if (saveTimer) saveNow();
-  if (sql) { try { sql.close(); } catch (e) { console.error('Al cerrar la base:', e.message); } }
-  console.log(`${sig}: datos guardados, servidor detenido.`); process.exit(0);
+  let hecho = false;
+  const fin = () => {
+    if (hecho) return; hecho = true;
+    if (saveTimer) saveNow();
+    if (sql) { try { sql.close(); } catch (e) { console.error('Al cerrar la base:', e.message); } }
+    console.log(`${sig}: datos guardados, servidor detenido.`); process.exit(0);
+  };
+  try {
+    // server se crea más abajo: si la señal llega antes de que exista, se sale sin esperar
+    server.close(fin);
+    if (server.closeIdleConnections) server.closeIdleConnections();
+    setTimeout(() => { console.error(`${sig}: quedaban peticiones en curso a los ${APAGADO_MS / 1000} s; se cortan.`); fin(); }, APAGADO_MS);
+  } catch (e) { fin(); }
 }));
 
 // Exportar la base a JSON (para volver a ALMACEN=json o revisar los datos): node server.mjs --exportar-json fichero.json
@@ -3492,6 +3507,7 @@ route('POST', /^\/api\/me\/demo\/vista$/, async (req, res, body, u) => {
 });
 
 const server = http.createServer((req, res) => {
+  if (cerrando) res.setHeader('Connection', 'close');
   manejar(req, res).catch((e) => {
     console.error(`Error no controlado en ${req.method} ${String(req.url).slice(0, 200)}:`, e);
     if (!res.headersSent) { try { send(res, 500, { error: 'Error interno del servidor' }); } catch { res.destroy(); } } else res.destroy();
