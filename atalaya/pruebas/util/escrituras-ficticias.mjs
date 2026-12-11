@@ -5,6 +5,9 @@
 //  · pdfEscaneado(n): PDF de n páginas que son solo una imagen (sin capa de texto), como un escaneo.
 //  · arrancarIAEscrituras(tabla): servidor HTTP que responde a /v1/messages como la API de Anthropic; si la consulta es la
 //    lectura de una escritura y nombra un «Archivo:» de la tabla, devuelve su propuesta; si no, lo mismo que la simulada común.
+//    Si la entrada de la tabla es una función, se llama en cada consulta con { parte, texto, imagenes } (parte: la parte de
+//    una lectura por partes, { k, de, desde, hasta, total }, o null si la escritura se lee de una vez) y devuelve la propuesta.
+//    Cada petición queda en «peticiones» con su archivo, imágenes, parte y el texto enviado.
 import http from 'node:http';
 import zlib from 'node:zlib';
 
@@ -65,10 +68,11 @@ export function arrancarIAEscrituras(tabla) {
       let body = {}; try { body = JSON.parse(b || '{}'); } catch (e) { /* vacío */ }
       const t = texto(body), arch = (t.match(/Archivo: (.+?)\.\n/) || [])[1];
       const imagenes = (body.messages || []).flatMap((m) => Array.isArray(m.content) ? m.content.filter((x) => x.type === 'image') : []).length;
-      peticiones.push({ archivo: arch || null, imagenes, escritura: /escritura notarial/i.test(t) });
+      const pm = t.match(/Parte (\d+) de (\d+): páginas (\d+) a (\d+) de (\d+)/), parte = pm ? { k: +pm[1], de: +pm[2], desde: +pm[3], hasta: +pm[4], total: +pm[5] } : null;
+      peticiones.push({ archivo: arch || null, imagenes, escritura: /escritura notarial/i.test(t), parte, texto: t });
       let out;
       if (/Revisa la clasificación/i.test(t) && tabla.__revisar) out = JSON.stringify(tabla.__revisar(JSON.parse(t.slice(t.indexOf('HALLAZGOS:') + 10))));
-      else if (/escritura notarial/i.test(t)) out = JSON.stringify(tabla[arch] || { sociedad: null, resumen: 'Sin datos.' });
+      else if (/escritura notarial/i.test(t)) out = JSON.stringify(typeof tabla[arch] === 'function' ? tabla[arch]({ parte, texto: t, imagenes }) : tabla[arch] || { sociedad: null, resumen: 'Sin datos.' });
       else if (/SOLO JSON|Devuelve SOLO/i.test(t)) out = '{}';
       else out = 'Respuesta de prueba del asistente: sin datos reales.';
       const lento = tabla.__espera || 0;

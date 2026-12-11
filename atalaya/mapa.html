@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="css/cosmos.css">
 <link rel="stylesheet" href="css/site.css">
 <link rel="stylesheet" href="css/mapa.css">
+<link rel="stylesheet" href="css/ayuda.css">
 </head>
 <body class="mp-page">
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -23,24 +24,24 @@
 </header>
 <div id="mapaApp" class="mp">
 <header class="top"><div class="wrap">
-  <div class="a360-bar"><span class="eyebrow">Mapa societario</span><span class="a360-sp"></span><span class="a360-grupo-carpeta"><button class="a360-pill emp" id="btnCarpeta" type="button" aria-haspopup="dialog"><span id="carpetaTxt">Carpeta</span></button><button class="a360-pill a360-mini" id="btnCarpetaAct" type="button" title="Actualizar la carpeta: solo pasa a la cola lo nuevo o lo modificado" aria-label="Actualizar la carpeta" hidden>↻ Actualizar</button></span><button class="a360-pill" id="btnCreditos" type="button" aria-label="Uso de IA de su cuenta"><span id="credTxt">IA</span><i class="credbar"><b id="credBar"></b></i></button></div>
+  <div class="a360-bar"><span class="eyebrow">Mapa societario</span><span class="a360-sp"></span><span class="a360-grupo-carpeta"><button class="a360-pill emp" id="btnCarpeta" data-ayuda="Conecta o cambia la carpeta de su ordenador o de Google Drive con las escrituras del grupo. Lo que haya pasa a la cola; no se lee con IA hasta que pulse «Leer todas»." type="button" aria-haspopup="dialog"><span id="carpetaTxt">Carpeta</span></button><button class="a360-pill a360-mini" id="btnCarpetaAct" data-ayuda="Vuelve a mirar la carpeta y pasa a la cola solo lo nuevo o lo modificado. No lee nada con IA hasta que pulse «Leer todas»." type="button" title="Actualizar la carpeta: solo pasa a la cola lo nuevo o lo modificado" aria-label="Actualizar la carpeta" hidden>↻ Actualizar</button></span><button class="a360-pill" id="btnCreditos" data-ayuda="Cuánta IA le queda hoy (y este mes en la empresa). Al pulsarlo ve el detalle y los créditos extra." type="button" aria-label="Uso de IA de su cuenta"><span id="credTxt">IA</span><i class="credbar"><b id="credBar"></b></i></button></div>
   <p class="aviso-modo" id="avisoEjemplo" hidden></p>
-  <div class="tit-fila"><h1 id="titMapa">Mapa societario</h1><div class="act-gen"><button class="btn oro" id="btnActTodo" type="button">↻ Actualizar todo</button><span class="nota" id="actTodoFecha"></span></div></div>
+  <div class="tit-fila"><h1 id="titMapa">Mapa societario</h1><div class="act-gen"><button class="btn oro" id="btnActTodo" data-ayuda="Revisa todo el mapa: documentos que faltan, estrategias y una revisión con IA contra escrituras, actas y contratos. Al final le enseña propuestas para aprobar; gasta IA." type="button">↻ Actualizar todo</button><span class="nota" id="actTodoFecha"></span></div></div>
   <div class="cab-bar" id="cabBar" aria-live="polite"></div>
   <div class="sub">Quién es dueño de qué, qué riesgos hay y qué papel falta, sacado de sus escrituras. Toque o pulse una sociedad para ver sus socios, sus riesgos y la página exacta de la escritura donde está cada problema. Lo legal y lo fiscal, siempre a validar con la asesoría.</div>
   <div class="kpis" id="kpis"></div>
   <nav class="tabs" role="tablist" id="tabs" aria-label="Partes del mapa societario">
-    <button role="tab" data-v="mapa" aria-selected="true">Mapa</button>
-    <button role="tab" data-v="riesgos" aria-selected="false">Riesgos</button>
-    <button role="tab" data-v="supuestos" aria-selected="false">Supuestos</button>
-    <button role="tab" data-v="docs" aria-selected="false">Documentación</button>
-    <button role="tab" data-v="cta" aria-selected="false">Cuentas</button>
-    <button role="tab" data-v="inm" aria-selected="false">Inmuebles</button>
-    <button role="tab" data-v="movs" aria-selected="false">Movimientos</button>
-    <button role="tab" data-v="trib" aria-selected="false">Inspección tributaria</button>
-    <button role="tab" data-v="legal" aria-selected="false">Marco legal</button>
-    <button role="tab" data-v="inf" aria-selected="false">Informes</button>
-    <button role="tab" data-v="actas" aria-selected="false">Actas</button>
+    <button role="tab" data-v="mapa" data-ayuda="Dibujo del grupo: qué sociedad es dueña de qué y con qué porcentaje. Pulse una sociedad para ver sus socios y sus riesgos." aria-selected="true">Mapa</button>
+    <button role="tab" data-v="riesgos" data-ayuda="Riesgos y notas sacados de las escrituras, cada uno con la página donde está." aria-selected="false">Riesgos</button>
+    <button role="tab" data-v="supuestos" data-ayuda="Simula compras, salidas o ampliaciones y enseña cómo cambiaría lo que controla la familia. No cambia el mapa." aria-selected="false">Supuestos</button>
+    <button role="tab" data-v="docs" data-ayuda="Escrituras registradas, documentos que faltan e historial de cambios. Desde aquí se suben más escrituras." aria-selected="false">Documentación</button>
+    <button role="tab" data-v="cta" data-ayuda="Balance y cuenta de pérdidas y ganancias de cada sociedad, leídos de sus cuentas anuales." aria-selected="false">Cuentas</button>
+    <button role="tab" data-v="inm" data-ayuda="Inmuebles que aparecen en las escrituras, con su valor de compra, en libros, catastral y de mercado estimado." aria-selected="false">Inmuebles</button>
+    <button role="tab" data-v="movs" data-ayuda="Pasos propuestos para proteger a la familia, ordenados por prioridad." aria-selected="false">Movimientos</button>
+    <button role="tab" data-v="trib" data-ayuda="Puntos que conviene tener en orden ante una comprobación de Hacienda. Es preventivo y a validar con la asesoría." aria-selected="false">Inspección tributaria</button>
+    <button role="tab" data-v="legal" data-ayuda="Umbrales legales y fiscales del grupo y estrategias propuestas, con su base normativa." aria-selected="false">Marco legal</button>
+    <button role="tab" data-v="inf" data-ayuda="Informes para el cliente hechos con los datos del mapa, para descargar en PDF." aria-selected="false">Informes</button>
+    <button role="tab" data-v="actas" data-ayuda="Borradores de actas y acuerdos que cierran riesgos del mapa, para firmar." aria-selected="false">Actas</button>
   </nav>
 </div></header>
 
@@ -52,7 +53,7 @@
       <div class="lienzo">
         <div class="lienzo-bar">
           <div class="leyenda"><span><i style="background:var(--t1)"></i>≥ 85 % inminente</span><span><i style="background:var(--t2)"></i>70–84 % · 30 días</span><span><i style="background:var(--t3)"></i>50–69 % · 60–90 días</span><span><i style="background:var(--t4)"></i>30–49 % · 3–6 meses</span><span><i style="background:var(--t5)"></i>&lt; 30 % · 12 meses</span><span><i style="background:var(--gris)"></i>Sin escrituras</span></div>
-          <label class="toggle"><input type="checkbox" id="verFam"> Ver el % real de la familia</label>
+          <label class="toggle" data-ayuda="Enseña en cada sociedad el porcentaje que tiene la familia, sumando lo directo y lo que tiene a través de otras sociedades."><input type="checkbox" id="verFam"> Ver el % real de la familia</label>
         </div>
         <svg class="red" id="red" viewBox="0 0 1000 700" role="img" aria-label="Mapa de sociedades"></svg>
       </div>
@@ -61,7 +62,7 @@
   </section>
 
   <section class="vista" id="v-riesgos" hidden>
-    <div class="sec-head"><h2>Riesgos</h2><button class="btn" id="btnCriterio" type="button" title="Juzga los riesgos de escrituras solo con la LSC, el RRM y el Código de Comercio y le propone los cambios">Revisar con el criterio de los tres textos</button>
+    <div class="sec-head"><h2>Riesgos</h2><button class="btn" id="btnCriterio" data-ayuda="Vuelve a juzgar con IA los riesgos sacados de escrituras, solo con la LSC, el RRM y el Código de Comercio, y le propone cambios para aprobar." type="button" title="Juzga los riesgos de escrituras solo con la LSC, el RRM y el Código de Comercio y le propone los cambios">Revisar con el criterio de los tres textos</button>
       <div class="filtros">
         <select id="fNivel" aria-label="Nivel"><option value="">Todos los niveles</option><option value="rojo">Rojo</option><option value="ambar">Ámbar</option><option value="verde">Verde</option></select>
         <select id="fEstado" aria-label="Estado"><option value="">Todos los estados</option><option value="abierto">Abiertos</option><option value="en curso">En curso</option><option value="resuelto">Resueltos</option></select>
@@ -80,11 +81,11 @@
           <label>Tipo<select id="sTipo"><option value="compra">Compra de participaciones (salida de un socio)</option><option value="ampliacion">Ampliación de capital</option></select></label>
           <label>Sociedad<select id="sSoc"></select></label>
           <div id="sCampos" class="form-g"></div>
-          <button class="btn pri" id="sAnadir">Añadir al supuesto</button>
+          <button class="btn pri" id="sAnadir" data-ayuda="Añade este movimiento al supuesto y recalcula la tabla. No cambia el mapa.">Añadir al supuesto</button>
         </div>
         <h3>Movimientos del supuesto</h3>
         <div id="sAcciones"><div class="vacio">Todavía no hay movimientos. Pruebe con la salida de un socio en una de las sociedades.</div></div>
-        <div class="fila" style="margin-top:12px"><input type="text" id="sNombre" placeholder="Nombre del supuesto" aria-label="Nombre del supuesto"><button class="btn oro" id="sGuardar">Guardar</button><button class="btn" id="sLimpiar">Vaciar</button></div>
+        <div class="fila" style="margin-top:12px"><input type="text" id="sNombre" placeholder="Nombre del supuesto" aria-label="Nombre del supuesto"><button class="btn oro" id="sGuardar" data-ayuda="Guarda el supuesto con su nombre para verlo más tarde.">Guardar</button><button class="btn" id="sLimpiar" data-ayuda="Quita todos los movimientos del supuesto en pantalla.">Vaciar</button></div>
         <h3>Supuestos guardados</h3>
         <div id="sGuardados" class="lista"></div>
       </div>
@@ -99,9 +100,9 @@
 
   <section class="vista" id="v-docs" hidden>
     <div class="sec-head"><h2>Documentación</h2>
-      <div class="fila"><button class="btn pri" id="subirNueva" type="button">Subir escrituras</button><span class="nota">Puede elegir varias a la vez o arrastrarlas a la página.</span></div></div>
+      <div class="fila"><button class="btn pri" id="subirNueva" data-ayuda="Elige escrituras de su ordenador (PDF o fotos) y las añade a la cola. No se leen con IA hasta que pulse «Leer todas»." type="button">Subir escrituras</button><span class="nota">Puede elegir varias a la vez o arrastrarlas a la página.</span></div></div>
     <div class="dos">
-      <div class="caja"><div class="fila" style="justify-content:space-between"><h3 style="margin:0">Lo que falta</h3><div class="fila"><button class="btn" id="falActualizar">Actualizar según el mapa</button><button class="btn oro" id="falDocumento">Documento para la familia</button></div></div><div class="progreso" style="margin-top:10px"><i id="progFalt"></i></div><div class="lista" id="listaFalt"></div></div>
+      <div class="caja"><div class="fila" style="justify-content:space-between"><h3 style="margin:0">Lo que falta</h3><div class="fila"><button class="btn" id="falActualizar" data-ayuda="Recalcula la lista de documentos que faltan según las sociedades y escrituras del mapa.">Actualizar según el mapa</button><button class="btn oro" id="falDocumento" data-ayuda="Prepara un documento para la familia con lo que falta y lo ya recibido, para descargar en PDF.">Documento para la familia</button></div></div><div class="progreso" style="margin-top:10px"><i id="progFalt"></i></div><div class="lista" id="listaFalt"></div></div>
       <div class="caja"><h3 style="margin-top:0">Escrituras registradas</h3><div id="listaEsc"></div><h3>Historial de cambios</h3><div id="historial" class="nota"></div></div>
     </div>
   </section>
@@ -112,12 +113,12 @@
     <div class="lista" id="listaMovs"></div>
   </section>
   <section class="vista" id="v-cta" hidden>
-    <div class="sec-head"><h2>Cuentas</h2><div class="fila"><select id="ctaSoc" aria-label="Sociedad" style="width:auto"></select><button class="btn pri" id="ctaSubir">Subir balance y PyG</button></div></div>
+    <div class="sec-head"><h2>Cuentas</h2><div class="fila"><select id="ctaSoc" aria-label="Sociedad" style="width:auto"></select><button class="btn pri" id="ctaSubir" data-ayuda="Elige el balance y la cuenta de pérdidas y ganancias (PDF, foto o Excel). La IA lee todas sus páginas y antes de guardar podrá revisarlo.">Subir balance y PyG</button></div></div>
     <div id="ctaCuerpo"></div>
   </section>
 
   <section class="vista" id="v-inm" hidden>
-    <div class="sec-head"><h2>Inmuebles</h2><div class="fila"><button class="btn pri" id="inmNuevo">Añadir un inmueble</button></div></div>
+    <div class="sec-head"><h2>Inmuebles</h2><div class="fila"><button class="btn pri" id="inmNuevo" data-ayuda="Añade a mano un inmueble de una sociedad.">Añadir un inmueble</button></div></div>
     <p class="nota">Solo los inmuebles descritos en las escrituras aportadas. El valor de mercado es una estimación por comparables de la zona, no una tasación.</p>
     <div class="kpis" id="inmKpis" style="margin:0 0 14px"></div>
     <div class="caja" style="margin-bottom:14px"><h3 style="margin-top:0">Valor de compra, valor en libros, valor catastral y valor de mercado</h3><div id="inmGraf"></div></div>
@@ -133,11 +134,11 @@
   </section>
 
   <section class="vista" id="v-legal" hidden>
-    <div class="sec-head"><h2>Marco legal y estrategias</h2><button class="btn oro" id="estActualizar2">Actualizar con el mapa y la documentación</button><span class="nota">Base normativa común de Atalaya. Lo fiscal y lo legal, siempre a validar con la asesoría y el abogado.</span></div>
+    <div class="sec-head"><h2>Marco legal y estrategias</h2><button class="btn oro" id="estActualizar2" data-ayuda="Recalcula el marco legal y las estrategias con los datos actuales del mapa y la documentación.">Actualizar con el mapa y la documentación</button><span class="nota">Base normativa común de Atalaya. Lo fiscal y lo legal, siempre a validar con la asesoría y el abogado.</span></div>
     <h3 style="margin-top:0">Test de estructura: cuánto controla la cabecera en cada sociedad</h3>
     <p class="nota">Porcentaje de la cabecera, directo y a través de otras sociedades, frente a los umbrales que abren cada régimen. En los grupos de IVA e impuesto de sociedades solo cuenta lo que se tiene a través de sociedades que ya forman parte del grupo. Con el supuesto activo de la pestaña «Supuestos» se ve cómo cambiaría.</p>
     <div class="tabla-wrap"><table><thead><tr><th>Sociedad</th><th class="num">Cabecera hoy</th><th class="num">Con el supuesto</th><th>Exención art. 21 (≥ 5 %)</th><th>Grupo de IVA (&gt; 50 %)</th><th>Grupo fiscal IS (≥ 75 %)</th></tr></thead><tbody id="testTabla"></tbody></table></div>
-    <div class="fila" style="justify-content:space-between;margin-top:18px"><h3 style="margin:0">Estrategias de protección y ahorro</h3><button class="btn oro" id="estActualizar">Actualizar con el mapa y la documentación</button></div>
+    <div class="fila" style="justify-content:space-between;margin-top:18px"><h3 style="margin:0">Estrategias de protección y ahorro</h3><button class="btn oro" id="estActualizar" data-ayuda="Recalcula las estrategias con los datos actuales del mapa y la documentación.">Actualizar con el mapa y la documentación</button></div>
     <div id="estCabecera" style="margin-top:10px"></div>
     <div class="lista" id="listaEstr"></div>
     <h3>Base normativa</h3>
@@ -153,7 +154,7 @@
   </section>
   <section class="vista" id="v-inf" hidden>
     <div class="sec-head"><h2>Informes para el cliente</h2><span class="nota">Con el diseño de Atalaya 360°. Salen de los datos del mapa: solo lo que consta en las escrituras.</span></div>
-    <div class="caja" style="margin-bottom:14px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center"><div><div class="eyebrow">Para la asesoría</div><b style="font-size:16px">Informe de cierre y aprobación de cuentas</b><p class="nota" style="margin:4px 0 0">Situación de la sociedad, lo que hay que registrar este ejercicio, calendario de cierre, puntos a revisar en tono de pregunta, ahorro fiscal, actas y documentación. Se genera con los datos del mapa y todas las escrituras.</p></div><button class="btn oro" id="btnInfAse" type="button">Generar informe para la asesoría</button></div>
+    <div class="caja" style="margin-bottom:14px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center"><div><div class="eyebrow">Para la asesoría</div><b style="font-size:16px">Informe de cierre y aprobación de cuentas</b><p class="nota" style="margin:4px 0 0">Situación de la sociedad, lo que hay que registrar este ejercicio, calendario de cierre, puntos a revisar en tono de pregunta, ahorro fiscal, actas y documentación. Se genera con los datos del mapa y todas las escrituras.</p></div><button class="btn oro" id="btnInfAse" data-ayuda="Prepara el informe de cierre y aprobación de cuentas para la asesoría. Primero elige el ejercicio y la versión." type="button">Generar informe para la asesoría</button></div>
     <div class="caja" id="infForm"></div>
   </section>
 </div></main>
@@ -178,5 +179,6 @@
 <script src="js/mapa/plataforma.js"></script>
 <script src="js/assistant.js"></script>
 <script src="js/mapa/mapa.js"></script>
+<script src="js/ayuda.js"></script>
 </body>
 </html>

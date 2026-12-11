@@ -25,17 +25,25 @@ export async function arrancarServidor(extra = {}) {
     DEMO_PASSWORD: CLAVE_DEMO, DEMO_EMAIL: CORREO_DEMO, REGISTROS_HORA: '1000', STRIPE_SECRET_KEY: '', SMTP_HOST: '', HUBSPOT_TOKEN: ''
   }, extra);
   delete env.ANTHROPIC_AUTH_TOKEN;
-  const proc = spawn(process.execPath, ['server.mjs'], { cwd: path.join(RAIZ, 'server'), env, stdio: ['ignore', 'pipe', 'pipe'] });
-  let salida = ''; proc.stdout.on('data', (d) => { salida += d; }); proc.stderr.on('data', (d) => { salida += d; });
+  let proc, salida = '';
   const url = `http://127.0.0.1:${puerto}`;
-  for (let i = 0; i < 100; i++) {
-    try { const r = await fetch(url + '/api/health'); if (r.ok) break; } catch (e) { /* aún arrancando */ }
-    if (proc.exitCode != null) throw new Error('El servidor no arranca:\n' + salida);
-    await new Promise((r) => setTimeout(r, 100));
+  async function lanzar() {
+    proc = spawn(process.execPath, ['server.mjs'], { cwd: path.join(RAIZ, 'server'), env, stdio: ['ignore', 'pipe', 'pipe'] });
+    proc.stdout.on('data', (d) => { salida += d; }); proc.stderr.on('data', (d) => { salida += d; });
+    for (let i = 0; i < 100; i++) {
+      try { const r = await fetch(url + '/api/health'); if (r.ok) break; } catch (e) { /* aún arrancando */ }
+      if (proc.exitCode != null) throw new Error('El servidor no arranca:\n' + salida);
+      await new Promise((r) => setTimeout(r, 100));
+    }
   }
+  // Para el proceso sin perder nada pendiente de guardar (SIGTERM; el servidor guarda al salir) y espera a que termine
+  const terminar = async () => { if (proc.exitCode != null) return; const fin = new Promise((r) => proc.once('exit', r)); proc.kill(); await fin; };
+  await lanzar();
   return {
     url, ia, datos, salida: () => salida,
-    async parar() { proc.kill(); await new Promise((r) => proc.once('exit', r)); await ia.cerrar(); fs.rmSync(datos, { recursive: true, force: true }); }
+    // Reinicio con la misma base de datos (para comprobar que algo se guarda de verdad)
+    async reiniciar() { await terminar(); await lanzar(); },
+    async parar() { await terminar(); await ia.cerrar(); fs.rmSync(datos, { recursive: true, force: true }); }
   };
 }
 

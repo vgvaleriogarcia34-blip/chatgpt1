@@ -153,7 +153,7 @@ function cargarJson() {
 
 /* --- SQLite: esquema con migraciones numeradas (PRAGMA user_version) --- */
 const COLS = { // tabla → registros [clave, valor] de la base en memoria
-  meta: (d) => ['admin', 'adminEnv', 'adminTotp', 'adminAcceso', 'admin2faReset', 'sesionesHash', 'hubspot', 'codigosPrueba'].filter((k) => d[k] != null).map((k) => [k, d[k]]),
+  meta: (d) => ['admin', 'adminEnv', 'adminTotp', 'adminAcceso', 'admin2faReset', 'sesionesHash', 'hubspot', 'codigosPrueba', 'iaCostes'].filter((k) => d[k] != null).map((k) => [k, d[k]]),
   usuarios: (d) => d.users.map((u) => [u.id, u]),
   sesiones: (d) => Object.entries(d.sessions),
   sesiones_admin: (d) => Object.entries(d.adminSessions),
@@ -398,7 +398,8 @@ const hashPw = (pw, salt) => crypto.scryptSync(pw, salt, 64).toString('hex');
 const sha = (t) => crypto.createHash('sha256').update(t).digest('hex');
 const safeEq = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a, 'hex'), Buffer.from(b, 'hex'));
 // Lo que sale de una cuenta hacia el navegador: nunca la contraseña ni el secreto del segundo factor
-const pub = (u) => { if (!u) return null; const { hash, salt, totp, ...rest } = u; return Object.assign(rest, { dosPasos: !!(totp && totp.activo), requiereTarjeta: pideTarjeta(u) }, PLANES_VARIAS.includes(u.plan) ? { iaEmpresaLimite: { mes: iaEmpresaMesDe(u), dia: IA_DIARIA_EMPRESA } } : {}); };
+// La cobertura de IA (tope y nota internos) solo la ve la administración: a la cuenta le llega si está activa
+const pub = (u) => { if (!u) return null; const { hash, salt, totp, iaCubierta, ...rest } = u; return Object.assign(rest, iaCubierta && iaCubierta.activa && !u.demo ? { iaCubierta: { activa: true } } : {}, { dosPasos: !!(totp && totp.activo), requiereTarjeta: pideTarjeta(u) }, PLANES_VARIAS.includes(u.plan) ? { iaEmpresaLimite: { mes: iaEmpresaMesDe(u), dia: IA_DIARIA_EMPRESA } } : {}); };
 const emailOk = (e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e);
 function access(u) {
   if (!u) return { ok: false, motivo: 'sin-sesion' };
@@ -1146,8 +1147,11 @@ async function ask(params) {
   const r = await c.beta.messages.create({
     model: MODEL, max_tokens: 16000, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default', ...params
   });
-  // Coste de la llamada, para el tope en euros de la cuenta de demostración (conIA abre el contexto con IA_GASTO.run)
-  const g = IA_GASTO.getStore(); if (g) g.usd += costeLlamada(r, Object.assign({ model: MODEL }, params));
+  // Coste de la llamada, para el tope en euros de la cuenta de demostración (conIA abre el contexto con IA_GASTO.run),
+  // y su uso real para el registro de costes de IA
+  const usd = costeLlamada(r, Object.assign({ model: MODEL }, params));
+  const g = IA_GASTO.getStore(); if (g) g.usd += usd;
+  usoLlamada(g, r, Object.assign({ model: MODEL }, params), usd);
   return r;
 }
 /* Guía y navegación: el modelo ligero (MODEL_GUIA) con esfuerzo bajo. No tiene reintento en otro modelo en el servidor:
@@ -1165,7 +1169,8 @@ async function askGuia(params) {
     console.error(`Modelo de guía (${MODEL_GUIA}) sin respuesta (${e.status}); se usa el principal.`);
     return ask(params);
   }
-  const g = IA_GASTO.getStore(); if (g) g.usd += costeLlamada(r, body);
+  const usd = costeLlamada(r, body), g = IA_GASTO.getStore(); if (g) g.usd += usd;
+  usoLlamada(g, r, body, usd);
   return r.stop_reason === 'refusal' ? ask(params) : r;
 }
 /* Coste estimado de una llamada a partir del uso que devuelve Anthropic, con el precio del modelo pedido: el principal, a 4 $
@@ -1194,6 +1199,49 @@ function costeLlamada(r, params) {
   const pr = precioDe(pedido, chars / 3);
   return (chars / 3) * pr.entrada / 1e6 + ((params && params.max_tokens) || 16000) * pr.salida / 1e6 + busq * IA_PRECIO.busqueda;
 }
+/* ---------- Registro de costes de IA ----------
+   Cada llamada a la API deja su uso real (tokens de entrada y salida, de caché si los hay, imágenes enviadas, modelo) y su
+   coste estimado en euros con la tabla de precios de arriba (IA_PRECIO_MODELO y EUR_USD). Si el modelo que respondió no
+   está en la tabla, se guardan los tokens y el coste queda «sin precio» (aparte, se estima al precio del principal solo
+   para el tope de una cuenta con IA cubierta). Acotado: db.iaCostes.meses['AAAA-MM'][cuenta][función] con los totales del
+   mes (se guardan 13 meses) y db.iaCostes.recientes con las 300 últimas llamadas. Lo ve la administración en «Costes de IA»
+   (GET /api/admin/ia-costes). Las llamadas fuera de una cuenta (la revisión del sistema) van a la cuenta «-». */
+const IA_COSTES_RECIENTES = 300;
+const imagenesDe = (params) => ((params && params.messages) || []).reduce((a, m) => a + (Array.isArray(m && m.content) ? m.content.filter((b) => b && b.type === 'image').length : 0), 0);
+function usoLlamada(g, r, params, usd) {
+  const us = (r && r.usage) || {}, pedido = (params && params.model) || MODEL, servido = (r && r.model) || pedido;
+  const ll = { modelo: servido, ent: +us.input_tokens || 0, sal: +us.output_tokens || 0, cw: +us.cache_creation_input_tokens || 0, cr: +us.cache_read_input_tokens || 0, img: imagenesDe(params), usd: +usd || 0, precio: !!(IA_PRECIO_MODELO[servido] || (!r.model && IA_PRECIO_MODELO[pedido])), conUso: !!(r && r.usage) };
+  if (g) (g.llamadas = g.llamadas || []).push(ll); else anotarCostes(null, 'otra', null, [ll]);
+}
+const mesIA = () => today().slice(0, 7);
+function anotarCostes(u, funcion, em, llamadas) {
+  if (!llamadas || !llamadas.length) return;
+  const C = (db.iaCostes = db.iaCostes && typeof db.iaCostes === 'object' ? db.iaCostes : {}); C.meses = C.meses || {}; C.recientes = Array.isArray(C.recientes) ? C.recientes : [];
+  const mes = mesIA(), cta = u ? u.id : '-', M = (C.meses[mes] = C.meses[mes] || {}), A = (M[cta] = M[cta] || {}), F = (A[funcion] = A[funcion] || { n: 0, ent: 0, sal: 0, cw: 0, cr: 0, img: 0, eur: 0, sinPrecio: 0, eurSupuesto: 0 });
+  for (const ll of llamadas) {
+    const eur = Math.round((ll.usd / EUR_USD) * 1e6) / 1e6;
+    F.n++; F.ent += ll.ent; F.sal += ll.sal; F.cw += ll.cw; F.cr += ll.cr; F.img += ll.img;
+    if (ll.precio) F.eur = Math.round((F.eur + eur) * 1e6) / 1e6; else { F.sinPrecio++; F.eurSupuesto = Math.round((F.eurSupuesto + eur) * 1e6) / 1e6; }
+    C.recientes.push({ fecha: now(), cuenta: cta, funcion, empresa: em || null, modelo: ll.modelo, ent: ll.ent, sal: ll.sal, cw: ll.cw, cr: ll.cr, img: ll.img, eur: ll.precio ? eur : null, estimado: !ll.conUso || undefined });
+  }
+  if (C.recientes.length > IA_COSTES_RECIENTES) C.recientes.splice(0, C.recientes.length - IA_COSTES_RECIENTES);
+  Object.keys(C.meses).sort().slice(0, -13).forEach((k) => delete C.meses[k]);
+  save();
+}
+// Gasto de IA de una cuenta en un mes, en euros (con precio y, aparte, estimado al precio del principal)
+function gastoMes(cuenta, mes) {
+  const A = ((db.iaCostes && db.iaCostes.meses) || {})[mes || mesIA()] || {}, F = A[cuenta] || {};
+  return Object.values(F).reduce((t, x) => ({ eur: t.eur + (x.eur || 0), supuesto: t.supuesto + (x.eurSupuesto || 0), n: t.n + (x.n || 0) }), { eur: 0, supuesto: 0, n: 0 });
+}
+/* ---------- IA cubierta por Atalaya ----------
+   La administración puede cubrir el uso de IA de una cuenta concreta (u.iaCubierta = { activa, topeEurMes, desde, nota }),
+   p. ej. un consultor en prueba al que se le deja usar la IA sin cuotas. Con la cobertura activa, sus consultas no se paran
+   por la cuota diaria de la cuenta (número y texto) ni por la mensual o diaria de la empresa, y no gastan créditos extra;
+   el uso se sigue contando igual. Se para al llegar a topeEurMes (euros de coste estimado de la API en el mes, según el
+   registro de costes): el tope es obligatorio al activarla. La comprobación es antes de cada consulta, así que la última
+   puede pasarse un poco. La demostración no puede tenerla. POST /api/admin/users/<id>/ia-cubierta (registro «ia.cubierta»). */
+const cubiertaDe = (u) => (u && !u.demo && u.iaCubierta && u.iaCubierta.activa && +u.iaCubierta.topeEurMes > 0 ? u.iaCubierta : null);
+const MSG_IA_CUBIERTA = 'Ha llegado al uso de IA previsto para su cuenta este mes. Se renueva el día 1. Si necesita seguir antes, escríbanos y lo revisamos.';
 const textOf = (msg) => msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n');
 function jsonOf(text) {
   const a = text.indexOf('{'), b = text.lastIndexOf('}');
@@ -1322,6 +1370,9 @@ async function conIA(u, funcion, peso, chars, fn, req) {
   u.usoIA = u.usoIA || {}; const d = (u.usoIA[today()] = u.usoIA[today()] || { n: 0, c: 0 });
   // Demostración: tope en euros del día (el gasto se apunta al terminar cada consulta) y cuota por número, con el mismo aviso
   if (tipo === 'demo' && (d.eur || 0) >= IA_DEMO_EUR_DIA) throw fallo(429, MSG_IA_DEMO, { limiteDemo: true });
+  // IA cubierta por Atalaya: sin cuotas ni créditos, con su tope en euros del mes
+  const cub = cubiertaDe(u);
+  if (cub) { const g = gastoMes(u.id); if (g.eur + g.supuesto >= +cub.topeEurMes) throw fallo(429, MSG_IA_CUBIERTA, { limiteCubierta: true, renueva: primeroDeMes() }); }
   // Varias empresas: la cuota de la empresa en la que se trabaja (las demás siguen pudiendo usar la IA)
   const varias = PLANES_VARIAS.includes(u.plan), em = varias ? empresaIA(u, req) : null, v = varias ? usoEmpresa(u, em, false) : null, limMes = varias ? iaEmpresaMesDe(u) : 0;
   // Qué límites pararían esta consulta y cuánto pasa de cada uno (en créditos), en el orden en que se avisa
@@ -1332,7 +1383,7 @@ async function conIA(u, funcion, peso, chars, fn, req) {
   if (varias && v.mes.n + peso > limMes) topes.push({ cuota: 'empresa-mes', creditos: exceso(v.mes.n, peso, limMes) });
   if (varias && v.dia.n + peso > IA_DIARIA_EMPRESA) topes.push({ cuota: 'empresa-dia', creditos: exceso(v.dia.n, peso, IA_DIARIA_EMPRESA) });
   let cargo = 0;
-  if (topes.length) {
+  if (topes.length && !cub) {
     // La demostración nunca usa créditos: se para con su propio aviso
     if (tipo === 'demo') throw fallo(429, MSG_IA_DEMO, { limiteDemo: true });
     cargo = Math.max(0.01, arriba2(Math.max(...topes.map((t) => t.creditos))));
@@ -1351,8 +1402,11 @@ async function conIA(u, funcion, peso, chars, fn, req) {
   d.n += peso; d.c += chars; u.iaTotal = (u.iaTotal || 0) + peso;
   Object.keys(u.usoIA).sort().slice(0, -60).forEach((k) => delete u.usoIA[k]); // solo los últimos 60 días
   save();
-  const gasto = { usd: 0 };
-  const apuntar = () => { if (gasto.usd > 0) { const eur = gasto.usd / EUR_USD; d.eur = Math.round(((d.eur || 0) + eur) * 1e4) / 1e4; u.iaEurTotal = Math.round(((u.iaEurTotal || 0) + eur) * 1e4) / 1e4; save(); } };
+  const gasto = { usd: 0, llamadas: [] };
+  const apuntar = () => {
+    if (gasto.usd > 0) { const eur = gasto.usd / EUR_USD; d.eur = Math.round(((d.eur || 0) + eur) * 1e4) / 1e4; u.iaEurTotal = Math.round(((u.iaEurTotal || 0) + eur) * 1e4) / 1e4; save(); }
+    anotarCostes(u, funcion, em || (req ? empresaIA(u, req) : null), gasto.llamadas.splice(0));
+  };
   try { const r = await IA_GASTO.run(gasto, fn); apuntar(); return r; } catch (e) {
     apuntar(); // lo que llegó a responder la API se ha gastado, aunque la consulta falle después
     // Créditos: si la consulta falla, por lo que sea, se devuelven (se suma lo cobrado; nunca se vuelve a un saldo anterior)
@@ -1991,6 +2045,8 @@ function mapaCuota(u, emp) {
   if (u.demo) out.demo = { eur: d.eur || 0, eurDia: IA_DEMO_EUR_DIA };
   // Créditos extra de la cuenta (se usan solos al llegar a un límite); la demostración no tiene
   out.creditos = u.demo ? null : r2(+u.creditosIA || 0);
+  // IA cubierta por Atalaya: el contador no enseña límites (el tope en euros no se enseña a la cuenta)
+  if (cubiertaDe(u)) out.cubierta = true;
   return out;
 }
 /* Peso de una consulta del mapa en la cuota: una pregunta, 1; una lectura o redacción a fondo («complex»), 2; cada cuatro
@@ -2200,7 +2256,9 @@ function iaPorEmpresa(u) {
   const ids = Array.from(new Set(lista.map((e) => e.id).concat(Object.keys(t))));
   return ids.map((id) => { const e = lista.find((x) => x.id === id); return { id, nombre: e ? e.nombre || id : 'Empresa borrada', principal: id === 'principal', mes: (t[id] && t[id][mes]) || { n: 0, c: 0 }, hoy: (t[id] && t[id][today()]) || { n: 0, c: 0 } }; });
 }
-route('GET', /^\/api\/admin\/users$/, async () => ({ users: db.users.map((u) => Object.assign(pub(u), { empresas: nEmpresas(u), iaEmpresas: iaPorEmpresa(u) })) }), { admin: true });
+// En la lista de la administración, la cobertura de IA completa con el gasto del mes
+const adminDe = (u) => Object.assign(pub(u), { empresas: nEmpresas(u), iaEmpresas: iaPorEmpresa(u), iaCubierta: u.iaCubierta || null, iaGastoMes: gastoMes(u.id) });
+route('GET', /^\/api\/admin\/users$/, async () => ({ users: db.users.map(adminDe) }), { admin: true });
 route('PATCH', /^\/api\/admin\/users\/([\w-]+)$/, async (req, res, body, me, m) => {
   const u = usuarioDe(m[1]), antes = foto(u);
   // Demostración: plan, pago y vencimiento los fija el servidor (DEMO_PLAN); la nota, el bloqueo y la cuota de IA por empresa sí se cambian
@@ -2250,6 +2308,40 @@ route('POST', /^\/api\/admin\/users\/([\w-]+)\/creditos$/, async (req, res, body
   anotarActividad(req, 'ia.creditos', u, { antes: { creditosIA: antes }, despues: { creditosIA: u.creditosIA }, nota: `${quitar ? 'Quita' : 'Añade'} ${numEs(n)} créditos · ${motivo}` });
   save();
   return { user: pub(u), movimiento: mov };
+}, { admin: true });
+// IA cubierta por Atalaya (ver cubiertaDe): la administración la activa con un tope en euros al mes (obligatorio) y una nota,
+// o la desactiva. La demostración no puede tenerla. Registro «ia.cubierta».
+route('POST', /^\/api\/admin\/users\/([\w-]+)\/ia-cubierta$/, async (req, res, body, me, m) => {
+  const u = usuarioDe(m[1]);
+  if (u.demo) throw fallo(409, 'La cuenta de demostración no puede tener la IA cubierta: se para en su propio límite diario.');
+  const antes = u.iaCubierta ? Object.assign({}, u.iaCubierta) : null, nota = String(body.nota == null ? (antes && antes.nota) || '' : body.nota).trim().slice(0, 300);
+  if (body.activa === true) {
+    const tope = r2(+String(body.topeEurMes == null ? '' : body.topeEurMes).replace(',', '.'));
+    if (!(tope > 0) || tope > 10000) throw fallo(400, 'Indique el tope de gasto de IA al mes, en euros (más de 0 y como mucho 10.000).');
+    u.iaCubierta = { activa: true, topeEurMes: tope, desde: antes && antes.activa ? antes.desde : now(), nota };
+  } else if (body.activa === false) {
+    if (!antes) return { user: adminDe(u) };
+    u.iaCubierta = Object.assign({}, antes, { activa: false, hasta: now(), nota });
+  } else throw fallo(400, 'Indique si la cobertura queda activa o no.');
+  anotarActividad(req, 'ia.cubierta', u, { antes: { iaCubierta: antes }, despues: { iaCubierta: u.iaCubierta }, nota: u.iaCubierta.activa ? `IA cubierta hasta ${numEs(u.iaCubierta.topeEurMes)} € al mes${nota ? ' · ' + nota : ''}` : 'IA cubierta desactivada' });
+  save();
+  return { user: adminDe(u) };
+}, { admin: true });
+// Costes de IA: por cuenta y función, del mes actual y del anterior, con el gasto de las cuentas cubiertas frente a su tope
+// y las últimas llamadas. Los euros son estimados con la tabla de precios del servidor (no son la factura de Anthropic).
+route('GET', /^\/api\/admin\/ia-costes$/, async () => {
+  const C = db.iaCostes || {}, M = C.meses || {}, mes = mesIA(), d = new Date(Date.parse(mes + '-01')); d.setUTCMonth(d.getUTCMonth() - 1);
+  const meses = [mes, d.toISOString().slice(0, 7)];
+  const quien = (id) => { if (id === '-') return { cuenta: '-', nombre: 'Sin cuenta (administración)', email: '' }; const u = db.users.find((x) => x.id === id); return { cuenta: id, nombre: u ? u.nombre || u.email : 'Cuenta borrada', email: u ? u.email : '', plan: u ? u.plan : null }; };
+  const porMes = meses.map((k) => {
+    const filas = [];
+    Object.entries(M[k] || {}).forEach(([id, F]) => Object.entries(F).forEach(([funcion, x]) => filas.push(Object.assign(quien(id), { funcion }, x))));
+    filas.sort((a, b) => (b.eur + b.eurSupuesto) - (a.eur + a.eurSupuesto));
+    const total = filas.reduce((t, x) => ({ n: t.n + x.n, eur: t.eur + x.eur, eurSupuesto: t.eurSupuesto + x.eurSupuesto, ent: t.ent + x.ent, sal: t.sal + x.sal, img: t.img + x.img }), { n: 0, eur: 0, eurSupuesto: 0, ent: 0, sal: 0, img: 0 });
+    return { mes: k, filas, total };
+  });
+  const cubiertas = db.users.filter((u) => u.iaCubierta).map((u) => Object.assign(quien(u.id), { iaCubierta: u.iaCubierta, gasto: meses.map((k) => Object.assign({ mes: k }, gastoMes(u.id, k))) }));
+  return { meses: porMes, cubiertas, recientes: (C.recientes || []).slice(-60).reverse().map((x) => Object.assign({}, x, quien(x.cuenta))), precios: { modelos: IA_PRECIO_MODELO, eurUsd: EUR_USD } };
 }, { admin: true });
 // Borrar una cuenta borra todo lo suyo: datos, análisis de mercado, sesiones, enlaces de contraseña, invitaciones
 // (con sus respuestas), solicitudes de contacto con su correo y uso de IA (va en la propia cuenta).

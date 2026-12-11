@@ -116,6 +116,8 @@
     let cuota = null; const oyentes = new Set();
     const resumen = () => {
       if (!cuota) return { pct: 0, texto: 'IA', detalle: 'Uso de IA de su cuenta.', cuota: null };
+      // IA cubierta por Atalaya: sin cuotas que enseñar
+      if (cuota.cubierta) return { pct: 0, texto: 'IA cubierta', detalle: 'Atalaya cubre el uso de IA de su cuenta: las lecturas y consultas no gastan su cuota ni créditos.', cuota, creditos: null, cubierta: true };
       const e = cuota.empresa, c = cuota.cuenta;
       const pe = e ? Math.max(e.mes / e.limMes, e.dia / e.limDia) : 0, pc = c.limite ? c.usado / c.limite : 0, pct = Math.min(100, Math.max(pe, pc) * 100);
       const n = (x) => (Math.round(x * 100) / 100).toLocaleString('es-ES');
@@ -162,7 +164,8 @@
     }
     const f = async (entrada, opts) => { const r = await llamar(entrada, opts, false); if (opts && opts.onText) { try { opts.onText({ text: r.text }); } catch (e) { /* nada */ } } return { text: r.text }; };
     f.json = async (entrada, opts) => (await llamar(entrada, opts, true)).datos;
-    f.limits = async () => ({ images: { maxCount: 14 } });
+    // Páginas como imagen por consulta: el máximo que admite el servidor (las escrituras más largas se leen por partes)
+    f.limits = async () => ({ images: { maxCount: 20 } });
     return f;
   }
 
