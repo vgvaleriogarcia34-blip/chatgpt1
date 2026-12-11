@@ -19,9 +19,9 @@ function iaCara() {
     req.on('end', () => {
       let body = {}; try { body = JSON.parse(b || '{}'); } catch (e) { /* vacío */ }
       pedidas.push(body.model);
-      const raro = /MODELO_RARO/.test(b);
+      const raro = /MODELO_RARO/.test(b), fechado = /MODELO_FECHADO/.test(b);
       res.writeHead(200, { 'Content-Type': 'application/json', 'request-id': 'req_prueba' });
-      res.end(JSON.stringify({ id: 'msg_prueba', type: 'message', role: 'assistant', model: raro ? 'modelo-sin-precio-prueba' : body.model, content: [{ type: 'text', text: '{"ok":true}' }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 1000000, output_tokens: 1000, cache_creation_input_tokens: 10, cache_read_input_tokens: 20 } }));
+      res.end(JSON.stringify({ id: 'msg_prueba', type: 'message', role: 'assistant', model: raro ? 'modelo-sin-precio-prueba' : fechado ? body.model + '-20261201' : body.model, content: [{ type: 'text', text: '{"ok":true}' }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 1000000, output_tokens: 1000, cache_creation_input_tokens: 10, cache_read_input_tokens: 20 } }));
     });
   });
   return new Promise((r) => srv.listen(0, '127.0.0.1', () => r({ url: `http://127.0.0.1:${srv.address().port}`, pedidas, cerrar: () => new Promise((x) => srv.close(x)) })));
@@ -137,6 +137,12 @@ test('un modelo que no está en la tabla de precios: tokens guardados y coste «
   assert.ok(f.eurSupuesto > 0);
   const r = k.recientes.find((x) => x.cuenta === yoId && x.modelo === 'modelo-sin-precio-prueba');
   assert.ok(r && r.eur === null && r.ent === 1000000, JSON.stringify(r));
+  // El mismo modelo con un identificador fechado sí tiene precio
+  assert.equal((await chat(c, 'Consulta con MODELO_FECHADO de prueba')).status, 200);
+  const k2 = await costes(), f2 = k2.meses[0].filas.find((x) => x.cuenta === yoId && x.funcion === 'chat');
+  assert.equal(f2.sinPrecio, 1);
+  const r2 = k2.recientes.find((x) => x.cuenta === yoId && /-20261201$/.test(x.modelo));
+  assert.ok(r2 && r2.eur > 3, JSON.stringify(r2));
 });
 
 test('al desactivarla vuelven las cuotas; el registro y la cobertura sobreviven a un reinicio', async () => {

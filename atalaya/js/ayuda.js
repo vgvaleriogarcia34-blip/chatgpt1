@@ -34,6 +34,7 @@
     b.textContent = t; ancla = el; fija = !!fijar;
     if (b.hasAttribute('popover')) { try { if (b.matches(':popover-open')) b.hidePopover(); b.showPopover(); } catch (e) { /* ya abierta */ } } else b.hidden = false;
     if (el.classList.contains('ayuda-q')) el.setAttribute('aria-expanded', 'true');
+    else el.setAttribute('aria-describedby', ID); // pestañas: la descripción solo mientras se ve
     colocar();
   }
   function ocultar() {
@@ -42,6 +43,7 @@
     if (burbuja.hasAttribute('popover')) { try { burbuja.hidePopover(); } catch (e) { /* ya cerrada */ } } else burbuja.hidden = true;
     burbuja.textContent = '';
     if (ancla && ancla.classList.contains('ayuda-q')) ancla.setAttribute('aria-expanded', 'false');
+    else if (ancla && ancla.getAttribute('aria-describedby') === ID) ancla.removeAttribute('aria-describedby');
     ancla = null; fija = false;
   }
   // Debajo del «?» (o encima si no cabe), sin salirse de la pantalla: 16 px de margen a cada lado

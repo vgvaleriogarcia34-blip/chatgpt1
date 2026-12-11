@@ -1210,9 +1210,11 @@ const IA_COSTES_RECIENTES = 300;
 const imagenesDe = (params) => ((params && params.messages) || []).reduce((a, m) => a + (Array.isArray(m && m.content) ? m.content.filter((b) => b && b.type === 'image').length : 0), 0);
 function usoLlamada(g, r, params, usd) {
   const us = (r && r.usage) || {}, pedido = (params && params.model) || MODEL, servido = (r && r.model) || pedido;
-  const ll = { modelo: servido, ent: +us.input_tokens || 0, sal: +us.output_tokens || 0, cw: +us.cache_creation_input_tokens || 0, cr: +us.cache_read_input_tokens || 0, img: imagenesDe(params), usd: +usd || 0, precio: !!(IA_PRECIO_MODELO[servido] || (!r.model && IA_PRECIO_MODELO[pedido])), conUso: !!(r && r.usage) };
+  const ll = { modelo: servido, ent: +us.input_tokens || 0, sal: +us.output_tokens || 0, cw: +us.cache_creation_input_tokens || 0, cr: +us.cache_read_input_tokens || 0, img: imagenesDe(params), usd: +usd || 0, precio: precioConocido(pedido, servido), conUso: !!(r && r.usage) };
   if (g) (g.llamadas = g.llamadas || []).push(ll); else anotarCostes(null, 'otra', null, [ll]);
 }
+// El precio se conoce si el modelo que respondió está en la tabla o es el pedido con otro sufijo (un identificador con fecha)
+const precioConocido = (pedido, servido) => !!(IA_PRECIO_MODELO[servido] || (IA_PRECIO_MODELO[pedido] && String(servido).startsWith(pedido)));
 const mesIA = () => today().slice(0, 7);
 function anotarCostes(u, funcion, em, llamadas) {
   if (!llamadas || !llamadas.length) return;

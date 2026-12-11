@@ -217,16 +217,50 @@ try {
     await p.setViewportSize({ width: 1440, height: 900 });
   });
 
-  await T.paso('pestañas con «?» por dentro: ayuda al pasar el ratón y al llegar con el teclado', async () => {
+  await T.paso('mapa creado: pestañas con «?» por dentro (ratón y teclado) y botones principales con su «?», también a 390 px', async () => {
+    await p.click('#colaBorrador');
+    await p.waitForSelector('#colaCrear:not([disabled])', { timeout: 30000 });
+    await p.click('#colaCrear');
+    await p.waitForSelector('#lineasLista', { timeout: 120000 });
     await p.click('#dlgCola .cerrar');
-    await p.goto('/mapa.html');
-    await p.waitForSelector('#mapaApp');
+    await p.waitForSelector('#tabs:not([hidden]) [data-v="riesgos"]', { timeout: 20000 });
     const tabs = await p.$$eval('#tabs [role="tab"]', (L) => L.map((b) => [b.dataset.v, !!b.dataset.ayuda, b.classList.contains('ayuda-dentro'), !!(b.nextElementSibling && b.nextElementSibling.classList.contains('ayuda-q'))]));
     afirmar(tabs.length >= 10 && tabs.every((t) => t[1] && t[2] && !t[3]), 'pestañas: ' + JSON.stringify(tabs));
     afirmar(await p.evaluate(() => getComputedStyle(document.querySelector('#tabs [data-v="riesgos"]'), '::after').content) === '"?"', 'la pestaña no dibuja el «?»');
     afirmar((await p.textContent('#tabs [data-v="riesgos"]')) === 'Riesgos', 'el «?» no debe cambiar el texto de la pestaña');
-    // Botones principales también
+    // Ratón
+    await p.hover('#tabs [data-v="riesgos"]');
+    await p.waitForSelector('#ayudaBurbuja:popover-open', { timeout: 5000 });
+    afirmar(/página donde está/.test(await p.textContent('#ayudaBurbuja')), 'ayuda de «Riesgos»: ' + await p.textContent('#ayudaBurbuja'));
+    afirmar(await p.getAttribute('#tabs [data-v="riesgos"]', 'aria-describedby') === 'ayudaBurbuja', 'la pestaña no se describe con la burbuja');
+    await capt(p, 'completa-8-pestana-raton.png');
+    await p.mouse.move(2, 400);
+    await p.waitForFunction(() => !document.querySelector('#ayudaBurbuja:popover-open') && !document.querySelector('#tabs [aria-describedby]'));
+    // Teclado: Tab desde «Riesgos» llega a «Supuestos» y enseña su ayuda
+    await p.focus('#tabs [data-v="riesgos"]');
+    await p.keyboard.press('Tab');
+    afirmar(await p.evaluate(() => document.activeElement.dataset.v) === 'supuestos', 'el foco no llega a «Supuestos»');
+    await p.waitForSelector('#ayudaBurbuja:popover-open', { timeout: 5000 });
+    afirmar(/Simula compras/.test(await p.textContent('#ayudaBurbuja')), 'ayuda de «Supuestos» con el teclado');
+    await p.keyboard.press('Escape');
+    await p.waitForFunction(() => !document.querySelector('#ayudaBurbuja:popover-open'));
+    // Botones principales también, y el «?» de «Actualizar todo» en la misma línea que el botón
     for (const id of ['btnActTodo', 'subirNueva', 'btnCriterio', 'ctaSubir']) afirmar(await p.evaluate((i) => { const b = document.getElementById(i); return !!(b && b.dataset.ayuda && b.nextElementSibling && b.nextElementSibling.classList.contains('ayuda-q')); }, id), 'sin «?»: ' + id);
+    const misma = async () => p.evaluate(() => { const b = document.getElementById('btnActTodo').getBoundingClientRect(), q = document.querySelector('#btnActTodo + .ayuda-q').getBoundingClientRect(); return q.top < b.bottom && q.bottom > b.top && q.left >= b.right - 1; });
+    afirmar(await misma(), 'el «?» de «Actualizar todo» no está al lado del botón');
+    await capt(p, 'completa-9-mapa.png');
+    await p.setViewportSize({ width: 390, height: 844 });
+    await p.waitForTimeout(300);
+    for (const v of ['mapa', 'riesgos', 'docs', 'cta']) {
+      await p.click(`#tabs [data-v="${v}"]`);
+      await p.waitForTimeout(200);
+      const w = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+      afirmar(w[0] <= w[1], `390 px, pestaña ${v}: ancho ${w[0]} > ${w[1]}`);
+      await capt(p, `completa-10-390-${v}.png`);
+    }
+    afirmar(await misma(), '390 px: el «?» de «Actualizar todo» no está al lado del botón');
+    await p.mouse.move(2, 400);
+    await p.setViewportSize({ width: 1440, height: 900 });
   });
 
   await T.paso('la administración ve las llamadas del mapa en «Costes de IA», con imágenes y coste', async () => {

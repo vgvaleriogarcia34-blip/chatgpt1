@@ -17,3 +17,7 @@
   box-shadow:0 8px 24px rgba(0,0,0,.45);pointer-events:none;overflow:visible;text-align:left;white-space:normal}
 .ayuda-burbuja[hidden]{display:none}
 .mp .cola-ac .ayuda-q,.mp .fila .ayuda-q{align-self:center}
+/* «Actualizar todo» va en columna con su fecha: el «?» se queda en la línea del botón */
+.mp .act-gen{flex-direction:row;flex-wrap:wrap;justify-content:flex-end;align-items:center;column-gap:6px}
+.mp .act-gen > .nota{flex-basis:100%;text-align:right}
+@media (max-width:600px){.mp .act-gen{justify-content:flex-start}.mp .act-gen > .nota{text-align:left}}
