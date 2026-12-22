@@ -74,6 +74,9 @@ function pintarKpis(){
 }
 
 /* ---------- mapa ---------- */
+/* Círculo de una persona a la medida de su nombre (de 18 a 32 de radio); si aun así no cabe, la letra se reduce */
+const radioPer=p=>Math.max(18,Math.min(32,Math.round(String(p.nombre||'').length*3.6+5)));
+const letraPer=p=>{const n=String(p.nombre||'').length||1;return Math.max(8.5,Math.min(11.5,Math.floor((2*radioPer(p)-8)/(n*0.62)*10)/10))};
 function pintarMapa(){
   const svg=$('#red');svg.replaceChildren();
   autoPos();const ancho=anchoMapa();svg.setAttribute('viewBox','0 0 '+ancho+' '+altoMapa());
@@ -83,13 +86,13 @@ function pintarMapa(){
   const pos=Object.fromEntries([...ST.soc.map(x=>[x.id,{x:x.x,y:x.y,soc:x}]),...ST.per.map(p=>[p.id,{x:p.x,y:p.y,per:p}])]);
   const gA=s('g'), gN=s('g');
   for(const c of ST.soc){for(const so of c.socios||[]){if(!so.ref||!pos[so.ref])continue;const a=pos[so.ref],b=pos[c.id];
-    const y1=a.y+(a.per?16:H/2), y2=b.y-H/2, my=(y1+y2)/2;
+    const y1=a.y+(a.per?radioPer(a.per)-2:H/2), y2=b.y-H/2, my=(y1+y2)/2;
     const hi=sel&&(c.id===sel||so.ref===sel);
     const peq=so.pct!=null&&so.pct<3;
     gA.append(s('path',{d:`M${a.x},${y1} C${a.x},${my} ${b.x},${my} ${b.x},${y2}`,class:'arista'+(so.tipo==='familia'?' fam':'')+(hi?' hi':''),'stroke-dasharray':peq?'3 4':null,opacity:peq&&!hi?0.55:null}));
-    if(so.pct!=null){const t=a.per?(a.per.rol?0.55:0.32):0.78,u=1-t;const lx=u*u*u*a.x+3*u*u*t*a.x+3*u*t*t*b.x+t*t*t*b.x, ly=u*u*u*y1+3*u*u*t*my+3*u*t*t*my+t*t*t*y2;
+    if(so.pct!=null){const t=a.per?(a.per.rol?(y2-y1<60?0.85:0.55):0.32):0.78,u=1-t;const lx=u*u*u*a.x+3*u*u*t*a.x+3*u*t*t*b.x+t*t*t*b.x, ly=u*u*u*y1+3*u*u*t*my+3*u*t*t*my+t*t*t*y2;
       gA.append(s('text',{x:lx,y:ly+3,'text-anchor':'middle',class:'pct',text:pc(so.pct)}))}}}
-  for(const p of ST.per){gN.append(s('g',{class:'persona'+(p.familia===false?' ext':''),transform:`translate(${p.x},${p.y})`},s('title',{text:(p.completo||p.nombre)+(p.rol?' · '+p.rol:'')}),s('circle',{r:18}),s('text',{y:4,'text-anchor':'middle',text:p.nombre}),p.rol?s('text',{y:32,'text-anchor':'middle',class:'rol',text:p.rol}):null))}
+  for(const p of ST.per){gN.append(s('g',{class:'persona'+(p.familia===false?' ext':''),transform:`translate(${p.x},${p.y})`},s('title',{text:(p.completo||p.nombre)+(p.rol?' · '+p.rol:'')}),s('circle',{r:radioPer(p)}),s('text',{y:4,'text-anchor':'middle',class:'nom',style:`font-size:${letraPer(p)}px`,text:p.nombre}),p.rol?s('text',{y:radioPer(p)+13,'text-anchor':'middle',class:'rol',text:p.rol}):null))}
   for(const c of ST.soc){const ps=pesoSoc(c.id), col=!c.documentada?'var(--gris)':ps==null?'var(--t5)':colT(ps), n=riesgosAbiertos(c.id).length;
     const g=s('g',{class:'nodo'+(c.id===sel?' sel':''),transform:`translate(${c.x-W/2},${c.y-H/2})`,tabindex:'0',role:'button','aria-label':c.corto,
       onclick:()=>elegir(c.id),onkeydown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();elegir(c.id)}}});

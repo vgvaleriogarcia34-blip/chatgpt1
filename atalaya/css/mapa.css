@@ -456,3 +456,7 @@
 .mp .panel .volver-mapa{display:none;margin-bottom:8px}
 .mp .mapa-grid.ancho .panel .volver-mapa{display:inline-flex}
 @media (max-width:980px){.mp .panel .volver-mapa{display:inline-flex}#btnAncho{display:none}}
+
+/* Nombres y papeles de las personas legibles aunque una línea pase por debajo */
+.mp .persona text{paint-order:stroke;stroke:#181c25;stroke-width:3px;stroke-linejoin:round}
+.mp .persona .rol{stroke:#10131a;stroke-width:4px}

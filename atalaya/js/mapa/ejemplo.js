@@ -78,8 +78,8 @@
       ['tomas', 'Tomás', 'Tomás Arango Ejemplo', false, 'Socio que sale', 95, 390],
       ['lanzal', 'Lanzal', 'Fondo Lanzal Industrial, FCR ' + EJ, false, 'Fondo', 1100, 190],
       ['nuria', 'Nuria', 'Nuria Ferreiro Ejemplo', false, 'Inversora', 960, 190],
-      ['zinkora', 'Zinkora', 'Zinkora Ibérica, S.A. ' + EJ, false, 'Socio industrial', 900, 405],
-      ['ing_penaclara', 'Peñaclara', 'Ingeniería Peñaclara, S.L. ' + EJ, false, 'Socio', 1085, 405]
+      ['zinkora', 'Zinkora', 'Zinkora Ibérica, S.A. ' + EJ, false, 'Socio industrial', 865, 392],
+      ['ing_penaclara', 'Peñaclara', 'Ingeniería Peñaclara, S.L. ' + EJ, false, 'Socio', 1085, 392]
     ];
     const per = Object.fromEntries(PER.map((p) => [p[0], p]));
     for (const [id, nombre, completo, familia, rol, x, y] of PER) put('personas/' + id, { id, nombre, completo, familia, rol, x, y });
