@@ -103,6 +103,7 @@ try {
     const t = await p.locator('#red .nodo').allTextContents();
     afirmar(t.some((x) => x.includes('Valdenorte')), 'falta el grupo de ejemplo de la empresa modelo');
     afirmar(await p.isVisible('#avisoEjemplo'), 'falta el aviso de datos de ejemplo');
+    afirmar((await p.textContent('#avisoEjemplo')).includes('Todos los datos que se muestran son ficticios'), 'el aviso no dice que los datos son ficticios');
   });
 
   await T.paso('a 390 px el mapa no tiene desplazamiento horizontal en ninguna pestaña', async () => {

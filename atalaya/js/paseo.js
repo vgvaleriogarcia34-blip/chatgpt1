@@ -69,6 +69,9 @@
     { p: 'libro.html', m: 'Libro corporativo', t: 'El libro de la empresa',
       que: 'Reúne los informes de todos los mundos en un solo documento, por secciones, para la familia, la dirección y los nuevos mandos.',
       ben: () => 'El relevo generacional necesita algo escrito: cómo se decide, qué se mide y hacia dónde va la empresa. El libro lo junta sin rehacer nada.' },
+    { p: 'mapa.html', m: 'Mapa societario', t: 'El grupo, sociedad a sociedad',
+      que: 'Dibuja quién es dueño de qué a partir de las escrituras y marca en cada sociedad sus riesgos, con la página exacta donde está cada uno. Todos los datos de este grupo son ficticios.',
+      ben: () => 'Valdenorte es la cabecera de diez sociedades: filiales, una patrimonial con la familia, un fondo que entró en 2025, una empresa conjunta al 50 % y un socio que quiere salir. El mapa ordena lo urgente (una sociedad en causa de disolución, préstamos sin contrato, avales de la familia) y propone las actas y los movimientos que lo cierran.' },
     { p: 'portal.html', m: 'Puesto de mando', t: 'Lo que gana Valdenorte',
       que: 'Todo enlazado: las cuentas alimentan el simulador y el sistema estratégico; las conversaciones, la auditoría; la auditoría, la mesa; y la mesa, el libro.',
       ben: (k) => `Unos ${eur(k.cajaDso)} de caja por cobrar antes, un riesgo de cliente medido, una línea que vendía por debajo de su coste, un relevo en marcha y una inversión de ${meur(k.inversion)} decidida con números. Puede seguir probando con la empresa modelo o salir y volver a su empresa.`, fin: true }

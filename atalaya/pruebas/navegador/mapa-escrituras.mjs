@@ -294,7 +294,7 @@ try {
   await T.paso('empresa modelo: la página guardada del ejemplo se abre subrayada y la carpeta está desactivada', async () => {
     await p.evaluate(() => { sessionStorage.setItem('atalaya.empresa.tab', JSON.stringify('modelo')); localStorage.setItem('atalaya.empresa.activa', JSON.stringify('modelo')); });
     await p.goto('/mapa.html'); await p.waitForSelector('#red .nodo', { state: 'attached', timeout: 15000 });
-    afirmar((await p.textContent('#titMapa')).includes('Grupo Valdés'), 'nombre del grupo de ejemplo');
+    afirmar((await p.textContent('#titMapa')).includes('Grupo Valdenorte'), 'nombre del grupo de ejemplo');
     afirmar((await p.textContent('#cabChip')).startsWith('Cabecera: '), 'la cabecera del ejemplo debe estar confirmada');
     await p.click('#tabs [data-v=riesgos]');
     await p.locator('#listaRiesgos .riesgo', { hasText: 'cargo es gratuito' }).click();

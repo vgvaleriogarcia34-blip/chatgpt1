@@ -37,6 +37,7 @@ suite "Navegador: página del Mapa societario" node pruebas/navegador/portada.mj
 suite "Navegador: planes (Mapa societario suelto, cartera con mapa por cliente, Grupos con grupo y cartera, demostración)" node pruebas/navegador/planes.mjs
 suite "Navegador: escucha de la auditoría integral (quién es quién; lo que dice el consultor no se audita)" node pruebas/navegador/escucha.mjs
 suite "Navegador: objetivos SMART solo de lo que dijo la empresa (nunca del consultor)" node pruebas/navegador/objetivos.mjs
+suite "Navegador: empresa modelo en el Mapa societario (Grupo Valdenorte ficticio: no es un peine, riesgos por áreas, cuentas de la empresa modelo, aviso de datos ficticios, dibujo legible y seleccionable a 1440 y 390 px, renovación del ejemplo)" node pruebas/navegador/mapa-modelo.mjs
 suite "Navegador: escrituras del Mapa societario (cola, páginas guardadas, visor con subrayado, criterio de los tres textos, cabecera)" node pruebas/navegador/mapa-escrituras.mjs
 suite "Navegador: carpeta conectada del Mapa societario (local y Google Drive simulado)" node pruebas/navegador/mapa-carpeta.mjs
 suite "Navegador: lectura en bloque del Mapa societario (Leer todas, pausa sin IA, borrador único, Crear el mapa, líneas a corregir, 390 px)" node pruebas/navegador/mapa-bloque.mjs

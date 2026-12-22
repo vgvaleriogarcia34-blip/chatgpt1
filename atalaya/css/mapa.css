@@ -438,3 +438,21 @@
   .mp #lineasGestion .pasos-act .pa-det{grid-column:2}
   .mp .btn.btn-grande{flex:1 1 0;min-width:0}
 }
+
+/* Empresa modelo: aviso de datos ficticios y recordatorio fijo; socios de fuera del grupo en el dibujo */
+.mp .aviso-ficticio b{font-weight:700}
+.mp .pill-ficticio{position:fixed;left:10px;bottom:10px;z-index:40;background:#fab219;color:#14161c;font-size:11.5px;font-weight:600;line-height:1.2;padding:4px 10px;border-radius:999px;box-shadow:0 4px 14px #0006;pointer-events:none;transition:opacity .2s}
+.mp .pill-ficticio.oculta{opacity:0}
+@media print{.mp .pill-ficticio{display:none}}
+.mp .persona.ext circle{stroke:#9aa3b5;stroke-dasharray:3 3}
+.mp .persona .rol{fill:#9aa3b5;font-size:10px;font-weight:500}
+.mp .hist-soc{margin:6px 0 10px}.mp .hist-soc summary{cursor:pointer;font-weight:600}.mp .hist-soc li{margin:3px 0;font-size:13px}
+.mp .resumen-grupo p{margin:6px 0}.mp .resumen-grupo li{font-size:14px;margin:2px 0}.mp .resumen-grupo ul{margin:6px 0 0 18px}
+
+/* Mapa a todo el ancho (grupos grandes) y lectura en móvil */
+.mp .mapa-grid.ancho{grid-template-columns:1fr}
+.mp .lienzo-acc{gap:10px;flex-wrap:wrap}
+.mp .mapa-desliza{margin:0 6px 8px}
+.mp .panel .volver-mapa{display:none;margin-bottom:8px}
+.mp .mapa-grid.ancho .panel .volver-mapa{display:inline-flex}
+@media (max-width:980px){.mp .panel .volver-mapa{display:inline-flex}#btnAncho{display:none}}

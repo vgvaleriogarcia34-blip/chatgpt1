@@ -53,8 +53,9 @@
       <div class="lienzo">
         <div class="lienzo-bar">
           <div class="leyenda"><span><i style="background:var(--t1)"></i>≥ 85 % inminente</span><span><i style="background:var(--t2)"></i>70–84 % · 30 días</span><span><i style="background:var(--t3)"></i>50–69 % · 60–90 días</span><span><i style="background:var(--t4)"></i>30–49 % · 3–6 meses</span><span><i style="background:var(--t5)"></i>&lt; 30 % · 12 meses</span><span><i style="background:var(--gris)"></i>Sin escrituras</span></div>
-          <label class="toggle" data-ayuda-dentro data-ayuda="Enseña en cada sociedad el porcentaje que tiene la familia, sumando lo directo y lo que tiene a través de otras sociedades."><input type="checkbox" id="verFam"> Ver el % real de la familia</label>
+          <div class="fila lienzo-acc"><label class="toggle" data-ayuda-dentro data-ayuda="Enseña en cada sociedad el porcentaje que tiene la familia, sumando lo directo y lo que tiene a través de otras sociedades."><input type="checkbox" id="verFam"> Ver el % real de la familia</label><button class="btn" id="btnAncho" type="button" data-ayuda="Cambia entre el mapa a todo el ancho (la ficha de la sociedad queda debajo) y el mapa con la ficha al lado. No cambia ningún dato.">Mapa a todo el ancho</button></div>
         </div>
+        <p class="nota mapa-desliza" id="mapaDesliza" hidden>Deslice el mapa a los lados para ver todas las sociedades. Toque una para ver su ficha.</p>
         <svg class="red" id="red" viewBox="0 0 1000 700" role="img" aria-label="Mapa de sociedades"></svg>
       </div>
       <aside class="panel" id="panel"></aside>

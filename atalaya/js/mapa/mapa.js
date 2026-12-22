@@ -69,14 +69,16 @@ function pintarKpis(){
   const ab=ST.rie.filter(r=>r.estado!=='resuelto');
   const fam=participacionFamilia(ST.soc);
   const falt=ST.fal.filter(f=>f.estado!=='recibido').length;
-  const k=[['g',ST.soc.filter(x=>x.documentada).length,'sociedades con escrituras'],['r',ab.filter(r=>pesoR(r)>=85).length,'acciones inminentes (≥ 85 %)'],['a',ab.filter(r=>pesoR(r)>=50&&pesoR(r)<85).length,'riesgos a 30–90 días'],['',falt,'documentos que faltan'],['g',pc(fam[GRP.dom]),'de '+(GRP.domCorto||'la cabecera')+' es de la familia']];
-  const c=$('#kpis');c.replaceChildren(...k.map(([cl,v,t])=>h('div',{class:'kpi '+cl},h('b',{text:String(v)}),h('span',{text:t}))));
+  const k=[['g',ST.soc.filter(x=>x.documentada).length,'sociedades con escrituras'],['r',ab.filter(r=>pesoR(r)>=85).length,'acciones inminentes (≥ 85 %)'],['a',ab.filter(r=>pesoR(r)>=50&&pesoR(r)<85).length,'riesgos a 30–90 días'],['',falt,'documentos que faltan'],['g',pc(fam[GRP.dom]),'de la cabecera'+(GRP.domCorto?' ('+GRP.domCorto+')':'')+' es de la familia'+(ST.soc.some(c=>c.id!==GRP.dom&&(c.socios||[]).some(s=>s.tipo==='tercero'||s.tipo==='sale'))?' · en otras sociedades hay socios de fuera':''),'kpiFamilia']];
+  const c=$('#kpis');c.replaceChildren(...k.map(([cl,v,t,id])=>h('div',{class:'kpi '+cl,id:id||null},h('b',{text:String(v)}),h('span',{text:t}))));
 }
 
 /* ---------- mapa ---------- */
 function pintarMapa(){
   const svg=$('#red');svg.replaceChildren();
-  autoPos();svg.setAttribute('viewBox','0 0 1000 '+altoMapa());
+  autoPos();const ancho=anchoMapa();svg.setAttribute('viewBox','0 0 '+ancho+' '+altoMapa());
+  // Letra legible: el dibujo no baja del 90 % de su tamaño (si no cabe, se desliza dentro del lienzo)
+  svg.style.minWidth=(ancho>1000?Math.round(ancho*0.9):760)+'px';ajustarAncho(ancho);
   const W=150,H=50, fam=participacionFamilia(ST.soc);
   const pos=Object.fromEntries([...ST.soc.map(x=>[x.id,{x:x.x,y:x.y,soc:x}]),...ST.per.map(p=>[p.id,{x:p.x,y:p.y,per:p}])]);
   const gA=s('g'), gN=s('g');
@@ -85,26 +87,34 @@ function pintarMapa(){
     const hi=sel&&(c.id===sel||so.ref===sel);
     const peq=so.pct!=null&&so.pct<3;
     gA.append(s('path',{d:`M${a.x},${y1} C${a.x},${my} ${b.x},${my} ${b.x},${y2}`,class:'arista'+(so.tipo==='familia'?' fam':'')+(hi?' hi':''),'stroke-dasharray':peq?'3 4':null,opacity:peq&&!hi?0.55:null}));
-    if(so.pct!=null){const t=a.per?0.32:0.78,u=1-t;const lx=u*u*u*a.x+3*u*u*t*a.x+3*u*t*t*b.x+t*t*t*b.x, ly=u*u*u*y1+3*u*u*t*my+3*u*t*t*my+t*t*t*y2;
+    if(so.pct!=null){const t=a.per?(a.per.rol?0.55:0.32):0.78,u=1-t;const lx=u*u*u*a.x+3*u*u*t*a.x+3*u*t*t*b.x+t*t*t*b.x, ly=u*u*u*y1+3*u*u*t*my+3*u*t*t*my+t*t*t*y2;
       gA.append(s('text',{x:lx,y:ly+3,'text-anchor':'middle',class:'pct',text:pc(so.pct)}))}}}
-  for(const p of ST.per){gN.append(s('g',{class:'persona',transform:`translate(${p.x},${p.y})`},s('circle',{r:18}),s('text',{y:4,'text-anchor':'middle',text:p.nombre})))}
+  for(const p of ST.per){gN.append(s('g',{class:'persona'+(p.familia===false?' ext':''),transform:`translate(${p.x},${p.y})`},s('title',{text:(p.completo||p.nombre)+(p.rol?' · '+p.rol:'')}),s('circle',{r:18}),s('text',{y:4,'text-anchor':'middle',text:p.nombre}),p.rol?s('text',{y:32,'text-anchor':'middle',class:'rol',text:p.rol}):null))}
   for(const c of ST.soc){const ps=pesoSoc(c.id), col=!c.documentada?'var(--gris)':ps==null?'var(--t5)':colT(ps), n=riesgosAbiertos(c.id).length;
     const g=s('g',{class:'nodo'+(c.id===sel?' sel':''),transform:`translate(${c.x-W/2},${c.y-H/2})`,tabindex:'0',role:'button','aria-label':c.corto,
       onclick:()=>elegir(c.id),onkeydown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();elegir(c.id)}}});
     g.append(s('rect',{class:'caja',width:W,height:H,rx:9,stroke:col,'stroke-dasharray':c.documentada?null:'5 4'}));
     g.append(s('rect',{x:0,y:0,width:5,height:H,rx:2,fill:col}));
     g.append(s('text',{x:13,y:21,class:'t1',text:c.corto.length>22?c.corto.slice(0,21)+'…':c.corto}));
-    g.append(s('text',{x:13,y:37,class:'t2',text:verFam?('Familia: '+pc(fam[c.id])):(c.documentada?(n?`${n} ${n===1?'riesgo':'riesgos'} · máx. ${ps} %`:'Sin riesgos abiertos'):'Sin escrituras')}));
+    g.append(s('text',{x:13,y:37,class:'t2',text:verFam?('Familia: '+pc(fam[c.id])):(c.documentada?(n?(ps?`${n} ${n===1?'riesgo':'riesgos'} · máx. ${ps} %`:`${n} a revisar`):'Sin riesgos abiertos'):'Sin escrituras')}));
     if(n){g.append(s('circle',{cx:W-4,cy:4,r:10,fill:col}));g.append(s('text',{x:W-4,y:8,'text-anchor':'middle',style:'font-size:11px;font-weight:700;fill:#fff',text:String(n)}))}
     gN.append(g)}
   svg.append(gA,gN);
 }
-function elegir(id){sel=id;pintarMapa();pintarPanel()}
+function elegir(id){sel=id;pintarMapa();pintarPanel();
+  // Con el mapa a todo el ancho la ficha queda debajo: se lleva a la vista
+  const g=$('.mapa-grid');if(g&&getComputedStyle(g).gridTemplateColumns.split(' ').length===1){const p=$('#panel');if(p&&p.scrollIntoView)p.scrollIntoView({behavior:'smooth',block:'start'})}}
+/* Mapa a todo el ancho: por defecto en los grupos que no caben con la ficha al lado; cada persona puede cambiarlo */
+const PREF_ANCHO='atalaya.mapa.ancho';
+function prefAncho(){try{return localStorage.getItem(PREF_ANCHO)}catch(e){return null}}
+function ajustarAncho(ancho){const g=$('.mapa-grid'),b=$('#btnAncho');if(!g)return;const pr=prefAncho(),todo=pr!=null?pr==='1':ancho>1000;
+  g.classList.toggle('ancho',todo);if(b)b.textContent=todo?'Ficha al lado del mapa':'Mapa a todo el ancho';
+  const l=$('.lienzo'),d=$('#mapaDesliza');if(l&&d)requestAnimationFrame(()=>{d.hidden=!(l.scrollWidth>l.clientWidth+4)})}
 function pintarPanel(){
   const c=socById(sel), p=$('#panel');
   if(!c){p.replaceChildren(h('div',{class:'vacio',text:'Toque o pulse una sociedad del mapa.'}));return}
   const sem=semaforo(c), fam=participacionFamilia(ST.soc)[c.id];
-  const kids=[h('div',{class:'eyebrow',text:c.documentada?'Sociedad':'Sin escrituras en la carpeta'}),h('h2',{text:c.nombre}),
+  const kids=[h('button',{class:'btn volver-mapa',type:'button',onclick:()=>{const l=$('.lienzo');if(l)l.scrollIntoView({behavior:'smooth',block:'start'})}},'↑ Volver al mapa'),h('div',{class:'eyebrow',text:c.documentada?'Sociedad':'Sin escrituras en la carpeta'}),h('h2',{text:c.nombre}),
     h('div',{class:'fila'},(()=>{const ps=pesoSoc(c.id);return !c.documentada?h('span',{class:'chip gris',text:'Sin papeles'}):ps==null?h('span',{class:'chip',style:'background:var(--t5);color:#fff',text:'Sin riesgos abiertos'}):h('span',{class:'chip',style:`background:${colT(ps)};color:#fff`,text:`Máx. ${ps} % · ${tramo(ps)[2]} · ${tramo(ps)[3]}`})})(),h('span',{class:'chip neutro',text:alcance(c)})),
     h('p',{class:'nota',text:c.papel||''})];
   const fi=h('dl',{class:'ficha'});const add=(k,v)=>{if(v){fi.append(h('dt',{text:k}),h('dd',{text:v}))}};
@@ -113,6 +123,9 @@ function pintarPanel(){
   if(c.documentada&&GRP.dom!==c.id)kids.push(h('button',{class:'btn',type:'button',style:'margin-bottom:6px',onclick:async()=>{try{await cfgGuardar({cabecera:c.id,cabecera_confirmada:true,cabecera_motivo:'elegida a mano',cabecera_ev:null,cabecera_fecha:new Date().toISOString()});await log('Cabecera del grupo: '+c.corto+' (elegida a mano)');toast('Cabecera: '+c.corto)}catch(e){toast('No se ha podido guardar: '+(e.message||e.code))}}},'Hacer cabecera del grupo'));
   kids.push(h('h3',{text:'Socios'}));
   for(const so of (c.socios||[])){kids.push(h('div',{class:'socio'},h('span',{class:'n'},so.nombre,' ',h('span',{class:'chip neutro',style:'font-size:10.5px;padding:1px 7px',text:TIPO[so.tipo]||so.tipo})),h('span',{class:'p',text:so.pct==null?'—':pc(so.pct)}),h('div',{class:'barra'},h('i',{class:'tipo-'+so.tipo,style:`width:${Math.min(100,+so.pct||0)}%`})),(so.nota||so.ev)?h('small',{},so.nota||'',' ',enlaceEv(so.ev,'Ver en la escritura (p. '+((so.ev||{}).pagina||1)+')')):null))}
+  // Trazabilidad: socios y administración según cada escritura, por fecha
+  const traza=[...(c.socios_hist||[]).map(e=>({f:e.fecha,t:`${e.tipo||'Escritura'} · socios: ${(e.socios||[]).map(so=>so.nombre+' '+(so.pct==null?'—':pc(so.pct))).join(', ')}`,esc:e.esc})),...(c.admin_hist||[]).map(e=>({f:e.fecha,t:`${e.tipo||'Escritura'} · administración: ${e.admin}`,esc:e.esc}))].sort((a,b)=>String(a.f||'').localeCompare(String(b.f||'')));
+  if(traza.length)kids.push(h('details',{class:'hist-soc',id:'histSoc'},h('summary',{text:`Socios y administración a lo largo del tiempo (${traza.length})`}),h('ul',{},traza.map(x=>h('li',{},`${fechaEs(x.f)} · ${x.t}`,x.esc&&(ST.esc||[]).some(e=>e.id===x.esc&&e.paginas)?h('button',{class:'enlace-p',type:'button',onclick:()=>verEscritura(x.esc)},'Ver la escritura'):null)))));
   if(c.valor&&c.participaciones){kids.push(h('h3',{text:'Valor orientativo de una participación'}),h('div',{class:'valor'},h('div',{},h('b',{text:(c.valor.bajo/c.participaciones).toLocaleString('es-ES',{maximumFractionDigits:2})+' €'}),h('span',{text:'Bajo · empresa '+eur(c.valor.bajo)})),h('div',{},h('b',{text:(c.valor.alto/c.participaciones).toLocaleString('es-ES',{maximumFractionDigits:2})+' €'}),h('span',{text:'Alto · empresa '+eur(c.valor.alto)}))),h('p',{class:'nota',text:c.valor.base}))}
   if(c.documentada){const u=ultima(c.id);kids.push(h('h3',{text:'Cuentas'}),u?h('p',{class:'nota',text:`Ejercicio ${u.ejercicio}: cifra ${eur(u.cifra_negocios)} · resultado ${eur(u.resultado_neto??u.resultado)} · patrimonio neto ${eur(u.patrimonio_neto)}`}):h('p',{class:'nota',text:'Sin cuentas todavía.'}),h('button',{class:'btn',onclick:()=>{ctaSoc=c.id;vista('cta');pintarCuentas()}},u?'Ver el cuadro de cuentas':'Subir sus cuentas'),' ',h('button',{class:'btn',onclick:()=>{vista('inf');pintarInformes();$('#infAlc').value=c.id}},'Informe de esta sociedad'))}
   if(c.documentada){const li=(ST.inm||[]).filter(i=>i.soc===c.id);kids.push(h('h3',{text:'Inmuebles'}),tablaInmuebles(li),h('button',{class:'btn',style:'margin-top:8px',onclick:()=>nuevoInmueble(c.id)},'Añadir un inmueble'))}
@@ -126,13 +139,13 @@ function pintarPanel(){
   p.replaceChildren(...kids);
 }
 function ordenRiesgo(a,b){return (a.estado==='resuelto')-(b.estado==='resuelto')||pesoR(b)-pesoR(a)}
-function tarjetaRiesgo(r){return h('button',{class:'riesgo'+(r.estado==='resuelto'?' resuelto':'')+(r.clase?' clase-'+r.clase:''),onclick:()=>abrirRiesgo(r.id)},h('span',{class:'franja',style:'background:'+(r.clase==='revisar'?'var(--ambar)':colT(pesoR(r)))}),h('span',{},h('b',{text:r.titulo}),h('span',{text:nombreSoc(r.soc)+' · '+tramo(pesoR(r))[3]+' · '+(r.alcance==='grupo'?'afecta al grupo':'fisura local')+(r.ev&&r.ev.pagina?' · p. '+r.ev.pagina+' de la escritura':'')})),h('span',{class:'fila',style:'gap:6px;flex-wrap:nowrap'},r.clase?chipClase(r.clase,r.norma):null,r.clase==='revisar'?null:h('span',{class:'chip',style:`background:${colT(pesoR(r))};color:#fff`,text:pesoR(r)+' %'}),h('span',{class:'chip '+(r.estado==='resuelto'?'verde':r.estado==='en curso'?'ambar':'neutro'),text:r.estado})))}
+function tarjetaRiesgo(r){return h('button',{class:'riesgo'+(r.estado==='resuelto'?' resuelto':'')+(r.clase?' clase-'+r.clase:''),onclick:()=>abrirRiesgo(r.id)},h('span',{class:'franja',style:'background:'+(r.clase==='revisar'?'var(--ambar)':colT(pesoR(r)))}),h('span',{},h('b',{text:r.titulo}),h('span',{text:nombreSoc(r.soc)+(r.area?' · '+r.area:'')+' · '+tramo(pesoR(r))[3]+' · '+(r.alcance==='grupo'?'afecta al grupo':'fisura local')+(r.ev&&r.ev.pagina?' · p. '+r.ev.pagina+(r.ev.img&&!r.ev.esc&&!/escritura/i.test(r.ev.nombre||'')?' del documento':' de la escritura'):'')})),h('span',{class:'fila',style:'gap:6px;flex-wrap:nowrap'},r.clase?chipClase(r.clase,r.norma):null,r.clase==='revisar'?null:h('span',{class:'chip',style:`background:${colT(pesoR(r))};color:#fff`,text:pesoR(r)+' %'}),h('span',{class:'chip '+(r.estado==='resuelto'?'verde':r.estado==='en curso'?'ambar':'neutro'),text:r.estado})))}
 
 /* ---------- riesgo en detalle ---------- */
 function abrirRiesgo(id){
   const r=ST.rie.find(x=>x.id===id);if(!r)return;
   const txt=h('div',{class:'modal-txt'},h('div',{class:'eyebrow',text:nombreSoc(r.soc)}),h('h2',{style:'font-family:var(--f-display);font-size:28px;margin:4px 0',text:r.titulo}),
-    h('div',{class:'fila'},r.clase?chipClase(r.clase,r.norma):null,r.clase==='revisar'?null:h('span',{class:'chip',style:`background:${colT(pesoR(r))};color:#fff`,text:`${pesoR(r)} % · ${tramo(pesoR(r))[3]}`}),h('span',{class:'chip neutro',text:r.alcance==='grupo'?'Pone en riesgo el conjunto':'Fisura local'})),r.registro_rechaza?h('p',{class:'nota',text:'El Registro Mercantil lo rechazaría (calificación negativa).'}):null,
+    h('div',{class:'fila'},r.clase?chipClase(r.clase,r.norma):null,r.clase==='revisar'?null:h('span',{class:'chip',style:`background:${colT(pesoR(r))};color:#fff`,text:`${pesoR(r)} % · ${tramo(pesoR(r))[3]}`}),h('span',{class:'chip neutro',text:r.alcance==='grupo'?'Pone en riesgo el conjunto':'Fisura local'}),r.area?h('span',{class:'chip neutro',id:'rArea',text:'Área: '+r.area}):null),r.registro_rechaza?h('p',{class:'nota',text:'El Registro Mercantil lo rechazaría (calificación negativa).'}):null,
     h('div',{class:'bloque'},h('b',{text:'Qué pasa'}),h('div',{text:r.que})),h('div',{class:'bloque'},h('b',{text:'Por qué importa'}),h('div',{text:r.porque})),
     h('div',{class:'bloque'},h('b',{text:'Acción correctora'}),h('div',{text:r.accion})),
     r.ev?h('div',{class:'bloque'},h('b',{text:'Dónde está'}),h('div',{text:`${r.ev.nombre}${r.ev.pagina?' · página '+r.ev.pagina:(r.ev.hoja?' · '+r.ev.hoja:'')}`}),r.ev.cita?h('div',{style:'margin-top:4px'},h('mark',{class:'subraya',text:'«'+r.ev.cita+'»'})):null,fuenteDeEv(r.ev)?h('button',{class:'btn',type:'button',id:'rVerPagina',style:'margin-top:6px',onclick:()=>verEv(r.ev,true)},`Ver la página ${r.ev.pagina||1} de la escritura`):h('div',{class:'nota',text:'De este documento no hay páginas guardadas en Atalaya.'})):h('div',{class:'bloque'},h('b',{text:'Fuente'}),h('div',{text:r.fuente||'—'})),
@@ -561,6 +574,7 @@ function construirInforme(o){
   const pag=h('div',{class:'pag'});el.append(pag);
   pag.append(h('div',{class:'runhead'},h('span',{},h('b',{text:'Atalaya 360°'}),' · '+(o.tipo==='simple'?'Informe de prioridades':'Diagnóstico societario')),h('span',{text:nombre})));
   pag.append(kpiInf([[socs.length,todas?'sociedades revisadas':'sociedad'],[cnt('urgente'),'puntos urgentes'],[cnt('alta'),'prioridad alta'],[cnt('media')+cnt('programada')+cnt('baja'),'prioridad media o programada'],[ST.fal.filter(f=>(ids.includes(f.soc)||(todas&&f.soc==='grupo'))&&f.estado!=='recibido').length,'documentos pendientes']]));
+  if(esFicticio())pag.append(h('div',{class:'idea keep',text:'Todos los datos de este informe son ficticios: es un caso creado para la demostración de la aplicación.'}));
   pag.append(h('div',{class:'clave',text:cnt('urgente')?`Hay ${cnt('urgente')} ${cnt('urgente')===1?'punto urgente':'puntos urgentes'} que conviene resolver antes de cualquier operación sobre el capital o los socios.`:'No hay puntos urgentes abiertos; los pendientes se pueden ordenar por prioridad.'}));
   // tabla de prioridades (simple y extenso)
   pag.append(h('h1',{class:'sec'},h('span',{class:'n',text:'01'}),'Áreas a solucionar por prioridad'));
@@ -568,7 +582,8 @@ function construirInforme(o){
   if(o.tipo==='simple'){
     if(o.op.docs){const fs=ST.fal.filter(f=>(ids.includes(f.soc)||(todas&&f.soc==='grupo'))&&f.estado!=='recibido');if(fs.length)pag.append(h('h3',{text:'Documentación pendiente'}),tablaInf(['Documento','Sociedad','Para qué'],fs.map(f=>[f.documento,nombreSoc(f.soc),f.para])))}
   }else{
-    if(todas){pag.append(h('h1',{class:'sec pb'},h('span',{class:'n',text:'02'}),'La estructura del grupo'),h('p',{text:'Cómo está cada sociedad según sus escrituras.'}),
+    const RG=resumenGrupo();
+    if(todas){pag.append(h('h1',{class:'sec pb'},h('span',{class:'n',text:'02'}),'La estructura del grupo'),...(RG?[...RG.parrafos.map(t=>h('p',{text:CL(t)})),(RG.riesgos||[]).length?juntos(h('h3',{text:'Riesgos principales'}),h('ul',{},RG.riesgos.map(t=>h('li',{text:CL(t)})))):null].filter(Boolean):[]),h('p',{text:'Cómo está cada sociedad según sus escrituras.'}),
       tablaInf(['Sociedad','Socios principales','Situación'],socs.map(c=>[c.corto,(c.socios||[]).filter(s=>s.pct).sort((a,b)=>b.pct-a.pct).slice(0,3).map(s=>CL(s.nombre)+' '+pc(s.pct)).join(' · ')||'No consta',semaforo(c)==='rojo'?'Urgente':semaforo(c)==='ambar'?'A corregir':'Sin puntos abiertos'])))}
     let n=todas?3:2;
     for(const c of socs){const sec=seccionSociedad(c,n++,o.op);pag.append(...sec)}
@@ -636,7 +651,18 @@ async function pdfDeInforme(el,titulo,o){o=o||{};
   for(let i=2;i<=n;i++){pdf.setPage(i);pdf.setFontSize(7);pdf.setTextColor(91,96,107);pdf.text('Atalaya 360° · Mapa societario · '+GRP.nombre,16,290);pdf.text('Confidencial · '+i+' de '+n,194,290,{align:'right'})}
   return pdf.output('blob');
 }
+// Resumen escrito de cómo funciona el grupo y sus riesgos principales (config/general.resumen), si lo hay
+const resumenGrupo=()=>{const r=(ST.cfg||{}).resumen;return r&&Array.isArray(r.parrafos)&&r.parrafos.length?r:null};
+const esFicticio=()=>!!((window.A360.empresa||{}).modelo||(ST.cfg||{}).ficticio);
+function pintarResumenInf(){const f=$('#infForm');if(!f)return;let c=$('#infResumen');const r=resumenGrupo();
+  if(!r){if(c)c.remove();return}
+  if(!c){c=h('div',{class:'caja resumen-grupo',id:'infResumen',style:'margin-bottom:14px'});f.before(c)}
+  if(c.dataset.k===JSON.stringify(r))return;c.dataset.k=JSON.stringify(r);
+  c.replaceChildren(h('div',{class:'eyebrow',text:'Resumen del grupo'}),h('b',{style:'font-size:16px',text:r.titulo||'Cómo funciona el grupo'}),...r.parrafos.map(t=>h('p',{class:'nota',text:t})),
+    (r.riesgos||[]).length?h('div',{},h('b',{text:'Riesgos principales'}),h('ul',{},r.riesgos.map(t=>h('li',{text:t})))):null,
+    h('p',{class:'nota',text:'Sale en el informe extenso de todas las sociedades.'+(esFicticio()?' Datos ficticios, creados para la demostración.':'')}))}
 function pintarInformes(){
+  pintarResumenInf();
   const box=$('#infForm');if(!box||box.dataset.ok)return;box.dataset.ok='1';
   const alc=h('select',{id:'infAlc'},h('option',{value:'__todas',text:'Todas las sociedades (informe global)'}),ST.soc.filter(c=>c.documentada).map(c=>h('option',{value:c.id,text:c.corto})));
   const tipo=h('div',{class:'fila'},[['extenso','Extenso','Ficha, socios, cada punto a solucionar explicado, inmuebles, cuentas, documentación, movimientos y marco legal.'],['simple','Simple','Una tabla de áreas a solucionar con su prioridad, qué hacer y quién, y la documentación pendiente.']].map(([v,t,d],i)=>h('label',{class:'caja',style:'flex:1;min-width:220px;cursor:pointer'},h('input',{type:'radio',name:'infTipo',value:v,checked:i===0}),' ',h('b',{text:t}),h('p',{class:'nota',style:'margin:4px 0 0',text:d}))));
@@ -1309,6 +1335,8 @@ function autoPos(){
   const colocar=(lista,y)=>{const n=lista.length,paso=Math.min(220,940/Math.max(n,1));lista.forEach((o,i)=>{if(o.x==null||o.y==null){o.x=Math.round(500+(i-(n-1)/2)*paso);o.y=y}})};
   colocar(ST.per,60);Object.keys(filas).sort((a,b)=>a-b).forEach((k,i)=>colocar(filas[k],180+i*150));
 }
+// Ancho del dibujo: 1000 o lo que pidan las posiciones guardadas (un grupo grande no se amontona)
+function anchoMapa(){return Math.max(1000,...ST.soc.map(c=>(c.x||0)+95),...ST.per.map(p=>(p.x||0)+70))}
 function altoMapa(){const ys=[...ST.soc.map(c=>c.y||0),...ST.per.map(p=>p.y||0),600];return Math.max(...ys)+80}
 // Estado vacío: la empresa recién creada se construye con sus documentos
 function pintarVacio(){
@@ -2261,6 +2289,8 @@ function repintar(){actualizarGRP();if(!ST.soc.length){if(ST._cargado)pintarVaci
   pintarKpis();pintarMapa();pintarPanel();pintarRiesgos();pintarSupuesto();pintarGuardados();pintarDocs();pintarMovs();pintarLegal();pintarInmuebles();pintarCuentas();pintarInformes();pintarTributaria();pintarActas();pintarUltAct()}
 $$('#tabs button').forEach(b=>b.onclick=()=>vista(b.dataset.v));
 $('#verFam').onchange=e=>{verFam=e.target.checked;pintarMapa()};
+$('#btnAncho').onclick=()=>{const g=$('.mapa-grid');try{localStorage.setItem(PREF_ANCHO,g&&g.classList.contains('ancho')?'0':'1')}catch(e){}pintarMapa()};
+window.addEventListener('resize',()=>{if(ST.soc.length)ajustarAncho(anchoMapa())});
 ['#fNivel','#fEstado','#fSoc'].forEach(s=>$(s).onchange=pintarRiesgos);
 $('#sTipo').onchange=camposSupuesto;$('#sSoc').onchange=camposSupuesto;$('#sAnadir').onclick=anadirAccion;$('#sGuardar').onclick=guardarSupuesto;$('#sLimpiar').onclick=()=>{supuesto=[];pintarSupuesto()};
 $('#dlgCerrar').onclick=()=>$('#dlg').close();
@@ -2282,7 +2312,11 @@ async function arrancar(){
   if(window.Atalaya&&window.Atalaya.sky)window.Atalaya.sky();
   let P;try{P=await window.A360.iniciar(t=>toast(t))}catch(e){$('#carga').textContent='No se ha podido abrir el mapa: '+(e.message||e.code);return}
   db=P.db;sample=P.sample;pintarBarraAtalaya();actualizarGRP();
-  if(window.A360.empresa&&window.A360.empresa.modelo){const ej=$('#avisoEjemplo');if(ej){ej.hidden=false;ej.replaceChildren(h('span',{text:'Empresa modelo: el mapa es un grupo de ejemplo con datos inventados, guardado solo en este navegador. '}),h('button',{class:'btn',type:'button',onclick:()=>{if(confirm('¿Volver al grupo de ejemplo de partida? Se pierde lo que haya cambiado en el mapa de la empresa modelo.'))window.A360.restablecerEjemplo()}},'Volver al ejemplo de partida'))}}
+  if(window.A360.empresa&&window.A360.empresa.modelo){const ej=$('#avisoEjemplo');if(ej){ej.hidden=false;ej.classList.add('aviso-ficticio');ej.replaceChildren(h('b',{text:'Todos los datos que se muestran son ficticios: es un caso creado para la demostración de la aplicación. '}),h('span',{text:'Sociedades, personas, escrituras y cifras son inventadas; el mapa de la empresa modelo se guarda solo en este navegador. '+(window.A360.ejemploAntiguo?'Hay una versión nueva del ejemplo: pulse «Volver al ejemplo de partida» para verla (se pierden sus cambios). ':'')}),h('button',{class:'btn',type:'button',onclick:()=>{if(confirm('¿Volver al grupo de ejemplo de partida? Se pierde lo que haya cambiado en el mapa de la empresa modelo.'))window.A360.restablecerEjemplo()}},'Volver al ejemplo de partida'))}
+    // Recordatorio fijo, visible al bajar por cualquier pestaña
+    if(!$('#pillFicticio')){const pill=h('div',{class:'pill-ficticio',id:'pillFicticio',role:'note',title:'Todos los datos que se muestran son ficticios: es un caso creado para la demostración de la aplicación.',text:'Datos ficticios · caso de demostración'});$('#mapaApp').append(pill);
+      // Se ve cuando el aviso de arriba ya no está en pantalla
+      if(ej&&'IntersectionObserver' in window)new IntersectionObserver(es=>{pill.classList.toggle('oculta',es.some(x=>x.isIntersecting))}).observe(ej)}}
   db.doc('config/general').onSnapshot(s=>{const d=(s&&s.data&&s.data())||{};ST.cfg=d;ST.carpetaGrupo='';ST.ultAct=d.ultima_actualizacion||null;pintarUltAct();programar()});
   db.doc('config/carpeta').onSnapshot(s=>{ST.cfgCarpeta=(s&&s.data&&s.data())||{};pintarCarpeta()});
   // Lecturas de escrituras guardadas y aún sin aplicar (lectura en bloque): vuelven a la cola

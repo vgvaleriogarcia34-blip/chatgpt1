@@ -142,7 +142,18 @@
     const LS = { get() { try { return JSON.parse(localStorage.getItem(clave) || 'null'); } catch (e) { return null; } }, set(v) { try { localStorage.setItem(clave, JSON.stringify(v)); return true; } catch (e) { return false; } } };
     return {
       tipo: 'local',
-      async cargar() { let d = LS.get(); if (!d && ejemplo && A.ejemploMapa) { d = A.ejemploMapa(ejemplo); LS.set(d); } A.espacio = { bytes: JSON.stringify(d || {}).length, limite: LIMITE_LOCAL }; return d || {}; },
+      async cargar() {
+        let d = LS.get();
+        if (ejemplo && A.ejemploMapa) {
+          /* El ejemplo guardado de una versión anterior se renueva si nadie lo ha tocado (sin entradas propias en el
+             historial: todo cambio del mapa deja una); si se cambió, se conserva y el aviso ofrece volver al de partida */
+          const ver = (A.ejemploMapa.VERSION || {})[ejemplo] || 1, cfg = (d && d['config/general']) || {};
+          const viejo = !!d && (+cfg.ejemplo_version || 1) < ver;
+          const tocado = viejo && Object.keys(d).some((k) => k.startsWith('historial/') && !k.startsWith('historial/ej'));
+          A.ejemploAntiguo = viejo && tocado;
+          if (!d || (viejo && !tocado)) { d = A.ejemploMapa(ejemplo); LS.set(d); }
+        }
+        A.espacio = { bytes: JSON.stringify(d || {}).length, limite: LIMITE_LOCAL }; return d || {}; },
       async guardar(ruta, v) { const d = LS.get() || {}; if (v == null) delete d[ruta]; else d[ruta] = v; const j = JSON.stringify(d); if (j.length > LIMITE_LOCAL || !LS.set(d)) throw new Error('No queda sitio en este navegador para guardar el mapa.'); A.espacio = { bytes: j.length, limite: LIMITE_LOCAL }; },
       reiniciar() { try { localStorage.removeItem(clave); } catch (e) { /* nada */ } }
     };
