@@ -267,6 +267,34 @@ Una cuenta para enseñar Atalaya 360° en reuniones y ferias, con empresas ficti
 - [ ] En el gestor de usuarios sale con la insignia «Demostración» y no suma en «Cuotas al mes».
 - Pruebas: `prueba-demo.mjs` (servidor, con Stripe, SMTP, HubSpot y Anthropic falsos) y `ui-demo.js` (navegador, 1440 y 390 px).
 
+## 5 quater. Llevar a la cuenta de un cliente el mapa hecho en la herramienta de oficina
+
+Para que un grupo cliente entre en Atalaya con **su propia cuenta** y encuentre allí el mapa societario y el resto del ecosistema que se hizo en la herramienta de oficina. Lo hace la administración; el cliente no ve nada hasta que se le invita. Nunca se borra nada de la cuenta y todo se puede deshacer.
+
+**Quién ve qué.** El cliente ve solo su cuenta (sus empresas y su mapa). El consultor conserva su propia copia del mapa en su cuenta (Consultora), que la importación no toca: son dos cuentas y dos copias distintas. Lo que se haga después en una no pasa a la otra.
+
+**Pasos, en orden, y cómo se comprueba cada uno**
+
+1. **Convertir la exportación** (en un equipo de confianza, nunca en el repositorio): `node server/importar-mapa.mjs <carpeta de la exportación> <carpeta de salida> --grupo "Nombre del grupo" [--cabecera <id de la sociedad cabecera>]`. Deja `lote.json`, `informe.json` e `informe.txt` con permisos 600.
+   *Comprobación:* `informe.txt` dice «Cabe», 0 referencias rotas (o se entienden las que haya) y lista las escrituras sin archivo. Las colecciones sin pestaña en Atalaya (proyectos, devoluciones, planes, organización, configuración propia de la herramienta, base normativa y fiscal) van a la zona «oficina»: se guardan sin perder nada y no se ven en el mapa.
+2. **Crear la cuenta del cliente** con el plan que le toque: Grupos con «Conceder acceso» (cuota pactada; si no tiene cuenta, se crea y se genera la invitación de 7 días, que **no** se le envía todavía), o Mapa societario si solo va a usar el mapa.
+   *Comprobación:* la fila de la cuenta sale con el plan y el estado correctos.
+3. **Crear la empresa** en esa cuenta (el grupo cliente). En Grupos, entrando con la cuenta o pidiéndoselo al cliente después; en una cuenta de un solo grupo vale la empresa principal.
+   *Comprobación:* en la ficha, «Importar mapa» la lista en el desplegable de empresas.
+4. **Simular**: ficha de la cuenta → «Importar mapa» → empresa → `lote.json` → «Simular». No escribe nada.
+   *Comprobación:* la tabla dice cuántos documentos son nuevos, iguales, en conflicto o dudosos, y cuánto ocuparía la empresa frente a su límite (`MAPA_MAX_EMPRESA_MB`, `MAPA_MAX_DOCS`). Las sociedades se reconocen por CIF o nombre, las personas por nombre y las escrituras por sociedad y nombre o por fecha, protocolo y notario: lo que ya está en la cuenta no se duplica. El apartado de escrituras cuenta también la cola de lectura de la cuenta (las pendientes sin archivo y las que no se pudieron leer).
+5. **Revisar los conflictos**: sin marcar, se conserva la versión de la cuenta. Marque «usar la versión importada» solo donde la de la herramienta de oficina sea la buena; sus campos sustituyen a los de la cuenta y los que solo tiene la cuenta (páginas guardadas, historia) se quedan. Si marca algo, «Volver a simular con lo marcado».
+6. **Aplicar**. Todo o nada: si algo no cabe, no se escribe nada. Si el mapa de la empresa ha cambiado desde la simulación, pide simular otra vez.
+   *Comprobación:* «Ver el mapa como lo verá el cliente» enseña los recuentos por pestaña (sociedades, riesgos, documentación, cuentas, inmuebles, movimientos, inspección tributaria, actas, estrategias) y la lista de lo que falta. En el registro de actividad queda «Mapa importado» con los recuentos (sin datos de la empresa). Si algo no está bien: «Deshacer la última importación» quita lo que creó y devuelve lo que sustituyó; lo que el cliente haya cambiado después se deja y se dice.
+7. **Volver a añadir los archivos de las escrituras**: la herramienta de oficina guarda la ficha de cada escritura, no el archivo. Añádalos desde la carpeta de la empresa (local, o Google Drive cuando esté activo) o con «Añadir escrituras» en el mapa. Atalaya une cada archivo a su ficha cuando la sociedad coincide y el nombre del archivo (sin la extensión) es el de la ficha, y guarda sus páginas para el visor; las fichas que coincidían con una lectura de la cola ya llevan el nombre exacto de su archivo. Si un archivo se llama distinto que su ficha (compare con la lista de escrituras sin archivo de `informe.txt`), renómbrelo antes de añadirlo: si no, Atalaya crea otra ficha. Las escrituras que estaban pendientes en la cola de la cuenta se leen entonces sin volver a leer lo ya leído.
+   *Comprobación:* en «Documentación», las escrituras tienen «Ver · N páginas guardadas»; el recuento «con páginas guardadas» de la ficha sube y el de «lecturas de la cola sin archivo» baja a 0.
+8. **Invitar al cliente**: envíe la invitación (o cree una nueva desde «Conceder acceso» si ha caducado) al usuario del cliente, a su correo.
+   *Comprobación:* el cliente entra con su contraseña, elige la empresa en el selector «Grupo / cliente» y ve los mismos recuentos que «Ver el mapa como lo verá el cliente». La cuenta del consultor sigue con su copia como estaba.
+
+**Qué queda fuera hoy:** las colecciones de la zona «oficina» no tienen pestaña (se conservan para cuando la tengan; se leen una a una con `GET /api/mapa/<empresa>/d/oficina/<colección>.<id>`). La base normativa y fiscal de la herramienta de oficina no sustituye a la común de Atalaya: está en «oficina» para cotejarla con la asesoría. Las imágenes de evidencia que apuntaban al servidor de la herramienta de oficina se apartan (`img_origen`): el visor las enseña al volver a añadir la escritura.
+
+**Pruebas:** `pruebas/importar-mapa.test.mjs` (conversión y plan), `pruebas/servidor-importar-mapa.test.mjs` (simular, aplicar, 72 escrituras reconciliadas, conflictos, huella, deshacer, límites, registro, 401/403, aislamiento) y `pruebas/navegador/mapa-importar.mjs` (ficha y mapa del cliente), todas con datos ficticios.
+
 ## 6. Otros
 
 - [ ] Las librerías externas (Three.js, lectura de Excel y PDF) se cargan de cdnjs: comprobar que el servidor no las bloquea.

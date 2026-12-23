@@ -19,7 +19,7 @@ suite() {
 }
 sintaxis() {
   local mal=0
-  for f in server/server.mjs server/generar-semilla-demo.mjs js/*.js js/*/*.js pruebas/*.mjs pruebas/*/*.mjs; do
+  for f in server/server.mjs server/generar-semilla-demo.mjs server/importar-mapa.mjs js/*.js js/*/*.js pruebas/*.mjs pruebas/*/*.mjs; do
     node --check "$f" || { echo "Sintaxis: $f"; mal=1; }
   done
   return $mal
@@ -32,6 +32,8 @@ suite "Servidor: lectura de escrituras con fallos de la IA (streaming, reintento
 suite "Servidor: qué abre cada plan (Mapa societario, Grupos, Consultora, Profesional, Esencial, demostración)" node --test pruebas/servidor-planes.test.mjs
 suite "Servidor: créditos extra de IA (solo por encima de las cuotas, devolución, demostración, administración, compra apagada, aviso de Stripe)" node --test pruebas/servidor-creditos.test.mjs
 suite "Servidor: IA cubierta por Atalaya (sin cuotas ni créditos, tope en euros, solo administración, nunca la demostración) y registro de costes de IA" node --test pruebas/servidor-ia-cubierta.test.mjs
+suite "Importar mapa de la herramienta de oficina: conversión (colecciones, «oficina», transformaciones, referencias, escrituras sin archivo, límites) y plan por identidad (sin duplicar ni borrar)" node --test pruebas/importar-mapa.test.mjs
+suite "Servidor: importar mapa (solo administración, simular y aplicar, 72 escrituras reconciliadas, conflictos conservados, huella, deshacer, límites, registro, aislamiento)" node --test pruebas/servidor-importar-mapa.test.mjs
 suite "Servidor: parada ordenada (SIGTERM en un despliegue: lo que está en curso termina, se guarda y sale; con tope de espera)" node --test pruebas/servidor-apagado.test.mjs
 suite "Navegador: humo de todos los mundos y navegación" node pruebas/navegador/humo.mjs
 suite "Navegador: Mapa societario de principio a fin" node pruebas/navegador/mapa.mjs
@@ -47,6 +49,7 @@ suite "Navegador: lectura completa de escrituras largas (por partes, sin perder 
 suite "Navegador: crear el mapa sin cortes (sin conexión: reintento, mensaje llano, seguir sin duplicar), «Ver el mapa», gestión interna automática y lectura por partes" node pruebas/navegador/mapa-crear.mjs
 suite "Navegador: lectura rápida (8 escrituras, 3 escaneadas largas: varias a la vez, partes a la vez, tope de consultas, más rápida que una tras otra)" node pruebas/navegador/mapa-lectura-rapida.mjs
 suite "Navegador: lectura con fallos (IA saturada, corte del proxy sin cobrar dos veces, respuesta cortada, parte rechazada que se reintenta sola, cesión en un anexo, cuota exacta, registro)" node pruebas/navegador/mapa-lectura-fallos.mjs
+suite "Navegador: importar mapa desde la ficha (simular, conflicto conservado, aplicar, ver como el cliente) y el mapa importado en todas sus pestañas sin errores" node pruebas/navegador/mapa-importar.mjs
 suite "Navegador: carpeta de la empresa (primer acceso, reparto por destino, cartera, plan Mapa, demostración, 390 px)" node pruebas/navegador/carpeta-empresa.mjs
 suite "Navegador: créditos extra de IA (saldo, historial, aviso de límite con y sin compra, contador del mapa, administración)" node pruebas/navegador/creditos.mjs
 if [ -n "${CAPTURAS:-}" ]; then suite "Capturas en $CAPTURAS" node pruebas/navegador/capturas.mjs "$CAPTURAS"; fi
