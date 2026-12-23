@@ -202,8 +202,17 @@
       + ((V.cruce && V.cruce.actaTxt ? V.cruce.actaTxt(s.acta) : s.acta) ? In.section('Notas de la sesión', `<p>${esc(V.cruce && V.cruce.actaTxt ? V.cruce.actaTxt(s.acta) : s.acta).replace(/\n+/g, '</p><p>')}</p>`) : '')
       + (S().objetivos.some((o) => o.piedra) ? In.section('Su acción hasta la próxima sesión', `<ul>${S().objetivos.filter((o) => o.piedra).map((o) => `<li><b>${esc(o.especifica || o.dice || 'Objetivo')}</b> · piedra: ${esc(o.piedra)}</li>`).join('')}</ul>`, 'La «piedra» es la acción concreta y repetible que depende solo de usted y acerca el objetivo.') : '')
       + In.foot('Acta para la empresa.');
-    In.open({ titulo: 'Acta de la sesión', html, paginado: true }); marca('acta'); s.actaEntregada = hoy(); guardar();
+    // Abrir o imprimir el acta la deja preparada, no entregada: la entrega la marca el consultor (fecha y canal)
+    In.open({ titulo: 'Acta de la sesión', html, paginado: true }); marca('acta'); s.actaPreparada = hoy(); guardar(); render();
   };
+  /* Estado del acta: «entregada» solo con s.actaEntrega = { fecha, canal } («Marcar como entregada»). s.actaEntregada es el
+     registro anterior, que se ponía al abrir el acta: no se borra, pero se enseña como tal y no cuenta como entrega comprobada. */
+  const CANAL_ACTA = { mano: 'en mano', correo: 'por correo', enlace: 'por enlace', otro: 'por otro medio' };
+  const actaComprobada = (s) => !!(s.actaEntrega && s.actaEntrega.fecha);
+  const actaAnterior = (s) => !actaComprobada(s) && !!s.actaEntregada;
+  const estadoActa = (s) => actaComprobada(s) ? `Acta entregada ${fCorta(s.actaEntrega.fecha)} ${CANAL_ACTA[s.actaEntrega.canal] || ''}`.trim()
+    : actaAnterior(s) ? `Acta entregada (registro anterior, sin comprobante) ${fCorta(s.actaEntregada)}`
+    : s.actaPreparada ? `Acta preparada ${fCorta(s.actaPreparada)} · sin entregar` : 'Acta sin preparar';
   const ses0 = VISTAS.sesiones;
   VISTAS.sesiones = (host) => {
     ses0(host);
@@ -211,15 +220,20 @@
     if (!ses.length) return;
     const sec = document.createElement('section'); sec.className = 'glass pad stack sv-actas';
     sec.innerHTML = `<div class="eyebrow">Actas y manuales de cada sesión</div><small class="muted">Elija el tema de formación de cada sesión (se proponen los que delata su transcripción) y entregue el acta y el manual.</small>
-      <ul class="sv-ses">${ses.map((s) => { const sug = temasDe(trDeSesion(s).map(textoTr).join(' ')); s.temas = s.temas || []; return `<li data-s="${s.id}"><div><b>${esc(fCorta(s.fecha))} · ${esc(D.TIPOS_SESION[s.tipo] || s.tipo || 'Sesión')}</b><small class="muted">${s.actaEntregada ? 'Acta entregada ' + fCorta(s.actaEntregada) : 'Acta sin entregar'}${sug.length ? ' · la transcripción habla de: ' + esc(sug.map((k) => man(k).n.split(':')[0]).join(', ')) : ''}</small>
+      <ul class="sv-ses">${ses.map((s) => { const sug = temasDe(trDeSesion(s).map(textoTr).join(' ')); s.temas = s.temas || []; return `<li data-s="${s.id}"><div><b>${esc(fCorta(s.fecha))} · ${esc(D.TIPOS_SESION[s.tipo] || s.tipo || 'Sesión')}</b><small class="muted">${esc(estadoActa(s))}${sug.length ? ' · la transcripción habla de: ' + esc(sug.map((k) => man(k).n.split(':')[0]).join(', ')) : ''}</small>
         <div class="sv-chips">${s.temas.map((k) => `<span class="sv-chip">${esc(man(k) ? man(k).n.split(':')[0] : k)}<button data-tq="${k}" aria-label="Quitar">×</button></span>`).join('')}<select class="input small" data-ta><option value="">+ Tema de formación</option>${sug.filter((k) => !s.temas.includes(k)).map((k) => `<option value="${k}">★ ${esc(man(k).n)}</option>`).join('')}${MANUALES.filter((m) => !s.temas.includes(m.id) && !sug.includes(m.id)).map((m) => `<option value="${m.id}">${esc(m.n)}</option>`).join('')}</select></div></div>
-        <div class="row"><button class="btn small" data-acta>Acta</button><button class="btn ghost small" data-man ${s.temas.length ? '' : 'disabled'}>Manual</button></div></li>`; }).join('')}</ul>`;
+        <div class="row"><button class="btn small" data-acta>Acta</button>${actaComprobada(s) ? '<button class="btn ghost small" data-ent-quitar>Deshacer la entrega</button>' : '<button class="btn ghost small" data-entregar>Marcar como entregada</button>'}<button class="btn ghost small" data-man ${s.temas.length ? '' : 'disabled'}>Manual</button></div>
+        <div class="row sv-entrega" data-ent-form hidden><label class="small">Fecha de entrega<input type="date" class="input small" data-ent-fecha value="${esc(hoy())}"></label><label class="small">Canal<select class="input small" data-ent-canal>${Object.keys(CANAL_ACTA).map((k) => `<option value="${k}">${esc(CANAL_ACTA[k].replace(/^(en|por) /, '').replace(/^./, (c) => c.toUpperCase()))}</option>`).join('')}</select></label><button class="btn solid small" data-ent-ok>Guardar la entrega</button></div></li>`; }).join('')}</ul>`;
     host.appendChild(sec);
     $$('li[data-s]', sec).forEach((li) => {
       const s = S().sesiones.find((x) => x.id === li.dataset.s); if (!s) return;
       const ta = $('[data-ta]', li); ta.onchange = () => { if (ta.value) { s.temas.push(ta.value); guardar(); render(); } };
       $$('[data-tq]', li).forEach((b) => (b.onclick = () => { s.temas = s.temas.filter((k) => k !== b.dataset.tq); guardar(); render(); }));
       $('[data-acta]', li).onclick = () => informeActa(s);
+      const ent = $('[data-entregar]', li), fo = $('[data-ent-form]', li);
+      if (ent) ent.onclick = () => { fo.hidden = false; $('[data-ent-fecha]', li).focus(); };
+      $('[data-ent-ok]', li).onclick = () => { const f = $('[data-ent-fecha]', li).value; if (!/^\d{4}-\d{2}-\d{2}$/.test(f)) return toast('Indique la fecha de entrega.'); s.actaEntrega = { fecha: f, canal: $('[data-ent-canal]', li).value, marcada: new Date().toISOString() }; guardar(); render(); toast('Acta marcada como entregada.'); };
+      const q = $('[data-ent-quitar]', li); if (q) q.onclick = () => { delete s.actaEntrega; guardar(); render(); };
       $('[data-man]', li).onclick = () => informeManual(s.temas, { kicker: 'Sesión del ' + fLarga(s.fecha) });
     });
   };
@@ -228,15 +242,15 @@
   // Solo con las transcripciones en las que se sabe quién es la empresa (quién es quién confirmado o propuesta clara)
   const pctEmpresario = () => { const E = A.intervEscucha, t = S().transcripciones.filter((x) => (x.momento || x.faseManual) !== 'comercial' && E.auditable(x)); let emp = 0, tot = 0; t.forEach((x) => { const set = E.empresaDe(x); (x.hablantes || []).forEach((h) => { tot += +h.palabras || 0; if (set.has(h.n)) emp += +h.palabras || 0; }); }); return tot ? (emp / tot) * 100 : null; };
   const AUTO = [
-    { e: 'Sesión previa', auto: () => { const p = pctEmpresario(), st = S(); return [['El empresario habló al menos el 60 %', p == null ? null : p >= 60, p == null ? 'Sin grabación de la sesión' : Math.round(p) + ' %'], ['Al menos 3 síntomas con su causa', st.sintomas.filter((s) => s.causa).length >= 3], ['Constantes de la empresa valoradas', D.CONSTANTES.every((c) => I.cte(c.id))], ['Informe de la primera sesión entregado', !!(st.informes && st.informes.primera)]]; },
+    { e: 'Sesión previa', auto: () => { const p = pctEmpresario(), st = S(); return [['El empresario habló al menos el 60 %', p == null ? null : p >= 60, p == null ? 'Sin grabación de la sesión' : Math.round(p) + ' %'], ['Al menos 3 síntomas con su causa', st.sintomas.filter((s) => s.causa).length >= 3], ['Constantes de la empresa valoradas', D.CONSTANTES.every((c) => I.cte(c.id))], ['Informe de la primera sesión preparado (abierto; la entrega no consta)', !!(st.informes && st.informes.primera)]]; },
       q: ['¿Escuché más de lo que hablé?', '¿Separé síntomas de causas sin juzgar?', '¿Recogí sus palabras literales?'] },
-    { e: 'Propuesta integral', auto: () => { const r = R(); return [['Propuesta presentada a la empresa', !!(S().informes && S().informes.propuesta)], ['Respuesta de la empresa conocida (aceptada o rechazada)', ['aceptada', 'rechazada'].includes(r.propuesta.estado)], ['Si se rechazó, motivo conocido', r.propuesta.estado === 'rechazada' ? !!(r.propuesta.motivo || '').trim() : null, r.propuesta.estado === 'rechazada' ? '' : 'No aplica']]; },
+    { e: 'Propuesta integral', auto: () => { const r = R(); return [['Propuesta preparada (dossier abierto; la presentación no consta)', !!(S().informes && S().informes.propuesta)], ['Respuesta de la empresa conocida (aceptada o rechazada)', ['aceptada', 'rechazada'].includes(r.propuesta.estado)], ['Si se rechazó, motivo conocido', r.propuesta.estado === 'rechazada' ? !!(r.propuesta.motivo || '').trim() : null, r.propuesta.estado === 'rechazada' ? '' : 'No aplica']]; },
       q: ['¿La propuesta habla de sus prioridades con sus palabras?', '¿Dejé claro el orden de los servicios y por qué?'] },
-    { e: 'Servicio 1 · El dinero', auto: () => [['Documentación recibida (70 % o más)', V.hechoExtra.s1docs(S())], ['Conclusiones escritas', V.hechoExtra.s1dinero(S())], ['Informe entregado', !!(S().informes && S().informes.dinero)], ['Propuesta de la Auditoría 360 presentada', ['presentada', 'aceptada', 'rechazada'].includes((R().propS2 || {}).estado)]],
+    { e: 'Servicio 1 · El dinero', auto: () => [['Documentación recibida (70 % o más)', V.hechoExtra.s1docs(S())], ['Conclusiones escritas', V.hechoExtra.s1dinero(S())], ['Informe preparado (abierto; la entrega no consta)', !!(S().informes && S().informes.dinero)], ['Propuesta de la Auditoría 360 presentada', ['presentada', 'aceptada', 'rechazada'].includes((R().propS2 || {}).estado)]],
       q: ['¿Expliqué la regla liquidez → rentabilidad → crecimiento con sus cifras?', '¿El empresario entendió dónde está su dinero?'] },
-    { e: 'Servicio 2 · Auditoría 360', auto: () => [['Comprobación documental por áreas (50 % o más)', I.hecho('auditoria')], ['Los seis bloques del diagnóstico 360 valorados', V.hechoExtra.foto360(S())], ['Informe 360 entregado', !!(S().informes && S().informes.auditoria)], ['Propuesta de acompañamiento presentada', ['presentada', 'aceptada', 'rechazada'].includes((R().propS3 || {}).estado)]],
+    { e: 'Servicio 2 · Auditoría 360', auto: () => [['Comprobación documental por áreas (50 % o más)', I.hecho('auditoria')], ['Los seis bloques del diagnóstico 360 valorados', V.hechoExtra.foto360(S())], ['Informe 360 preparado (abierto; la entrega no consta)', !!(S().informes && S().informes.auditoria)], ['Propuesta de acompañamiento presentada', ['presentada', 'aceptada', 'rechazada'].includes((R().propS3 || {}).estado)]],
       q: ['¿La foto 360 es objetiva y está verificada sobre el terreno?', '¿Las prioridades respetan la regla base?'] },
-    { e: 'Servicio 3 · Acompañamiento', auto: () => { const ses = S().sesiones, acu = ses.flatMap((s) => s.acuerdos || []); return [['Sesiones de arranque impartidas (regla, normalizar, capas, primer objetivo)', V.hechoExtra.arranque(S())], ['Objetivos SMART con piedra diaria', V.hechoExtra.objetivos(S())], ['Sesiones con acta entregada', ses.length ? ses.filter((s) => s.actaEntregada).length >= Math.ceil(ses.filter((s) => (s.fecha || '') <= hoy()).length * 0.7) : null], ['Acuerdos cumplidos (60 % o más)', acu.length ? acu.filter((a) => a.hecho).length / acu.length >= 0.6 : null, acu.length ? Math.round((acu.filter((a) => a.hecho).length / acu.length) * 100) + ' %' : 'Sin acuerdos']]; },
+    { e: 'Servicio 3 · Acompañamiento', auto: () => { const ses = S().sesiones, acu = ses.flatMap((s) => s.acuerdos || []); return [['Sesiones de arranque impartidas (regla, normalizar, capas, primer objetivo)', V.hechoExtra.arranque(S())], ['Objetivos SMART con piedra diaria', V.hechoExtra.objetivos(S())], (() => { const pas = ses.filter((s) => (s.fecha || '') <= hoy()), ok = pas.filter(actaComprobada).length, ant = pas.filter(actaAnterior).length; return ['Sesiones con acta entregada', ses.length ? ses.filter(actaComprobada).length >= Math.ceil(pas.length * 0.7) : null, ses.length ? `${ok} de ${pas.length} comprobadas${ant ? ` · ${ant} con registro anterior sin comprobante` : ''}` : '']; })(), ['Acuerdos cumplidos (60 % o más)', acu.length ? acu.filter((a) => a.hecho).length / acu.length >= 0.6 : null, acu.length ? Math.round((acu.filter((a) => a.hecho).length / acu.length) * 100) + ' %' : 'Sin acuerdos']]; },
       q: ['¿Normalicé el desafío antes de pedir objetivos?', '¿Cada objetivo depende solo de quien lo ejecuta?', '¿Formé antes de exigir?'] }
   ];
   const notaEtapa = (i) => { const a = R().autoeval[i] || {}, au = AUTO[i].auto().filter((x) => x[1] != null), qv = Object.values(a.q || {}).map(Number).filter(Boolean); const pa = au.length ? au.filter((x) => x[1]).length / au.length : null, pq = qv.length ? qv.reduce((s, x) => s + x, 0) / qv.length / 5 : null; const ps = [pa, pq].filter((x) => x != null); return ps.length ? Math.round((ps.reduce((s, x) => s + x, 0) / ps.length) * 10 * 10) / 10 : null; };
@@ -283,7 +297,7 @@
   const ent = (k) => !!(S().informes && S().informes[k]);
   V.fichaExtra = {
     foto: { donde: 'Cierra la sesión previa: lo que ya sabe después de escucharle y qué servicio le toca primero.',
-      ves: () => { const r = I.ruta(); return [`${pl(r.filter((x) => x.n === 'stop').length, 'área', 'áreas')} en urgencias y ${pl(S().sintomas.length, 'síntoma', 'síntomas')}.`, ent('primera') ? 'Informe de la sesión previa entregado.' : 'Falta entregar el informe de la sesión previa.']; },
+      ves: () => { const r = I.ruta(); return [`${pl(r.filter((x) => x.n === 'stop').length, 'área', 'áreas')} en urgencias y ${pl(S().sintomas.length, 'síntoma', 'síntomas')}.`, ent('primera') ? 'Informe de la sesión previa preparado (la entrega no consta en Atalaya).' : 'Falta preparar y entregar el informe de la sesión previa.']; },
       sig: [{ f: 'con', t: 'Entregue el informe de la sesión previa en 48 horas.' }, { f: 'coa', t: 'Pregúntele qué le ha llamado la atención.', q: 'De todo lo que hemos hablado, ¿qué es lo que más le preocupa ahora?' }],
       pedir: ['Que confirme sus tres prioridades'], medir: ['Días entre la sesión y la entrega del informe'], exp: 'Si la liquidez está en rojo, el Servicio 1 no admite espera: dígalo así en la foto inicial.' },
     aceptacion: { donde: 'Registra cómo quedó la propuesta integral y qué servicios contrata.',
@@ -299,7 +313,7 @@
       sig: [{ f: 'con', t: 'Busque la decisión que hay detrás de cada euro atrapado.' }, { f: 'men', t: 'Prepare cómo explicarle la regla liquidez → rentabilidad → crecimiento con sus cifras.' }],
       pedir: ['Aclaraciones del contable sobre partidas grandes sin explicar'], medir: ['Beneficio acumulado frente a variación de caja'], exp: 'Si «otras partidas» es grande, revise Hacienda, otros deudores y provisiones antes de concluir.' },
     s1cierre: { donde: 'Entrega el informe del dinero y presenta la propuesta de la Auditoría 360.',
-      ves: () => [ent('dinero') ? 'Informe del dinero entregado.' : 'Falta entregar el informe.', `Propuesta de la 360: ${(R().propS2 || {}).estado || 'sin preparar'}.`],
+      ves: () => [ent('dinero') ? 'Informe del dinero preparado (la entrega no consta en Atalaya).' : 'Falta preparar y entregar el informe.', `Propuesta de la 360: ${(R().propS2 || {}).estado || 'sin preparar'}.`],
       sig: [{ f: 'con', t: 'Presente la propuesta en la misma reunión de entrega del informe.' }, { f: 'coa', t: 'Una el hallazgo con la siguiente pregunta.', q: 'Ya sabe dónde está su dinero. ¿Quiere saber por qué se queda ahí?' }],
       pedir: [], medir: ['Propuestas de la 360 aceptadas tras el Servicio 1'], exp: 'La venta del siguiente servicio se apoya en un informe que le haya sorprendido.' },
     foto360: { donde: 'La foto completa en seis bloques, de los datos a la operativa.',
@@ -307,7 +321,7 @@
       sig: [{ f: 'con', t: 'Verifique sobre el terreno lo que dicen los datos.' }, { f: 'con', t: 'Ordene las prioridades por la regla base.' }],
       pedir: ['La documentación que falte en cada bloque'], medir: ['Bloques verificados sobre el total'], exp: 'Un bloque sin datos también es un hallazgo: la empresa no tiene esa información.' },
     s2cierre: { donde: 'Entrega el informe 360 y presenta el acompañamiento de 6 a 12 meses.',
-      ves: () => [ent('auditoria') ? 'Informe 360 entregado.' : 'Falta entregar el informe 360.', `Propuesta de acompañamiento: ${(R().propS3 || {}).estado || 'sin preparar'}.`],
+      ves: () => [ent('auditoria') ? 'Informe 360 preparado (la entrega no consta en Atalaya).' : 'Falta preparar y entregar el informe 360.', `Propuesta de acompañamiento: ${(R().propS3 || {}).estado || 'sin preparar'}.`],
       sig: [{ f: 'coa', t: 'Pregunte qué objetivo quiere alcanzar primero.', q: 'De estas prioridades, ¿cuál le cambiaría más la vida si la resolviéramos?' }],
       pedir: [], medir: ['Propuestas de acompañamiento aceptadas'], exp: 'Duración según el número de prioridades: 6 meses para 2-3; 12 para 5 o más.' },
     arranque: { donde: 'Las primeras sesiones del acompañamiento: reglas y método antes que objetivos.',
