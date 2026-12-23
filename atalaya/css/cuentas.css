@@ -5,8 +5,8 @@
 .cu-yo { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .cu-yo .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40vw; }
 .cu-sec { margin: 0 0 32px; }
-.cu-sec h2 { font-family: var(--font-display); font-size: var(--t-l); margin: 0 0 12px; }
-.cu-tit { font-family: var(--font-display); font-size: var(--t-xl); line-height: 1.1; margin: 8px 0 10px; overflow-wrap: anywhere; }
+.cu-sec h2 { font-family: var(--font-display); font-size: var(--t-l); margin: 0 0 12px; letter-spacing: -0.01em; word-spacing: normal; }
+.cu-tit { font-family: var(--font-display); letter-spacing: -0.02em; word-spacing: normal; font-size: var(--t-xl); line-height: 1.1; margin: 8px 0 10px; overflow-wrap: anywhere; }
 .cu-caja { padding: 18px; }
 .cu-cuentas { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 10px; }
 .cu-cuenta, .cu-miembro { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 14px 16px; }
@@ -59,3 +59,4 @@
 .mp-copia #avisoEjemplo { display: block; }
 .mp-copia .copia-aviso { border: 1px solid var(--line-strong); border-radius: var(--r); padding: 10px 14px; margin: 8px 0 0; }
 .mp-copia .copia-aviso a { color: var(--gold); }
+.mp-copia header.top .sub { display: none; }

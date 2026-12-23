@@ -173,9 +173,13 @@
   });
 
   /* Prueba terminada o acceso suspendido: plan y precio, enlace de pago o solicitud, contacto directo y descarga de datos */
+  // Cuentas de otras personas a las que tiene acceso (cuenta con roles): cuántas, sin contar las revocadas
+  async function otrasCuentas() { try { const r = await P.api('/cuentas', { headers: { 'X-Atalaya-Cuenta': '' } }); return r.cuentas.length; } catch (e) { return 0; } }
   function payScreen(u, motivo) {
     // Persona que solo entra en cuentas de otros (cuenta con roles): a sus accesos, no a la pantalla de pago
     if (motivo === 'miembro') { location.href = 'cuentas.html'; return; }
+    // Con acceso a cuentas de otras personas, se dice aquí (su propio plan puede seguir sin activar)
+    otrasCuentas().then((n) => { if (n && !$('#payOtras')) $('#payBox').insertAdjacentHTML('afterbegin', `<div class="alert info" id="payOtras">También tiene acceso a ${n === 1 ? 'otra cuenta' : n + ' cuentas'} de Atalaya. <a href="cuentas.html">Ir a sus accesos</a></div>`); });
     ['#fIn', '#fUp', '#fForgot', '#fReset'].forEach((x) => { $(x).hidden = true; }); document.querySelector('.tabs').hidden = true;
     $('#payBox').hidden = false;
     if (location.hash !== '#' + motivo) { try { history.replaceState(null, '', '#' + motivo); } catch (e) { /* sin historial */ } }
@@ -212,6 +216,8 @@
     try {
       const u = await P.login($('#inEmail').value, $('#inPass').value, $('#inCodeL').hidden ? '' : $('#inCode').value.trim());
       const acc = P.accessOf(u);
+      // Con accesos a cuentas de otras personas, primero se elige cuenta (la propia está en la misma lista)
+      if (acc.ok && P.mode === 'server' && await otrasCuentas()) { location.href = 'cuentas.html'; return; }
       if (acc.ok) entrar(); else { $('#inMsg').textContent = ''; payScreen(u, acc.motivo); }
     } catch (err) {
       $('#inMsg').textContent = err.message;

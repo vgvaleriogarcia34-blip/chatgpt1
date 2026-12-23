@@ -248,6 +248,9 @@
       for (let i = 0; i < 15 && acc.motivo === 'tarjeta'; i++) { await new Promise((r) => setTimeout(r, 2000)); u = await P.me(); acc = P.accessOf(u); }
     }
     if (!acc.ok && acc.motivo === 'miembro') { location.href = 'cuentas.html'; return false; }
+    // Quien trabaja en la cuenta de otra persona lo hace, en esta fase, solo en el Mapa societario (habla directamente con
+    // el servidor; los demás mundos guardan copias en este navegador que no distinguen de quién es la cuenta)
+    if (u && u.miembro && !PAGINAS_MAPA.includes((location.pathname.split('/').pop() || 'index.html').toLowerCase())) { location.replace('mapa.html'); return false; }
     if (!acc.ok) { location.href = 'acceso.html' + (acc.motivo === 'sin-sesion' ? '' : '#' + acc.motivo); return false; }
     // Plan Mapa societario: su casa es el mapa. Cualquier otro mundo (por el menú, un enlace o la dirección) lleva allí,
     // con un aviso breve si se quería abrir otro mundo (el puesto de mando es solo la entrada: sin aviso)

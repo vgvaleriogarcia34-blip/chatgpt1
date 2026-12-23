@@ -17,7 +17,8 @@
  * Con el almacén de pertenencias vacío todo funciona exactamente como antes.
  *
  * Variables de entorno (solo por nombre): CUENTAS_ROLES_PLANES (planes que pueden tener miembros; por defecto todos),
- * CUENTAS_COPIAS_VERSIONES (versiones de cada copia que se conservan; 10).
+ * CUENTAS_COPIAS_VERSIONES (versiones de cada copia que se conservan; 10), CUENTAS_ENLACE_SIN_CORREO (en producción y sin
+ * correo de salida, devolver igualmente el enlace de la invitación a quien invita; por defecto no).
  */
 
 export const ROLES = ['propietario', 'consultor', 'direccion_cliente', 'equipo_cliente'];
@@ -174,7 +175,7 @@ export function instalarCuentas(ctx) {
   function filtrar(regla, mm, out, ctxM) {
     const { rec } = ctxM;
     if (regla.tipo === 'data' && empData(mm[1]).base === 'empresas' && out && out.data && Array.isArray(out.data.lista)) {
-      const data = Object.assign({}, out.data, { lista: out.data.lista.filter((e) => e && !e.modelo && alcanza(rec, e.id)) });
+      const data = { lista: out.data.lista.filter((e) => e && !e.modelo && alcanza(rec, e.id)) };
       return { data, ver: null, soloLectura: true };
     }
     if (regla.filtro === 'mapa' && out) {
@@ -361,7 +362,11 @@ export function instalarCuentas(ctx) {
     const enlace = token ? `${APP_URL}/acceso.html#reset=${token}` : `${APP_URL}/cuentas.html`;
     const enviado = await sendMail(email, 'Atalaya 360° · Le han dado acceso', `Hola${rec.nombre ? ' ' + rec.nombre : ''}:\n\n${txt(u.nombre || u.email, 120)} le ha dado acceso a la cuenta «${nombreCuenta(u)}» en Atalaya 360°, con el papel «${NOMBRE_ROL[rol]}».\n${token ? 'Para elegir su contraseña y entrar abra este enlace (válido 7 días):' : 'Entre con su correo y su contraseña y acepte la invitación aquí:'}\n${enlace}\n\nSi no esperaba este correo, puede ignorarlo: sin aceptar, no tiene acceso a nada.\n\nEquipo de Business Avance`);
     anotarActividad(req, 'miembro.invitar', u, { quien: 'cliente', despues: { persona: p.id, email, rol, empresas, modulos }, nota: `Invitación de miembro${creada ? ' (usuario nuevo)' : ''} · ${enviado ? 'correo enviado' : 'sin correo: enlace devuelto'}` });
-    return Object.assign({ ok: true, miembro: fichaMiembro(p.id, rec), enviado }, enviado ? {} : { enlace });
+    // Sin correo, el enlace para elegir contraseña solo se devuelve fuera de producción (o con CUENTAS_ENLACE_SIN_CORREO=1):
+    // quien lo recibe podría elegir la contraseña de otra persona. En producción, el correo de salida es obligatorio
+    // (o la administración genera el enlace desde el gestor de usuarios y se lo da a la persona).
+    const darEnlace = !enviado && (!token || env.NODE_ENV !== 'production' || env.CUENTAS_ENLACE_SIN_CORREO === '1');
+    return Object.assign({ ok: true, miembro: fichaMiembro(p.id, rec), enviado }, darEnlace ? { enlace } : {}, !enviado && !darEnlace ? { aviso: 'No se ha podido enviar el correo de la invitación. La administración de Atalaya puede generar el enlace de acceso de esta persona.' } : {});
   });
   route('PATCH', /^\/api\/accesos\/miembros\/([\w-]{1,40})$/, async (req, res, body, u, m) => {
     noDemo(u);

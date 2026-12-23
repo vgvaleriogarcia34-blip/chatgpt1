@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
-import { arrancarServidor, RAIZ } from '../util/servidor.mjs';
+import { arrancarServidor, RAIZ, CLAVE_ADMIN } from '../util/servidor.mjs';
 import { abrirNavegador, nuevaPagina, alta, pasos, afirmar, espera } from '../util/navegador.mjs';
 
 const CAPT = process.argv[2] || process.env.CUENTAS_CAPTURAS || null;
@@ -88,7 +88,7 @@ try {
     await p.waitForFunction(() => window.A360 && window.A360.listo && document.querySelectorAll('#red g, #red rect').length > 3, null, { timeout: 15000 });
     const aviso = await p.textContent('#avisoEjemplo');
     afirmar(/Solo lectura/.test(aviso) && /versión 1/.test(aviso), aviso);
-    for (const sel of ['#btnActTodo', '#btnCarpeta', '#subirNueva', '#tabs button[data-v="supuestos"]', '#tabs button[data-v="actas"]']) afirmar(!(await p.isVisible(sel)), 'no debería verse ' + sel);
+    for (const sel of ['#btnActTodo', '#btnCarpeta', '#subirNueva', '#grupoEditar', '#btnLineas', '#tabs button[data-v="supuestos"]', '#tabs button[data-v="actas"]']) afirmar(!(await p.isVisible(sel)), 'no debería verse ' + sel);
     afirmar(await p.isVisible('#tabs button[data-v="riesgos"]'));
     await sinInterno(p, 'mapa.html?copia');
     await p.click('#tabs button[data-v="riesgos"]');
@@ -96,6 +96,7 @@ try {
     afirmar(n === 2, 'dos riesgos publicados, hay ' + n);
     await p.click('#tabs button[data-v="mapa"]');
     await espera(300);
+    await p.mouse.move(1430, 890); await espera(200);
     await capt(p, 'roles-cliente-mapa-1440.png');
     afirmar(!cli.errores.length, cli.errores.join('\n'));
   });
@@ -145,8 +146,43 @@ try {
     const ids = await p.evaluate(() => window.Atalaya.platform.empresas.lista().map((e) => e.id));
     afirmar(!ids.includes('otra') && !ids.includes('principal'), 'solo sus empresas: ' + ids.join(','));
     await capt(p, 'roles-consultor-1440.png');
+    // En esta fase trabaja solo en el Mapa societario: otro mundo le lleva al mapa
+    await p.goto('/portal.html');
+    await p.waitForURL(/mapa\.html/);
     afirmar(!k.errores.length, k.errores.join('\n'));
     await k.ctx.close();
+  });
+
+  await T.paso('quien ya tiene su cuenta y recibe acceso: al entrar elige cuenta; con su prueba vencida, la pantalla de pago enseña sus accesos', async () => {
+    const adm = await nuevaPagina(nav, S.url);
+    afirmar((await adm.pagina.request.post('/api/admin/login', { data: { password: CLAVE_ADMIN } })).ok());
+    for (const [email, vencida] of [['propia-vigente@example.com', false], ['propia-vencida@example.com', true]]) {
+      const q = await nuevaPagina(nav, S.url);
+      await alta(q.pagina, email, 'profesional');
+      const yo = await (await q.pagina.request.get('/api/me')).json();
+      const inv = await tit.pagina.request.post('/api/accesos/miembros', { data: { email, rol: 'direccion_cliente', empresas: ['teralba'] } });
+      afirmar(inv.ok(), await inv.text());
+      afirmar(!/#reset=/.test((await inv.json()).enlace), 'ya tiene contraseña: no se le da un enlace para elegirla');
+      if (vencida) afirmar((await adm.pagina.request.patch('/api/admin/users/' + yo.user.id, { data: { pagado: true, venceAcceso: '2020-01-01T00:00:00.000Z' } })).ok());
+      await q.pagina.request.post('/api/logout', { data: {} });
+      await q.pagina.goto('/acceso.html');
+      await q.pagina.fill('#inEmail', email); await q.pagina.fill('#inPass', 'contrasena-de-prueba');
+      await q.pagina.click('#fIn button[type="submit"]');
+      if (!vencida) {
+        await q.pagina.waitForURL(/cuentas\.html/);
+        await q.pagina.waitForSelector('[data-aceptar]');
+        afirmar(/Su propia cuenta/.test(await q.pagina.textContent('#cuMain')), 'su propia cuenta en la misma lista');
+      } else {
+        await q.pagina.waitForSelector('#payOtras');
+        await q.pagina.click('#payOtras a');
+        await q.pagina.waitForURL(/cuentas\.html/);
+        await q.pagina.click('[data-aceptar]');
+        await q.pagina.waitForSelector('.cv');
+      }
+      afirmar(!q.errores.filter((x) => !/status of 402/.test(x)).length, q.errores.join('\n'));
+      await q.ctx.close();
+    }
+    await adm.ctx.close();
   });
   afirmar(!tit.errores.length, tit.errores.join('\n'));
 } finally {

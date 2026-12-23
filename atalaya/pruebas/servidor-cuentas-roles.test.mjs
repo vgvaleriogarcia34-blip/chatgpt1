@@ -159,6 +159,18 @@ test('papeles de cliente: ninguna ruta de trabajo, de IA ni de la cuenta, y nada
   }
 });
 
+test('cabecera con una cuenta de la que no se es miembro, desconocida o mal formada: la misma respuesta', async () => {
+  const ref = await conCuenta(B, 'u0000000000000000')('/mapa/a1');
+  assert.equal(ref.status, 404);
+  for (const [c, cuenta] of [[B, A.id], [B, 'u0000000000000000'], [B, '../' + A.id], [B, 'x'.repeat(80)], [C.direccion, B.id + 'x'], [A, B.id]]) {
+    for (const ruta of ['/mapa/a1', '/data/empresas', '/publicado', '/publicado/a1', '/me', '/accesos/copias']) {
+      const r = await conCuenta(c, cuenta)(ruta);
+      assert.equal(r.status, 404, `${cuenta} ${ruta}`); assert.deepEqual(r.body, ref.body, `${cuenta} ${ruta}: misma respuesta`);
+      sinMarcas(r, [INTERNO, AJENO, 'Alfa'], `${cuenta} ${ruta}`);
+    }
+  }
+});
+
 test('equipo del cliente: solo los módulos de su papel y de su ficha', async () => {
   const api = conCuenta(C.equipo, A.id);
   const c = await api('/publicado/a1');
@@ -186,6 +198,7 @@ test('consultor de A1: trabaja con los mismos datos de A1 y nada más', async ()
   // Registro de empresas: solo la suya, sin nombres de las otras; no lo puede cambiar
   const emp = await api('/data/empresas');
   assert.equal(emp.status, 200); assert.deepEqual(emp.body.data.lista.map((e) => e.id), ['a1']);
+  assert.deepEqual(Object.keys(emp.body.data), ['lista'], 'del registro, solo la lista filtrada');
   sinMarcas(emp, [AJENO], 'registro de empresas del consultor');
   assert.equal((await api('/data/empresas', 'PUT', { lista: [{ id: 'principal' }, { id: 'a1' }, { id: 'a3' }] })).status, 403);
   // Los mismos datos que el titular (no una copia)
