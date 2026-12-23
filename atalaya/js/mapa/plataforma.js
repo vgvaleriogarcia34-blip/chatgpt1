@@ -269,10 +269,34 @@
   };
   A.fechaCorta = fechaCorta;
 
+  /* ---------- Copia publicada para el cliente (cuenta con roles): mapa.html?copia=<empresa>&cuenta=<cuenta> ----------
+     Solo lectura: los documentos vienen de lo publicado (/api/publicado/<empresa>, ya filtrado por el servidor según el
+     papel) o, con previa=1, de la vista previa del titular o del consultor. Nada se guarda: guardar no hace nada y no hay IA. */
+  async function iniciarCopia(qs) {
+    const pl = P(), emp = qs.get('copia'), cuenta = qs.get('cuenta'), previa = qs.get('previa') === '1', rol = qs.get('rol');
+    if (!/^[\w-]{1,40}$/.test(emp || '') || (cuenta && !/^[\w-]{1,40}$/.test(cuenta))) throw new Error('Copia no válida');
+    const opt = cuenta ? { headers: { 'X-Atalaya-Cuenta': cuenta } } : {};
+    const r = previa ? (await pl.api('/accesos/copias/' + encodeURIComponent(emp) + (/^[a-z_]{1,30}$/.test(rol || '') ? '?rol=' + rol : ''), opt)).previa : await pl.api('/publicado/' + encodeURIComponent(emp), opt);
+    if (!r || !r.mapa) throw new Error('Su acceso no incluye el mapa societario.');
+    const docs = r.mapa;
+    const almacen = { tipo: 'copia', async cargar() { A.espacio = null; return docs; }, async guardar() { /* solo lectura: no se guarda nada */ }, async leer() { return null; } };
+    A.modo = 'copia';
+    A.copia = { empresa: emp, nombre: r.nombre, version: r.version, fecha: r.fecha, autor: r.autor || null, previa, cuenta: cuenta || null };
+    A.empresaServidor = emp; A.almacen = almacen;
+    const db = crearDb(almacen, deSerie());
+    const datos = await db.cargar(), cfg = datos['config/general'] || {};
+    const nombre = r.nombre || 'Grupo';
+    A.empresa = { id: emp, nombre, corto: nombre.slice(0, 28), contexto: '', cabecera: cfg.cabecera || null, modelo: false, ejemplo: false, copia: true };
+    A.db = db; A.contador = contador(); A.sample = null;
+    return { empresa: A.empresa, db, sample: null, mcp: null };
+  }
+
   /* ---------- Arranque: la empresa activa de Atalaya ---------- */
   A.modo = 'local';
   A.iniciar = async function (aviso) {
     A._aviso = aviso || ((t) => console.log(t));
+    const qsCopia = new URLSearchParams(location.search);
+    if (qsCopia.get('copia')) return iniciarCopia(qsCopia);
     const pl = P();
     const e = pl && pl.empresas && pl.empresas.activa ? pl.empresas.activa() : null;
     const emp = (e && e.id) || 'principal';

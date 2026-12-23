@@ -5,7 +5,7 @@
 # ni datos reales. Necesita Node 22 (node:sqlite), las dependencias del servidor (cd server && npm install) y Playwright
 # con Chromium. Imprime «TODO OK» o «FALLOS» por suite y sale con 1 si alguna falla.
 # Uso: bash pruebas/todo.sh            (CAPTURAS=<carpeta> también deja las capturas del mapa en esa carpeta;
-#      PLANES_CAPTURAS=<carpeta> deja las de los planes; CREDITOS_CAPTURAS=<carpeta>, las de los créditos de IA; ROLES_CAPTURAS=<carpeta>, las de «¿Quién es quién?»)
+#      PLANES_CAPTURAS=<carpeta> deja las de los planes; CREDITOS_CAPTURAS=<carpeta>, las de los créditos de IA; ROLES_CAPTURAS=<carpeta>, las de «¿Quién es quién?»; CUENTAS_CAPTURAS=<carpeta>, las de la cuenta con roles)
 set -u
 cd "$(dirname "$0")/.."
 export LANG="${LANG:-C.UTF-8}"
@@ -50,6 +50,7 @@ suite "Navegador: lectura rápida (8 escrituras, 3 escaneadas largas: varias a l
 suite "Navegador: lectura con fallos (IA saturada, corte del proxy sin cobrar dos veces, respuesta cortada, parte rechazada que se reintenta sola, cesión en un anexo, cuota exacta, registro)" node pruebas/navegador/mapa-lectura-fallos.mjs
 suite "Navegador: carpeta de la empresa (primer acceso, reparto por destino, cartera, plan Mapa, demostración, 390 px)" node pruebas/navegador/carpeta-empresa.mjs
 suite "Navegador: créditos extra de IA (saldo, historial, aviso de límite con y sin compra, contador del mapa, administración)" node pruebas/navegador/creditos.mjs
+suite "Navegador: cuenta con roles (titular publica la copia, dirección del cliente entra con la invitación y ve en solo lectura la situación, los pendientes y el mapa sin nada interno, retirada inmediata, consultor en su empresa, 390 px)" node pruebas/navegador/cuentas-roles.mjs
 if [ -n "${CAPTURAS:-}" ]; then suite "Capturas en $CAPTURAS" node pruebas/navegador/capturas.mjs "$CAPTURAS"; fi
 echo
 if [ "$fallos" -eq 0 ]; then echo "TODO OK"; else echo "FALLOS: $fallos suite(s)"; exit 1; fi

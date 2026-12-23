@@ -2369,12 +2369,18 @@ const COLS={docsoc:'dso',actas:'act',tributaria:'trib',cuentas:'cue',fiscal:'fis
 let pend=null;function programar(){if(pend)return;pend=requestAnimationFrame(()=>{pend=null;repintar()})}
 async function arrancar(){
   const PL=window.Atalaya&&window.Atalaya.platform;
-  if(PL){const ok=await PL.guard();if(!ok)return;PL.mountAccount($('#account'));etiquetarSelector();
+  // Copia publicada para el cliente (cuenta con roles): solo lectura, sin la cuenta ni las herramientas de trabajo
+  const COPIA=/[?&]copia=/.test(location.search);
+  if(COPIA){document.body.classList.add('mp-copia');if(PL)await PL.ready}
+  if(PL&&!COPIA){const ok=await PL.guard();if(!ok)return;PL.mountAccount($('#account'));etiquetarSelector();
     // Plan Mapa societario: el mapa es su casa (la marca no lleva al puesto de mando, que su plan no abre)
     if(PL.soloMapa&&PL.soloMapa()){const b=document.querySelector('.topbar .brand');if(b){b.href='mapa.html';b.title='Mapa societario'}}}
   if(window.Atalaya&&window.Atalaya.sky)window.Atalaya.sky();
   let P;try{P=await window.A360.iniciar(t=>toast(t))}catch(e){$('#carga').textContent='No se ha podido abrir el mapa: '+(e.message||e.code);return}
   db=P.db;sample=P.sample;pintarBarraAtalaya();actualizarGRP();
+  if(COPIA&&window.A360.copia){const c=window.A360.copia,ej=$('#avisoEjemplo'),f=c.fecha?new Date(c.fecha).toLocaleDateString('es-ES',{day:'numeric',month:'long',year:'numeric'}):'';
+    if(ej){ej.hidden=false;ej.classList.add('copia-aviso');ej.replaceChildren(h('b',{text:'Solo lectura. '}),h('span',{text:c.previa?`Vista previa de la versión ${c.version}, todavía sin publicar: así la verá el cliente. `:`Copia publicada el ${f} (versión ${c.version})${c.autor&&c.autor.nombre?' por '+c.autor.nombre:''}. No puede cambiar nada desde aquí. `}),h('a',{href:c.previa?'accesos.html':'cuentas.html'+(c.cuenta?'#c='+encodeURIComponent(c.cuenta):''),id:'copiaVolver',text:c.previa?'Volver a la copia para el cliente':'Volver a sus accesos'}))}
+    const br=document.querySelector('.topbar .brand');if(br)br.href=c.previa?'accesos.html':'cuentas.html'}
   if(window.A360.empresa&&window.A360.empresa.modelo){const ej=$('#avisoEjemplo');if(ej){ej.hidden=false;ej.classList.add('aviso-ficticio');ej.replaceChildren(h('b',{text:'Todos los datos que se muestran son ficticios: es un caso creado para la demostración de la aplicación. '}),h('span',{text:'Sociedades, personas, escrituras y cifras son inventadas; el mapa de la empresa modelo se guarda solo en este navegador. '+(window.A360.ejemploAntiguo?'Hay una versión nueva del ejemplo: pulse «Volver al ejemplo de partida» para verla (se pierden sus cambios). ':'')}),h('button',{class:'btn',type:'button',onclick:()=>{if(confirm('¿Volver al grupo de ejemplo de partida? Se pierde lo que haya cambiado en el mapa de la empresa modelo.'))window.A360.restablecerEjemplo()}},'Volver al ejemplo de partida'))}
     // Recordatorio fijo, visible al bajar por cualquier pestaña
     if(!$('#pillFicticio')){const pill=h('div',{class:'pill-ficticio',id:'pillFicticio',role:'note',title:'Todos los datos que se muestran son ficticios: es un caso creado para la demostración de la aplicación.',text:'Datos ficticios · caso de demostración'});$('#mapaApp').append(pill);
@@ -2386,7 +2392,7 @@ async function arrancar(){
   db.collection('config').onSnapshot(snap=>{ST.lec=snap.docs.filter(d=>d.id.startsWith('lectura-')).map(d=>({id:d.id,...d.data()}));reconstruirCola()});
   db.doc('config/estrategia').onSnapshot(s=>{const d=s&&s.data&&s.data();if(d){ST.cfgEst=d;ST.estAct=d.actualizado?String(d.actualizado).slice(0,16).replace('T',' '):null;programar()}});
   for(const [col,k] of Object.entries(COLS)){db.collection(col).onSnapshot(snap=>{ST[k]=snap.docs.map(d=>({id:d.id,...d.data()}));if(k==='soc')ST._cargado=true;if(k==='arc')pintarCarpeta();programar()},err=>{toast('Error al leer '+col+': '+(err.message||err.code))})}
-  const AT=window.Atalaya;if(AT&&AT.assistant&&window.top===window.self)AT.assistant.init({page:'mapa'});
+  const AT=window.Atalaya;if(AT&&AT.assistant&&window.top===window.self&&!COPIA)AT.assistant.init({page:'mapa'});
   window.A360.listo=true;
 }
 window.A360.vista=v=>vista(v);

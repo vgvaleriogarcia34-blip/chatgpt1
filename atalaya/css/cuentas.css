@@ -1,0 +1,61 @@
+/* Atalaya 360° · Cuenta con roles: cuentas.html (persona del cliente), accesos.html (titular) y la copia publicada.
+   Usa los colores de css/atalaya.css; sin colores propios salvo los de estado. */
+.cu-page { background: var(--abyss); }
+.cu-main { position: relative; z-index: 1; width: min(1040px, 100%); margin: 0 auto; padding: 96px 16px 120px; box-sizing: border-box; }
+.cu-yo { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.cu-yo .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40vw; }
+.cu-sec { margin: 0 0 32px; }
+.cu-sec h2 { font-family: var(--font-display); font-size: var(--t-l); margin: 0 0 12px; }
+.cu-tit { font-family: var(--font-display); font-size: var(--t-xl); line-height: 1.1; margin: 8px 0 10px; overflow-wrap: anywhere; }
+.cu-caja { padding: 18px; }
+.cu-cuentas { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 10px; }
+.cu-cuenta, .cu-miembro { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 14px 16px; }
+.cu-cuenta > div:first-child, .cu-miembro > div:first-child { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 1 240px; }
+.cu-cuenta b, .cu-miembro b { overflow-wrap: anywhere; }
+.cu-acc { display: flex; gap: 8px; flex-wrap: wrap; }
+.cu-estado { font-size: var(--t-xs); font-family: var(--font-data); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.cu-estado.cu-activo { color: var(--go); }
+.cu-estado.cu-invitado { color: var(--warn); }
+.cu-estado.cu-revocado { color: var(--stop); }
+.cu-form { padding: 16px; display: grid; gap: 12px; margin-top: 12px; }
+.cu-miembro .cu-form { flex-basis: 100%; padding: 12px 0 0; border-top: 1px solid var(--line); }
+.cu-form h3 { margin: 0; font-family: var(--font-display); }
+.cu-fila { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; }
+.cu-fila label, .cu-bloque { display: flex; flex-direction: column; gap: 4px; font-size: var(--t-s); color: var(--muted); min-width: 0; flex: 1 1 180px; }
+.cu-bloque textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+.cu-fila .input, .cu-fila select { width: 100%; box-sizing: border-box; }
+.cu-fs { border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; min-width: 0; }
+.cu-fs legend { font-size: var(--t-s); color: var(--muted); padding: 0 4px; }
+.cu-check { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-s); }
+.cu-enlace { width: 100%; box-sizing: border-box; font-family: var(--font-data); font-size: var(--t-xs); }
+.cu-copias { display: grid; gap: 18px; }
+.cu-previa-t { font-family: var(--font-display); margin: 22px 0 8px; }
+.cu-publicar { margin-top: 14px; align-items: center; }
+/* Copia publicada */
+.cv { padding: 20px; }
+.cv-cab { border-bottom: 1px solid var(--line); padding-bottom: 12px; margin-bottom: 14px; }
+.cv-sello { display: flex; flex-wrap: wrap; gap: 8px; }
+.cv-chip { display: inline-block; font-family: var(--font-data); font-size: var(--t-xs); letter-spacing: 0.08em; text-transform: uppercase; border: 1px solid var(--line-strong); border-radius: 999px; padding: 3px 10px; color: var(--gold-soft); }
+.cv-previa { color: var(--warn); border-color: var(--warn); }
+.cv-tit { font-family: var(--font-display); font-size: var(--t-l); margin: 10px 0 4px; overflow-wrap: anywhere; }
+.cv-ver { margin: 0; }
+.cv-sec { margin: 16px 0 0; }
+.cv-sec h3 { font-family: var(--font-display); font-size: 1.05rem; margin: 0 0 8px; }
+.cv-sec h4 { font-size: var(--t-s); color: var(--muted); margin: 14px 0 6px; font-weight: 600; }
+.cv-texto { white-space: pre-line; margin: 0 0 10px; line-height: 1.55; }
+.cv-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin: 0; }
+.cv-kpis div { border: 1px solid var(--line); border-radius: var(--r); padding: 8px 10px; }
+.cv-kpis dt { font-size: var(--t-xs); color: var(--muted); }
+.cv-kpis dd { margin: 2px 0 0; font-family: var(--font-display); font-size: var(--t-l); }
+.cv-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.cv-lista li { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r); overflow-wrap: anywhere; }
+@media (max-width: 560px) { .cu-main { padding-top: 84px; } .cu-tit { font-size: 1.6rem; } .cv { padding: 14px; } }
+
+/* Mapa societario en solo lectura (mapa.html?copia=…): sin herramientas de trabajo, solo lo publicado */
+.mp-copia .a360-bar, .mp-copia .act-gen, .mp-copia #cabBar, .mp-copia #carpetaBox, .mp-copia .ayuda-q[hidden] { display: none !important; }
+.mp-copia #tabs button[data-v="supuestos"], .mp-copia #tabs button[data-v="movs"], .mp-copia #tabs button[data-v="trib"], .mp-copia #tabs button[data-v="legal"], .mp-copia #tabs button[data-v="inf"], .mp-copia #tabs button[data-v="actas"] { display: none !important; }
+.mp-copia #mapaApp .btn:not(#btnAncho), .mp-copia #dlg .btn, .mp-copia .enlace-p, .mp-copia textarea, .mp-copia .respuesta { display: none !important; }
+.mp-copia #v-docs .dos > .caja:nth-child(2) { display: none !important; }
+.mp-copia #avisoEjemplo { display: block; }
+.mp-copia .copia-aviso { border: 1px solid var(--line-strong); border-radius: var(--r); padding: 10px 14px; margin: 8px 0 0; }
+.mp-copia .copia-aviso a { color: var(--gold); }

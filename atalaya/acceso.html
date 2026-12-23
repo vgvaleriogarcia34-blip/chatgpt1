@@ -174,6 +174,8 @@
 
   /* Prueba terminada o acceso suspendido: plan y precio, enlace de pago o solicitud, contacto directo y descarga de datos */
   function payScreen(u, motivo) {
+    // Persona que solo entra en cuentas de otros (cuenta con roles): a sus accesos, no a la pantalla de pago
+    if (motivo === 'miembro') { location.href = 'cuentas.html'; return; }
     ['#fIn', '#fUp', '#fForgot', '#fReset'].forEach((x) => { $(x).hidden = true; }); document.querySelector('.tabs').hidden = true;
     $('#payBox').hidden = false;
     if (location.hash !== '#' + motivo) { try { history.replaceState(null, '', '#' + motivo); } catch (e) { /* sin historial */ } }

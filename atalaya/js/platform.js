@@ -85,6 +85,9 @@
   async function api(path, opts) {
     const o = Object.assign({ credentials: 'same-origin' }, opts || {}), cab = { 'Content-Type': 'application/json' };
     if (RUTA_IA.test(path)) { try { const id = P.empresaId(); if (id) cab['X-Atalaya-Empresa'] = id; } catch (e) { /* sin empresa: cuenta como la principal */ } }
+    // Cuenta con roles: quien trabaja en la cuenta de otra persona (elegida en cuentas.html) la manda en cada petición;
+    // el servidor comprueba su papel, la empresa y el módulo (server/cuentas.mjs)
+    const cta = P.cuentaAjena(); if (cta) cab['X-Atalaya-Cuenta'] = cta;
     o.headers = Object.assign(cab, (opts && opts.headers) || {});
     const r = await fetch('/api' + path, o);
     let body = null; try { body = await r.json(); } catch (e) { /* sin cuerpo */ }
@@ -97,6 +100,10 @@
     return body;
   }
   P.api = api;
+  // Cuenta de otra persona en la que se trabaja en esta pestaña (cuenta con roles); null: la propia
+  const SCTA = 'atalaya.cuenta';
+  P.cuentaAjena = () => { try { return sessionStorage.getItem(SCTA) || null; } catch (e) { return null; } };
+  P.ponerCuenta = (id) => { try { if (id) sessionStorage.setItem(SCTA, id); else sessionStorage.removeItem(SCTA); } catch (e) { /* sin almacenamiento */ } };
 
   P.ready = (async () => {
     try {
@@ -113,6 +120,8 @@
   P.accessOf = function (u) {
     if (!u) return { ok: false, motivo: 'sin-sesion' };
     if (u.estado === 'bloqueado') return { ok: false, motivo: 'bloqueado' };
+    // Persona que solo entra en cuentas de otros (cuenta con roles): su sitio es cuentas.html
+    if (u.soloMiembro) return { ok: false, motivo: 'miembro' };
     // Cuenta de demostración: acceso sin vencimiento ni pagos (el servidor la desactiva si no hay DEMO_PASSWORD)
     if (u.demo) return { ok: true, motivo: 'pagado', demo: true };
     const now = Date.now();
@@ -181,7 +190,7 @@
   P.logout = async function () {
     await P.ready;
     if (P.mode === 'server') { try { await api('/logout', { method: 'POST' }); } catch (e) { /* ya cerrada */ } }
-    LS.del('atalaya.session'); P.user = null;
+    LS.del('atalaya.session'); P.user = null; P.ponerCuenta(null);
     location.href = 'acceso.html';
   };
   P.me = async function () {
@@ -238,6 +247,7 @@
       P.toast('Tarjeta recibida, preparando su prueba…', 30000);
       for (let i = 0; i < 15 && acc.motivo === 'tarjeta'; i++) { await new Promise((r) => setTimeout(r, 2000)); u = await P.me(); acc = P.accessOf(u); }
     }
+    if (!acc.ok && acc.motivo === 'miembro') { location.href = 'cuentas.html'; return false; }
     if (!acc.ok) { location.href = 'acceso.html' + (acc.motivo === 'sin-sesion' ? '' : '#' + acc.motivo); return false; }
     // Plan Mapa societario: su casa es el mapa. Cualquier otro mundo (por el menú, un enlace o la dirección) lleva allí,
     // con un aviso breve si se quería abrir otro mundo (el puesto de mando es solo la entrada: sin aviso)
@@ -443,7 +453,8 @@
       // Un paseo virtual terminado o abandonado: se vuelve a la empresa y a la configuración de antes
       if (!REG_SIN_LEER && vueltaPendiente()) P.modelo.vuelta.restaurar();
       // Si el navegador recuerda una empresa que no es de esta cuenta, se vuelve a la principal
-      if (!REG_SIN_LEER && !REG.lista.some((e) => e.id === P.empresaId())) { ponerAct('principal'); location.reload(); return REG; }
+      // (quien trabaja en la cuenta de otra persona puede no tener la principal: se va a la primera de las suyas)
+      if (!REG_SIN_LEER && !REG.lista.some((e) => e.id === P.empresaId())) { ponerAct(REG.lista.some((e) => e.id === 'principal') ? 'principal' : REG.lista[0].id); location.reload(); return REG; }
       const av = ssGet('atalaya.aviso'); if (av) { try { sessionStorage.removeItem('atalaya.aviso'); } catch (x) { /* sin almacenamiento */ } P.toast(av, 6000); }
       return REG;
     },
@@ -2026,8 +2037,9 @@
     el.innerHTML = `<button class="acc-btn" aria-haspopup="true" aria-expanded="false" aria-label="Su cuenta" title="${esc(u.email)}"><span>${esc(ini)}</span></button>
       <div class="acc-menu glass" hidden>
         <nav class="acc-mundos" aria-label="Mundos de Atalaya"><div class="bm-h">Ir a</div>${listaMundos('bm-it')}</nav>
+        ${u.miembro ? `<div class="acc-head"><small>Trabaja en la cuenta «${esc(u.miembro.nombreCuenta)}» como ${esc(u.miembro.nombreRol)}</small></div><a href="cuentas.html" data-salircuenta>Volver a sus accesos</a>` : ''}
         <div class="acc-head"><b>${esc(u.nombre || u.email)}</b><small>${esc(u.email)}</small><small>Plan ${planN} · ${acc.motivo === 'prueba' ? `prueba: quedan ${acc.diasPrueba} días` : 'acceso activo'}</small>${P.mode === 'local' ? '<small class="demo">Modo demostración: datos solo en este navegador</small>' : ''}${u.demo ? `<small class="demo">${esc(P.demo.TEXTO)}</small>` : ''}</div>
-        ${P.soloMapa(u) ? '' : '<button data-inicio>Cómo empezar</button>'}<a href="manual.html">Manual de uso</a><a href="${P.soloMapa(u) ? 'mapa-societario.html' : 'index.html'}">${P.soloMapa(u) ? 'Página del Mapa societario' : 'Página de Atalaya'}</a>${P.soloMapa(u) ? '' : `<button data-real title="Con datos reales ningún mundo usa los datos de ejemplo: lo que no se haya subido queda a cero y se pide">${P.modelo.activa() ? 'Empresa modelo · conectar o desconectar sus mundos' : P.modoReal() ? 'Datos reales: activados · ningún dato de ejemplo' : 'Datos de ejemplo permitidos · pasar a datos reales'}</button>`}<button data-conex>Conexiones: IA, grabadora y calendario</button>${P.mode === 'server' && !u.demo ? `<button data-creditos>Uso de IA · Créditos extra: ${(Math.round((+u.creditosIA || 0) * 100) / 100).toLocaleString('es-ES')}</button>` : ''}${acc.motivo === 'prueba' && !acc.conTarjeta ? '<button data-activar>Activar el acceso</button>' : ''}<button data-exp>Descargar todos mis datos</button><button data-imp>Importar una copia</button>${u.demo ? (DEMO_VISTAS.includes(u.plan) ? DEMO_VISTAS.filter((v) => v !== u.plan).map((v) => `<button data-demovista="${v}" title="Cambiar de vista restablece los datos de la demostración">Enseñar la vista ${{ consultora: 'Consultora: cartera de clientes', grupos: 'Grupos: grupo empresarial y cartera', mapa: 'Mapa societario: el producto suelto' }[v]}</button>`).join('') : '') : `<button data-planes>Mi plan: ${planN} · cambiar</button>`}${P.mode === 'server' && u.stripeCliente && !u.demo ? '<button data-portalpago>Gestionar el pago: tarjeta y facturas</button>' : ''}${u.demo ? '' : '<button data-pw>Cambiar contraseña</button>'}${P.mode === 'server' && !u.demo ? `<button data-2fa>${u.dosPasos ? 'Verificación en dos pasos: activada · desactivar' : 'Activar la verificación en dos pasos'}</button>` : ''}<button data-logout>Cerrar sesión</button>
+        ${P.soloMapa(u) ? '' : '<button data-inicio>Cómo empezar</button>'}<a href="manual.html">Manual de uso</a><a href="${P.soloMapa(u) ? 'mapa-societario.html' : 'index.html'}">${P.soloMapa(u) ? 'Página del Mapa societario' : 'Página de Atalaya'}</a>${P.soloMapa(u) ? '' : `<button data-real title="Con datos reales ningún mundo usa los datos de ejemplo: lo que no se haya subido queda a cero y se pide">${P.modelo.activa() ? 'Empresa modelo · conectar o desconectar sus mundos' : P.modoReal() ? 'Datos reales: activados · ningún dato de ejemplo' : 'Datos de ejemplo permitidos · pasar a datos reales'}</button>`}${P.mode === 'server' && !u.demo && !u.miembro ? '<a href="accesos.html">Personas con acceso y copias para el cliente</a>' : ''}<button data-conex>Conexiones: IA, grabadora y calendario</button>${P.mode === 'server' && !u.demo ? `<button data-creditos>Uso de IA · Créditos extra: ${(Math.round((+u.creditosIA || 0) * 100) / 100).toLocaleString('es-ES')}</button>` : ''}${acc.motivo === 'prueba' && !acc.conTarjeta ? '<button data-activar>Activar el acceso</button>' : ''}<button data-exp>Descargar todos mis datos</button><button data-imp>Importar una copia</button>${u.demo ? (DEMO_VISTAS.includes(u.plan) ? DEMO_VISTAS.filter((v) => v !== u.plan).map((v) => `<button data-demovista="${v}" title="Cambiar de vista restablece los datos de la demostración">Enseñar la vista ${{ consultora: 'Consultora: cartera de clientes', grupos: 'Grupos: grupo empresarial y cartera', mapa: 'Mapa societario: el producto suelto' }[v]}</button>`).join('') : '') : `<button data-planes>Mi plan: ${planN} · cambiar</button>`}${P.mode === 'server' && u.stripeCliente && !u.demo ? '<button data-portalpago>Gestionar el pago: tarjeta y facturas</button>' : ''}${u.demo ? '' : '<button data-pw>Cambiar contraseña</button>'}${P.mode === 'server' && !u.demo ? `<button data-2fa>${u.dosPasos ? 'Verificación en dos pasos: activada · desactivar' : 'Activar la verificación en dos pasos'}</button>` : ''}<button data-logout>Cerrar sesión</button>
         <form data-pwform hidden class="stack" style="padding:8px 12px 12px"><input class="input" type="password" name="actual" placeholder="Contraseña actual" autocomplete="current-password" required><input class="input" type="password" name="nueva" placeholder="Nueva (mín. 8 caracteres)" autocomplete="new-password" minlength="8" required><button class="btn solid" type="submit">Guardar</button><small data-pwmsg></small></form>
       </div>`;
     // Selector de empresa o sociedad (planes con varias empresas, o si ya hay más de una)
@@ -2082,6 +2094,7 @@
       });
     }
     el.querySelector('[data-logout]').onclick = P.logout;
+    const bsc = el.querySelector('[data-salircuenta]'); if (bsc) bsc.onclick = () => P.ponerCuenta(null);
     const bini = el.querySelector('[data-inicio]'); if (bini) bini.onclick = () => { m.hidden = true; P.primerAcceso.tarjeta(); };
     const bpl = el.querySelector('[data-planes]'); if (bpl) bpl.onclick = () => { m.hidden = true; P.panelPlanes(); };
     el.querySelectorAll('[data-demovista]').forEach((dv) => dv.onclick = async (ev) => {
