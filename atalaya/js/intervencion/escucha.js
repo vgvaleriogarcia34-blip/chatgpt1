@@ -269,8 +269,70 @@
   const areaDe = (cita, def) => { const f = norm(cita); const rol = E.rolDe(f); if (rol === 'inversor') return 'fin'; if (rol === 'trabajador' && !/(pagar|caja|poliza|banco|justos|cobrar|deuda)/.test(f)) return 'per'; const a = Object.keys(AREA_K).find((k) => D().kwAlguna(f, AREA_K[k])); return a || def; };
   E.areaDe = areaDe;
 
-  /* ---------- Lectura en profundidad con Claude (si está disponible) ---------- */
-  E.conIA = async (texto, contexto) => {
+  /* ---------- Lectura en profundidad con Claude (si está disponible) ----------
+     La conversación se lee entera. Si no cabe en una consulta, se parte por turnos de palabra (cada parte empieza con los dos
+     últimos turnos de la anterior, para no perder el hilo; un turno que no cabe solo se parte por frases, con su papel delante),
+     cada parte es una consulta normal (la misma cuota que cualquier otra: no hay consultas escondidas) y las lecturas se unen
+     sin repetir. Si una parte falla, no se devuelve una lectura a medias. Por cualquier vía: servidor, clave propia o visor. */
+  E.PARTE_MAX = 90000; // caracteres de conversación por consulta (por debajo del tope de cada vía)
+  E.SOLAPE = 2; // turnos repetidos al principio de cada parte
+  E.partirConversacion = (texto, max) => {
+    max = max || E.PARTE_MAX;
+    const lineas = String(texto || '').split('\n').filter((l) => l.trim()), piezas = [];
+    const trocear = (pref, cuerpo, i) => {
+      const cabe = max - pref.length - 1; let cur = '';
+      const sacar = () => { if (cur) piezas.push({ t: pref + cur, i }); cur = ''; };
+      cuerpo.split(/(?<=[.!?…])\s+/).forEach((f) => {
+        while (f.length > cabe) { sacar(); const k = f.lastIndexOf(' ', cabe) > cabe / 2 ? f.lastIndexOf(' ', cabe) : cabe; piezas.push({ t: pref + f.slice(0, k), i }); f = f.slice(k).trim(); }
+        if (cur && cur.length + 1 + f.length > cabe) sacar();
+        cur = cur ? cur + ' ' + f : f;
+      });
+      sacar();
+    };
+    lineas.forEach((l, i) => { if (l.length <= max) { piezas.push({ t: l, i }); return; } const m = l.match(/^((?:EMPRESA|CONSULTOR|OTRO) \([^)]*\): )/); trocear(m ? m[1] : '', m ? l.slice(m[1].length) : l, i); });
+    const partes = []; let k = 0;
+    while (k < piezas.length) {
+      const sol = partes.length ? piezas.slice(Math.max(0, k - E.SOLAPE), k).filter((x, _, a) => a.reduce((n, y) => n + y.t.length + 1, 0) < max / 4) : [];
+      let P = sol.slice(), largo = P.reduce((n, y) => n + y.t.length + 1, 0); const ini = k;
+      if (largo + piezas[k].t.length + 1 > max) { P = []; largo = 0; } // sin sitio para el contexto: la parte no pasa del tope
+      while (k < piezas.length && (k === ini || largo + piezas[k].t.length + 1 <= max)) { P.push(piezas[k]); largo += piezas[k].t.length + 1; k++; }
+      partes.push({ texto: P.map((x) => x.t).join('\n'), desde: piezas[ini].i, hasta: piezas[k - 1].i });
+    }
+    return partes;
+  };
+  // Une las lecturas de las partes en una sola, con la forma de siempre: síntomas y resignificaciones sin repetir (por su cita),
+  // causas unidas por su nombre (con todo lo que explican y la prioridad más alta), alertas y preguntas sin repetir. El resumen
+  // es el de cada parte, seguido; la cita clave, la de la primera parte (las demás quedan como candidatas en «citas_clave»);
+  // las constantes, la media redondeada de las partes que las valoran. Cada elemento guarda la parte de donde sale.
+  E.unirLecturas = (rs, partes) => {
+    const k = (x) => llano(x), vistos = new Set(), alias = {}, out = { resumen: '', cita_clave: '', citas_clave: [], sintomas: [], resignificaciones: [], causas: [], constantes: {}, alertas: [], preguntas_pendientes: [] };
+    const unico = (lista, clave, x) => { const c = clave(x); if (!c || vistos.has(lista + c)) return false; vistos.add(lista + c); return true; };
+    const ctes = {};
+    rs.forEach((r, i) => {
+      const parte = i + 1;
+      if (r.resumen) out.resumen += (out.resumen ? ' ' : '') + String(r.resumen);
+      if (r.cita_clave) { if (!out.cita_clave) out.cita_clave = r.cita_clave; else if (!out.citas_clave.some((c) => k(c) === k(r.cita_clave))) out.citas_clave.push(r.cita_clave); }
+      (r.sintomas || []).forEach((s) => { if (!s) return; const c = 's' + k(s.cita || s.t); if (vistos.has(c)) { const ya = out.sintomas.find((x) => 's' + k(x.cita || x.t) === c); if (ya && norm(ya.t) !== norm(s.t)) alias[norm(s.t)] = ya.t; return; } vistos.add(c); out.sintomas.push(Object.assign({}, s, { parte })); });
+      (r.resignificaciones || []).forEach((x) => { if (x && unico('r', (y) => k(y.dice), x)) out.resignificaciones.push(Object.assign({}, x, { parte })); });
+      (r.causas || []).forEach((c) => {
+        if (!c || !c.t) return; const ya = out.causas.find((x) => norm(x.t) === norm(c.t));
+        if (!ya) { out.causas.push(Object.assign({}, c, { explica: (c.explica || []).slice(), partes: [parte] })); return; }
+        (c.explica || []).forEach((e) => { if (!ya.explica.some((x) => norm(x) === norm(e))) ya.explica.push(e); });
+        if (+c.prioridad && (!+ya.prioridad || +c.prioridad < +ya.prioridad)) ya.prioridad = +c.prioridad;
+        if (!ya.partes.includes(parte)) ya.partes.push(parte);
+      });
+      Object.keys(r.constantes || {}).forEach((c) => { const v = +r.constantes[c]; if (v >= 1 && v <= 5) (ctes[c] = ctes[c] || []).push(v); });
+      (r.alertas || []).forEach((a) => { if (unico('a', k, a)) out.alertas.push(a); });
+      (r.preguntas_pendientes || []).forEach((q) => { if (unico('q', k, q)) out.preguntas_pendientes.push(q); });
+    });
+    // Lo que explica cada causa sigue apuntando a un síntoma que existe (los repetidos se quedan con el nombre del primero)
+    out.causas.forEach((c) => { c.explica = c.explica.map((e) => alias[norm(e)] || e).filter((e, i, a) => a.findIndex((x) => norm(x) === norm(e)) === i); });
+    Object.keys(ctes).forEach((c) => { out.constantes[c] = Math.round(ctes[c].reduce((a, x) => a + x, 0) / ctes[c].length); });
+    out.lectura = { partes: rs.length, completa: true, turnos: (partes || []).map((p) => [p.desde, p.hasta]) };
+    return out;
+  };
+  E.conIA = async (texto, contexto, o) => {
+    o = o || {};
     const via = A.ia ? await A.ia.asegurar('Lectura en profundidad con Claude') : A.docs && A.docs.aiAvailable ? await A.docs.aiAvailable() : null;
     if (!via) return null;
     const areas = D().AREAS.map((a) => `${a.id} = ${a.n}`).join('; '), pats = D().PATRONES.map((p) => `${p.id} = ${p.n}`).join('; ');
@@ -279,9 +341,25 @@ Cada línea empieza por su papel: EMPRESA (nombre), CONSULTOR (nombre) u OTRO (n
 Lee entre líneas como un consultor experto: separa síntomas de causas, detecta lo que el empresario dice y lo que realmente quiere decir y no dice (resignificación por el contexto de sus palabras), su lenguaje (absolutos, culpa fuera, obligación, emociones, minimizaciones), y los huecos de definición de la empresa. Cada síntoma y cada hueco debe apoyarse en una cita literal de una línea EMPRESA; si no hay cita de la empresa, no lo incluyas. Prioriza las causas que, resolviendo el 20 %, darían el 80 % del resultado.
 Áreas: ${areas}. Huecos: ${pats}. Gravedad de 1 (leve) a 5 (grave). Constantes de 1 (bien) a 5 (grave).`;
     const forma = '{"resumen":"3 frases","cita_clave":"la frase literal de la EMPRESA que mejor resume su problema","sintomas":[{"t":"síntoma en una frase","cita":"literal de una línea EMPRESA","area":"id","patron":"id","gravedad":1}],"resignificaciones":[{"dice":"literal de una línea EMPRESA","quiere":"lo que realmente quiere decir","pregunta":"pregunta para confirmarlo, de usted"}],"causas":[{"t":"causa raíz","area":"id","explica":["síntoma"],"prioridad":1}],"constantes":{"tension":3,"temperatura":3,"pulso":3,"respiracion":3,"dependencia":3,"reflejos":3},"alertas":["urgencia con plazo"],"preguntas_pendientes":["lo que conviene preguntar en la auditoría integral"]}';
-    if (via === 'server') return (await A.platform.api('/escucha', { method: 'POST', body: JSON.stringify({ texto: String(texto).slice(0, 200000), instrucciones: destino, forma }) })).datos;
-    if (via === 'clave') return A.ia.json(`${destino}\nResponde SOLO con JSON de esta forma: ${forma}\n\nTranscripción:\n${String(texto).slice(0, 110000)}`, { max: 16000 });
-    const sm = await window.claude.use('sample');
-    return sm.json(`${destino}\nResponde SOLO con JSON de esta forma: ${forma}\n\nTranscripción:\n${String(texto).slice(0, 110000)}`);
+    const leer = async (txt, aviso) => {
+      const ins = destino + (aviso || '');
+      if (via === 'server') return (await A.platform.api('/escucha', { method: 'POST', body: JSON.stringify({ texto: txt, instrucciones: ins, forma }) })).datos;
+      if (via === 'clave') return A.ia.json(`${ins}\nResponde SOLO con JSON de esta forma: ${forma}\n\nTranscripción:\n${txt}`, { max: 16000 });
+      const sm = await window.claude.use('sample');
+      return sm.json(`${ins}\nResponde SOLO con JSON de esta forma: ${forma}\n\nTranscripción:\n${txt}`);
+    };
+    const partes = E.partirConversacion(texto);
+    if (partes.length <= 1) { const r = await leer(String(texto || ''), ''); if (r && typeof r === 'object') r.lectura = { partes: 1, completa: true }; return r; }
+    const rs = [];
+    for (let i = 0; i < partes.length; i++) {
+      const p = partes[i], n = partes.length;
+      if (o.progreso) o.progreso(i + 1, n);
+      const aviso = `\nEsta es la parte ${i + 1} de ${n} de una conversación larga (turnos ${p.desde + 1} a ${p.hasta + 1}${i ? '; los primeros turnos repiten el final de la parte anterior, solo como contexto' : ''}). Las partes se leen por separado y se unen después: analice solo lo que hay en esta parte y cite literalmente.`;
+      let r;
+      try { r = await leer(p.texto, aviso); } catch (e) { throw new Error(`No se pudo leer la parte ${i + 1} de ${n}: ${(e && e.message) || e}. No se ha guardado una lectura incompleta.`); }
+      if (!r || typeof r !== 'object') throw new Error(`No se pudo leer la parte ${i + 1} de ${n}: la respuesta llegó vacía. No se ha guardado una lectura incompleta.`);
+      rs.push(r);
+    }
+    return E.unirLecturas(rs, partes);
   };
 })();

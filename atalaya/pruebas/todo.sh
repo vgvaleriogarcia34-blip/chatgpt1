@@ -30,6 +30,7 @@ suite "Escucha: quién es quién (sin navegador: lectura, papeles y lectura de C
 suite "Fidelidad: histórico de transcripciones en orden cronológico (aunque se suban desordenadas)" node --test pruebas/historico-orden.test.mjs
 suite "Fidelidad: carpeta de la empresa (la revisión nueva de una transcripción se lee antes de quitar la anterior; si falla, se conserva)" node --test pruebas/carpeta-transcripcion.test.mjs
 suite "Fidelidad: citas verificadas (pasaje entero, cifras exactas, turno de la empresa y su posición; «cita no verificada» a la vista)" node --test pruebas/escucha-citas.test.mjs
+suite "Fidelidad: lectura en profundidad entera, por partes (servidor, clave propia y visor; sin recortar el final; sin lectura a medias; /api/escucha no recorta en silencio)" node --test pruebas/escucha-lectura-completa.test.mjs
 suite "Servidor: /api/mapa (aislamiento, tamaño, cuota, IA simulada)" node --test pruebas/servidor-mapa.test.mjs
 suite "Servidor: lectura de escrituras con fallos de la IA (streaming, reintentos sin cobrar dos veces, respuesta cortada, JSON con texto, rechazo, flujo callado, clave repetida, latido, cuota 429 intacta, registro)" node --test pruebas/servidor-mapa-lectura.test.mjs
 suite "Servidor: qué abre cada plan (Mapa societario, Grupos, Consultora, Profesional, Esencial, demostración)" node --test pruebas/servidor-planes.test.mjs
@@ -43,6 +44,7 @@ suite "Navegador: planes (Mapa societario suelto, cartera con mapa por cliente, 
 suite "Navegador: escucha de la auditoría integral (quién es quién; lo que dice el consultor no se audita)" node pruebas/navegador/escucha.mjs
 suite "Navegador: objetivos SMART solo de lo que dijo la empresa (nunca del consultor)" node pruebas/navegador/objetivos.mjs
 suite "Navegador: el acta de una sesión no se da por entregada al abrirla (preparada; entregada solo al marcarla con fecha y canal; registro anterior sin comprobante)" node pruebas/navegador/acta-entrega.mjs
+suite "Navegador: lectura en profundidad de una conversación larga (más de 200.000 caracteres): entera, por partes, con aviso de la parte" node pruebas/navegador/escucha-larga.mjs
 suite "Navegador: empresa modelo en el Mapa societario (Grupo Valdenorte ficticio: no es un peine, riesgos por áreas, cuentas de la empresa modelo, aviso de datos ficticios, dibujo legible y seleccionable a 1440 y 390 px, renovación del ejemplo)" node pruebas/navegador/mapa-modelo.mjs
 suite "Navegador: escrituras del Mapa societario (cola, páginas guardadas, visor con subrayado, criterio de los tres textos, cabecera)" node pruebas/navegador/mapa-escrituras.mjs
 suite "Navegador: carpeta conectada del Mapa societario (local y Google Drive simulado)" node pruebas/navegador/mapa-carpeta.mjs

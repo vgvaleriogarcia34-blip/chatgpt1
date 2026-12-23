@@ -3246,11 +3246,15 @@ route('POST', /^\/api\/chat$/, async (req, res, body, u) => {
 });
 
 // Auditoría integral: lectura entre líneas de la transcripción de una sesión de diagnóstico
+const ESCUCHA_MAX = 200000; // caracteres de conversación por consulta de la escucha
 route('POST', /^\/api\/escucha$/, async (req, res, body, u) => {
-  const texto = String(body.texto || '').slice(0, 200000);
+  // La transcripción se lee entera: lo que pasa del tope por consulta no se recorta en silencio (perdería el final), se
+  // rechaza para que la aplicación la lea por partes (js/intervencion/escucha.js parte la conversación por turnos)
+  const texto = String(body.texto || '');
   const instr = String(body.instrucciones || '').slice(0, 6000);
   const forma = String(body.forma || '').slice(0, 4000);
   if (!texto) throw fallo(400, 'Transcripción vacía');
+  if (texto.length > ESCUCHA_MAX) throw fallo(413, 'La transcripción es demasiado larga para una sola consulta: léala por partes (actualice la página si el aviso se repite).');
   const r = await conIA(u, 'escucha', 1, texto.length + instr.length + forma.length, () => ask({
     system: 'Eres un consultor sénior de pymes familiares españolas experto en diagnóstico: escuchas cómo el empresario describe su empresa, separas síntomas de causas, lees entre líneas lo que quiere decir y no dice, y priorizas las causas cuyo 20 % de solución da el 80 % del resultado. Cada afirmación se apoya en una cita literal de la transcripción; no inventas. Las líneas de la transcripción van marcadas EMPRESA (nombre), CONSULTOR (nombre) u OTRO (nombre): solo se audita lo que dice la EMPRESA; las líneas del CONSULTOR y OTRO son contexto para entender a qué responde la empresa. Nunca citas al consultor ni sacas de sus palabras síntomas, resignificaciones, la cita clave ni constantes. Redactas como en un informe de diagnóstico de consultoría: el sujeto es la empresa, cada conclusión va primero y después su evidencia y lo que implica para el negocio, con frases cortas, voz activa y sin adjetivos vacíos; no mencionas aplicaciones, herramientas ni el proceso de análisis. Respondes en español de España y solo con JSON.',
     messages: [{ role: 'user', content: `${instr}\n\nDevuelve SOLO JSON con esta forma: ${forma}\n\nTranscripción:\n${texto}` }],
