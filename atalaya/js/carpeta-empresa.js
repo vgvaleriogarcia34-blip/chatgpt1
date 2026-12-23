@@ -159,7 +159,7 @@
     await guardarConfig(emp, Object.assign({ id: null, archivos: null, perdidos: null }, r.conexion, { conectada: new Date().toISOString() }));
     return r;
   }
-  async function desconectar(emp) { await AC().olvidar(emp); await guardarConfig(emp, {}, true); }
+  async function desconectar(emp) { await AC().olvidar(emp); if (AC().olvidarToken) AC().olvidarToken(); await guardarConfig(emp, {}, true); }
   // Lista de la carpeta. En Drive, lo que el usuario elija en el selector se suma a la conexión (ids y nombres) y lo que ya no
   // se puede abrir se apunta para enseñarlo. o.silencioso: sin ventanas (comprobación al abrir Atalaya)
   async function listar(emp, avisar, o) {
@@ -270,7 +270,7 @@
     const regDiff = reg.map((a) => (a.estado === 'pendiente' && aqui(a.destino, emp) ? a.antes || null : a)).filter(Boolean);
     // Una extensión que Atalaya no lee no se abre ni se le saca la huella (puede ser un vídeo o una copia enorme)
     const res = await AC().comparar(lista, { clasificar: (r) => clasificarNombre(r), registro: regDiff });
-    for (const x of lista || []) enLista.add(await AC().idArchivo(x.ruta));
+    for (const x of lista || []) enLista.add(await AC().idArchivo(x.clave || x.ruta)); // en Drive, por el id de Drive (como comparar)
     const items = [];
     for (const x of [...res.nuevos, ...res.modificados]) {
       const it = { id: x.id, ruta: x.ruta, huella: x.huella, previo: x.previo, destino: x.destino === 'desconocido' ? null : x.destino, file: null };
@@ -420,12 +420,12 @@
       $('#ceEstado').innerHTML = `${blq ? `<p class="ce-aviso" id="ceBloqueo">${escH(blq)}</p>` : sop ? `<p class="ce-aviso">${escH(sop)}</p>` : ''}
         ${hay ? `<dl class="ce-ficha"><dt>Carpeta</dt><dd id="ceNombre">${escH(cfg.nombre || 'Conectada')} <span class="muted">(${drive ? 'Google Drive' : 'este ordenador'})</span></dd><dt>Estado</dt><dd id="ceEstadoTxt">${escH(estadoTxt)}</dd><dt>Última comprobación</dt><dd>${cfg.actualizada ? escH(fechaHora(cfg.actualizada)) : 'Todavía no'}</dd><dt>Último resultado</dt><dd id="ceUltimo">${R && R.texto ? escH(R.texto) : '—'}${cuentas.length ? `<br><span class="small muted">${escH(cuentas.join(' · '))}</span>` : ''}</dd>${perd ? `<dt>No se pueden abrir</dt><dd id="cePerdidos" class="small">${escH(cfg.perdidos.join(', '))}<br><span class="muted">Se han borrado, movido a la papelera o ya no están compartidos con Atalaya.</span></dd>` : ''}</dl>` : `<p class="small" id="ceSin">Todavía no hay ninguna carpeta conectada para ${escH(nombre)}.</p>`}
         ${drive && hay ? `<p class="small muted ce-drive-nota" id="ceDriveNota">Con Google Drive, Atalaya usa el permiso mínimo: solo puede abrir los archivos que usted marca en la ventana de Google. Al abrir Atalaya se comprueba si alguno ha cambiado; los archivos que añada después a la carpeta, márquelos con «Añadir archivos nuevos de la carpeta».</p>` : ''}
-        <div class="ce-bots">${hay ? `<button type="button" class="btn solid" id="ceActualizar"${blq ? ' disabled' : ''} data-ayuda-dentro data-ayuda="Mira qué hay nuevo o modificado en la carpeta y le enseña adónde irá cada archivo. No carga nada hasta que pulse «Empezar».">Comprobar la carpeta</button>` : ''}
-          ${hay && drive && g ? `<button type="button" class="btn" id="ceDriveAnadir"${blq ? ' disabled' : ''} data-ayuda-dentro data-ayuda="Abre la carpeta en la ventana de Google para marcar los archivos que ha añadido después. Atalaya solo puede abrir los que usted marca.">Añadir archivos nuevos de la carpeta</button>` : ''}
-          <button type="button" class="btn${hay ? '' : ' solid'}" id="ceLocal"${blq ? ' disabled' : ''} data-ayuda-dentro data-ayuda="Elija una carpeta de este ordenador. Atalaya la recorre con sus subcarpetas y solo la lee.">${hay ? 'Cambiar por una carpeta de este ordenador' : 'Conectar una carpeta de este ordenador'}</button>
-          ${g ? `<button type="button" class="btn" id="ceDrive"${blq ? ' disabled' : ''} data-ayuda-dentro data-ayuda="Elija en Google la carpeta de la empresa y, dentro, los archivos. Atalaya solo ve lo que usted elige.">${dTxt}</button>` : `<button type="button" class="btn" id="ceDrivePend" disabled aria-disabled="true" data-ayuda-dentro data-ayuda="La administración de Atalaya tiene que activar Google Drive antes de poder usarlo. Mientras tanto, conecte una carpeta de este ordenador o añada los archivos a mano.">Google Drive: pendiente de activar por la administración</button>`}
-          <button type="button" class="btn" id="ceManual"${blq ? ' disabled' : ''} data-ayuda-dentro data-ayuda="Elija uno o varios archivos sueltos. Se reparten igual que los de la carpeta y no hace falta conectar ninguna.">Añadir archivos a mano</button>
-          ${hay ? `<button type="button" class="btn ghost" id="ceDesconectar"${blq ? ' disabled' : ''} data-ayuda-dentro data-ayuda="Atalaya deja de mirar esta carpeta. Lo ya cargado se queda en cada mundo.">Desconectar</button>` : ''}</div>
+        <div class="ce-bots">${hay ? `<button type="button" class="btn solid" id="ceActualizar"${blq ? ' disabled' : ' data-ayuda-dentro'} data-ayuda="Mira qué hay nuevo o modificado en la carpeta y le enseña adónde irá cada archivo. No carga nada hasta que pulse «Empezar».">Comprobar la carpeta</button>` : ''}
+          ${hay && drive && g ? `<button type="button" class="btn" id="ceDriveAnadir"${blq ? ' disabled' : ' data-ayuda-dentro'} data-ayuda="Abre la carpeta en la ventana de Google para marcar los archivos que ha añadido después. Atalaya solo puede abrir los que usted marca.">Añadir archivos nuevos de la carpeta</button>` : ''}
+          <button type="button" class="btn${hay ? '' : ' solid'}" id="ceLocal"${blq ? ' disabled' : ' data-ayuda-dentro'} data-ayuda="Elija una carpeta de este ordenador. Atalaya la recorre con sus subcarpetas y solo la lee.">${hay ? 'Cambiar por una carpeta de este ordenador' : 'Conectar una carpeta de este ordenador'}</button>
+          ${g ? `<button type="button" class="btn" id="ceDrive"${blq ? ' disabled' : ' data-ayuda-dentro'} data-ayuda="Elija en Google la carpeta de la empresa y, dentro, los archivos. Atalaya solo ve lo que usted elige.">${dTxt}</button>` : `<button type="button" class="btn" id="ceDrivePend" disabled aria-disabled="true" data-ayuda="La administración de Atalaya tiene que activar Google Drive antes de poder usarlo. Mientras tanto, conecte una carpeta de este ordenador o añada los archivos a mano.">Google Drive: pendiente de activar por la administración</button>`}
+          <button type="button" class="btn" id="ceManual"${blq ? ' disabled' : ' data-ayuda-dentro'} data-ayuda="Elija uno o varios archivos sueltos. Se reparten igual que los de la carpeta y no hace falta conectar ninguna.">Añadir archivos a mano</button>
+          ${hay ? `<button type="button" class="btn ghost" id="ceDesconectar"${blq ? ' disabled' : ' data-ayuda-dentro'} data-ayuda="Atalaya deja de mirar esta carpeta. Lo ya cargado se queda en cada mundo.">Desconectar</button>` : ''}</div>
         ${!window.showDirectoryPicker && !blq ? '<p class="small muted">Su navegador no permite recordar una carpeta de este ordenador: en cada comprobación tendrá que elegirla de nuevo.</p>' : ''}`;
       const on = (id, fn) => { const b = $(id); if (b) b.onclick = fn; };
       on('#ceActualizar', actualizar); on('#ceLocal', () => conectarYVer('local')); on('#ceDrive', () => conectarYVer('drive'));
@@ -557,6 +557,9 @@
     script('js/ayuda.js').catch(() => { /* sin «?» */ });
   }
 
+  // Al cerrar la Documentación: si se ha cargado algo, la página se recarga (como la tarjeta de primer acceso y la cartera)
+  // para enseñar los datos nuevos; si no, solo se repinta la entrada
+  function trasCerrar(res) { if (res && res.filas && res.filas.length) location.reload(); else pintarEntrada(); }
   /* ---------- Entrada única «Documentación» (barra superior de cada página con documentos) ---------- */
   const avisoN = {};
   const activa = () => { const p = P(); return (p && p.empresaId && p.empresaId()) || 'principal'; };
@@ -571,7 +574,7 @@
     if (!p || !p.user || !acc || !acc.parentNode || document.getElementById('docEntrada')) return !!document.getElementById('docEntrada');
     const b = document.createElement('button'); b.type = 'button'; b.id = 'docEntrada'; b.className = 'btn ghost small doc-entrada';
     b.setAttribute('data-ayuda-dentro', ''); b.setAttribute('data-ayuda', 'La carpeta de la empresa y sus documentos: qué hay conectado, qué es nuevo y adónde ha ido cada archivo. También puede añadir archivos a mano.');
-    b.onclick = () => panel(activa(), { alCerrar: () => pintarEntrada() });
+    b.onclick = () => panel(activa(), { alCerrar: trasCerrar });
     acc.parentNode.insertBefore(b, acc);
     pintarEntrada(); ayuda();
     return true;
@@ -605,7 +608,7 @@
     try { L = await listar(emp, () => {}, { silencioso: true }); }
     catch (e) {
       aviso(emp, `Su carpeta de Google Drive «${escH(nombreC)}» está conectada. Para ver si hay documentos nuevos, Google necesita que lo confirme con un clic.`, [
-        { id: 'docAvisoComprobar', t: 'Comprobar la carpeta', solid: true, ayuda: 'Abre la Documentación y pide a Google acceso a la carpeta. Solo se mira qué ha cambiado: nada se carga sin su confirmación.', fn: () => { quitarAviso(); panel(emp, { actualizar: true, alCerrar: () => pintarEntrada() }); } },
+        { id: 'docAvisoComprobar', t: 'Comprobar la carpeta', solid: true, ayuda: 'Abre la Documentación y pide a Google acceso a la carpeta. Solo se mira qué ha cambiado: nada se carga sin su confirmación.', fn: () => { quitarAviso(); panel(emp, { actualizar: true, alCerrar: trasCerrar }); } },
         { id: 'docAvisoCerrar', t: 'Más tarde', fn: () => quitarAviso() }]);
       return { estado: 'sinToken', error: e.message };
     }
@@ -619,7 +622,7 @@
     if (!pasan.length) return { estado: 'alDia', perdidos: (L.perdidos || []).length };
     const coste = pasan.reduce((a, x) => a + costeDe(x), 0);
     aviso(emp, `${pasan.length === 1 ? 'Un documento nuevo o modificado' : pasan.length + ' documentos nuevos o modificados'} en su carpeta «${escH(nombreC)}». Antes de cargar nada verá adónde va cada uno.`, [
-      { id: 'docAvisoLeer', t: coste ? `Leerlos (≈ ${coste} ${coste === 1 ? 'consulta' : 'consultas'})` : 'Revisarlos (sin IA)', solid: true, ayuda: 'Descarga solo los documentos nuevos o modificados y le enseña adónde irá cada uno. La IA solo se usa al pulsar «Empezar».', fn: () => { quitarAviso(); panel(emp, { lista: L, alCerrar: () => pintarEntrada() }); } },
+      { id: 'docAvisoLeer', t: coste ? `Leerlos (≈ ${coste} ${coste === 1 ? 'consulta' : 'consultas'})` : 'Revisarlos (sin IA)', solid: true, ayuda: 'Descarga solo los documentos nuevos o modificados y le enseña adónde irá cada uno. La IA solo se usa al pulsar «Empezar».', fn: () => { quitarAviso(); panel(emp, { lista: L, alCerrar: trasCerrar }); } },
       { id: 'docAvisoCerrar', t: 'Más tarde', fn: () => quitarAviso() }]);
     return { estado: 'nuevos', n: pasan.length, coste };
   }

@@ -35,6 +35,7 @@ function driveNuevo() {
       [C1]: { id: C1, name: 'Documentos Drive (prueba)', mimeType: 'application/vnd.google-apps.folder', parents: ['root'] },
       e1: { id: 'e1', name: 'Escritura de constitucion.pdf', mimeType: 'application/pdf', md5Checksum: 'md5-e1', modifiedTime: '2025-01-10T10:00:00Z', parents: [C1], cuerpo: pdfTexto([['ESCRITURA DE CONSTITUCION DE FICTARIA DRIVE PRUEBA, S.L.', ...RELLENO]]), tipo: 'application/pdf' },
       v1: { id: 'v1', name: 'Ventas 2025.csv', mimeType: 'text/csv', md5Checksum: 'md5-v1', modifiedTime: '2025-02-01T10:00:00Z', parents: [C1], cuerpo: CSV('Cliente,Producto,Importe\nCliente Drive A,Producto 1,120000\nCliente Drive B,Producto 2,80000\n'), tipo: 'text/csv' },
+      s1: { id: 's1', name: 'Compras por proveedor', mimeType: 'application/vnd.google-apps.spreadsheet', modifiedTime: '2025-03-02T10:00:00Z', parents: [C1], cuerpo: CSV('Proveedor,Importe\nProveedor Drive A,5000\nProveedor Drive B,3000\n'), tipo: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
       g1: { id: 'g1', name: 'Nota de la direccion', mimeType: 'application/vnd.google-apps.document', modifiedTime: '2025-03-01T10:00:00Z', parents: [C1], cuerpo: pdfTexto([['Nota breve de la direccion sobre el plan comercial del proximo ano.', 'Datos ficticios para la prueba de Atalaya.']]), tipo: 'application/pdf' }
     }
   };
@@ -58,7 +59,7 @@ async function rutasGoogle(ctx) {
     }
     const f = G.archivos[m[1]];
     if (!visible(f)) return r.fulfill({ status: 404, contentType: 'application/json', body: '{"error":{"code":404}}' });
-    if (m[2]) { G.exportaciones.push(f.id + ':' + u.searchParams.get('mimeType')); return r.fulfill({ status: 200, contentType: 'application/pdf', body: f.cuerpo }); }
+    if (m[2]) { G.exportaciones.push(f.id + ':' + u.searchParams.get('mimeType')); return r.fulfill({ status: 200, contentType: f.tipo, body: f.cuerpo }); }
     if (u.searchParams.get('alt') === 'media') { G.descargas.push(f.id); return r.fulfill({ status: 200, contentType: f.tipo, body: f.cuerpo }); }
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(meta(f)) });
   });
@@ -91,8 +92,10 @@ const GOOGLE_FALSO = () => {
         build() { const s = this; return { setVisible() { window.__elegirEnDrive(s.v.p || null).then((docs) => s.c({ action: 'picked', docs })); } }; } } }
   };
 };
-// La banda «Se han guardado cambios … desde otra pestaña» (la carga del sistema estratégico sin verse) tapa la barra: se cierra
-const abrirDoc = async (p) => { const x = await p.$('#atGuardado .at-aviso-x'); if (x) await x.click(); await p.click('#docEntrada'); };
+// Abrir la Documentación desde la barra: nada debe taparla (tras cargar algo, cerrar la Documentación recarga la página)
+const abrirDoc = async (p) => { await p.waitForSelector('#docEntrada'); await p.click('#docEntrada', { timeout: 10000 }); };
+// «Cerrar» tras cargar algo recarga la página (para ver los datos nuevos)
+const cerrarYRecargar = (p) => Promise.all([p.waitForNavigation({ timeout: 30000 }), p.click('#ceListo')]);
 const tokensPedidos = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('prueba.google.tokens') || '[]'));
 // Volver a entrar en Atalaya (pestaña nueva de verdad: sin el token de la sesión ni la marca de «ya comprobado»)
 async function volverAEntrar(p, pag) {
@@ -143,8 +146,13 @@ try {
     await p.click('#ceEmpezar'); await p.waitForSelector('#ceResultado', { timeout: 60000 });
     const reg = await registro(p, 'principal');
     afirmar(porRuta(reg, 'Añadidos a mano/Ventas a mano 2025.csv') && porRuta(reg, 'Añadidos a mano/Ventas a mano 2025.csv').estado === 'procesado', 'registro: ' + JSON.stringify(reg));
+    await cerrarYRecargar(p);
+    await abrirDoc(p); await p.waitForSelector('#cePanel #ceDrivePend');
+    // La ayuda del botón desactivado se ve con su «?» aparte (un botón desactivado no recibe el ratón)
+    await p.hover('#ceDrivePend + .ayuda-q');
+    await p.waitForFunction(() => /activar Google Drive/.test((document.getElementById('ayudaBurbuja') || {}).textContent || ''), null, { timeout: 5000 });
     await capt(p, 'drive-pendiente-1440.png');
-    await p.click('#ceListo');
+    await p.click('#ceCerrar');
   });
   await T.paso('sin Google: la administración ve el aviso de Drive pendiente con los nombres de las variables', async () => {
     const r = await p.request.post('/api/admin/login', { data: { password: CLAVE_ADMIN } }); afirmar(r.ok(), 'login de administración');
@@ -171,7 +179,8 @@ try {
     afirmar(g && g.clientId === '123456789012-ficticio.apps.googleusercontent.com' && g.pickerKey === 'clave-ficticia-del-selector' && g.appId === '123456789012', 'health: ' + JSON.stringify(g));
     const csp = await cspDe(p, '/portal.html');
     afirmar(directiva(csp, 'script-src').includes('https://accounts.google.com') && directiva(csp, 'script-src').includes('https://apis.google.com'), 'script-src: ' + directiva(csp, 'script-src'));
-    afirmar(['https://www.googleapis.com', 'https://content.googleapis.com'].every((h) => directiva(csp, 'connect-src').includes(h)), 'connect-src: ' + directiva(csp, 'connect-src'));
+    const gConnect = directiva(csp, 'connect-src').split(' ').filter((h) => /google/.test(h)).sort().join(' ');
+    afirmar(gConnect === 'https://accounts.google.com https://www.googleapis.com', 'connect-src: ' + directiva(csp, 'connect-src'));
     afirmar(['https://docs.google.com', 'https://accounts.google.com'].every((h) => directiva(csp, 'frame-src').includes(h)), 'frame-src: ' + directiva(csp, 'frame-src'));
     afirmar(!/\*/.test(csp), 'comodines en la política: ' + csp);
   });
@@ -180,16 +189,16 @@ try {
     afirmar(!(await p.$eval('.pa-back [data-ini="drive"]', (b) => b.disabled)), 'la opción de Drive de la tarjeta debe estar activa');
     await p.click('.pa-back [data-ini="luego"]');
     await p.waitForSelector('#docEntrada'); await abrirDoc(p); await p.waitForSelector('#cePanel #ceDrive');
-    G.aElegir = ['e1', 'v1', 'g1'];
+    G.aElegir = ['e1', 'v1', 'g1', 's1'];
     await p.click('#ceDrive');
     await p.waitForSelector('#cePanel #ceResumen #ceEmpezar', { timeout: 30000 });
     afirmar(G.selector.join('|') === `carpeta|archivos:${C1}`, 'selector: ' + G.selector.join('|'));
     afirmar(await p.evaluate(() => window.__pickerAppId) === '123456789012', 'el selector no lleva el número de proyecto');
     const d = await destinos(p);
     afirmar(d.escritura && d.escritura.includes('Escritura de constitucion.pdf'), 'escritura: ' + JSON.stringify(d));
-    afirmar(d.listado && d.listado.includes('Ventas 2025.csv'), 'listado: ' + JSON.stringify(d));
+    afirmar(d.listado && d.listado.includes('Ventas 2025.csv') && d.listado.includes('Compras por proveedor.xlsx'), 'listado (y la hoja de Google como Excel): ' + JSON.stringify(d));
     afirmar(d.documento && d.documento.includes('Nota de la direccion.pdf'), 'documento de Google: ' + JSON.stringify(d));
-    afirmar(G.exportaciones.join() === 'g1:application/pdf', 'exportaciones: ' + G.exportaciones.join());
+    afirmar(G.exportaciones.sort().join() === 'g1:application/pdf,s1:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'exportaciones: ' + G.exportaciones.join());
     afirmar((await p.textContent('#ceNombre')).includes('Documentos Drive (prueba)') && (await p.textContent('#ceNombre')).includes('Google Drive'), 'carpeta: ' + await p.textContent('#ceNombre'));
     afirmar((await p.textContent('#ceDriveNota')).includes('solo puede abrir los archivos que usted marca'), 'explicación del permiso mínimo');
     await capt(p, 'drive-resumen-1440.png');
@@ -200,14 +209,15 @@ try {
     afirmar(v && v.estado === 'procesado' && v.mundo === 'estrategia', 'ventas: ' + JSON.stringify(v));
     afirmar(g && g.estado === 'procesado' && g.destino === 'documento' && g.huella === 'drive:2025-03-01T10:00:00Z', 'documento: ' + JSON.stringify(g));
     afirmar(v.huella === 'drive:md5-v1', 'huella por md5: ' + v.huella);
+    afirmar(porRuta(reg, 'Compras por proveedor.xlsx') && porRuta(reg, 'Compras por proveedor.xlsx').destino === 'listado', 'hoja de Google: ' + JSON.stringify(porRuta(reg, 'Compras por proveedor.xlsx')));
     await capt(p, 'drive-resultado-1440.png');
-    await p.click('#ceListo');
+    await cerrarYRecargar(p);
   });
   await T.paso('el servidor solo guarda ids, nombres, huellas y el reparto: ningún token; y rechaza un documento con un token', async () => {
     const todo = JSON.stringify(await json(p, '/api/mapa/principal'));
     afirmar(!/token|ya29/i.test(todo), 'hay un token en el servidor: ' + todo.slice(0, 400));
     const cfg = (await json(p, '/api/mapa/principal/d/config/carpeta')).v;
-    afirmar(cfg.tipo === 'drive' && cfg.id === C1 && cfg.archivos.map((a) => a.id).sort().join() === 'e1,g1,v1', 'conexión: ' + JSON.stringify(cfg));
+    afirmar(cfg.tipo === 'drive' && cfg.id === C1 && cfg.archivos.map((a) => a.id).sort().join() === 'e1,g1,s1,v1', 'conexión: ' + JSON.stringify(cfg));
     afirmar(cfg.archivos.every((a) => Object.keys(a).every((k) => ['id', 'nombre', 'padre'].includes(k))), 'campos de más: ' + JSON.stringify(cfg.archivos));
     const r = await p.request.put('/api/mapa/principal/d/config/prueba', { data: { v: { access_token: 'ya29.tokenficticiodeprueba' } } });
     afirmar(r.status() === 400, 'el servidor ha aceptado un token: ' + r.status());
@@ -218,22 +228,25 @@ try {
     G.archivos.v1.md5Checksum = 'md5-v1b'; G.archivos.v1.modifiedTime = '2025-04-01T10:00:00Z';
     G.archivos.v1.cuerpo = CSV('Cliente,Producto,Importe\nCliente Drive A,Producto 1,150000\nCliente Drive C,Producto 3,60000\n');
     G.archivos.p1 = { id: 'p1', name: 'Plantilla.csv', mimeType: 'text/csv', md5Checksum: 'md5-p1', modifiedTime: '2025-04-02T10:00:00Z', parents: [C1], cuerpo: CSV('Nombre,Puesto,Area,Coste empresa\nAna Drive,Jefa de taller,Produccion,42000\n'), tipo: 'text/csv' };
+    G.archivos.e1.md5Checksum = 'md5-e1b'; G.archivos.e1.modifiedTime = '2025-04-01T11:00:00Z';
     G.descargas = []; G.exportaciones = [];
     await volverAEntrar(p);
     await p.waitForSelector('#docAviso #docAvisoLeer', { timeout: 30000 });
     afirmar((await tokensPedidos(p)).join() === 'silencioso', 'tokens: ' + (await tokensPedidos(p)).join());
-    afirmar(/Un documento nuevo o modificado/.test(await p.textContent('#docAvisoTxt')), 'aviso: ' + await p.textContent('#docAvisoTxt'));
-    afirmar((await p.textContent('#docEntradaN')).trim() === '1', 'contador en la entrada');
+    afirmar(/2 documentos nuevos o modificados/.test(await p.textContent('#docAvisoTxt')), 'aviso: ' + await p.textContent('#docAvisoTxt'));
+    afirmar((await p.textContent('#docAvisoLeer')).trim() === 'Leerlos (≈ 2 consultas)', 'botón: ' + await p.textContent('#docAvisoLeer'));
+    afirmar((await p.textContent('#docEntradaN')).trim() === '2', 'contador en la entrada');
     afirmar(!G.descargas.length && !G.exportaciones.length, 'se ha descargado al comprobar: ' + G.descargas.concat(G.exportaciones).join());
     await capt(p, 'drive-aviso-al-abrir-1440.png');
   });
-  await T.paso('«Revisarlos»: solo se descarga y se reparte el archivo cambiado', async () => {
+  await T.paso('«Leerlos»: solo se descargan y se reparten los dos archivos cambiados', async () => {
     await p.click('#docAvisoLeer'); await p.waitForSelector('#ceResumen #ceEmpezar', { timeout: 30000 });
-    afirmar(/0 nuevos · 1 modificado · 2 sin cambios/.test(await p.textContent('#ceTexto')), 'texto: ' + await p.textContent('#ceTexto'));
-    afirmar(G.descargas.join() === 'v1' && !G.exportaciones.length, 'descargas: ' + G.descargas.join());
+    afirmar(/0 nuevos · 2 modificados · 2 sin cambios/.test(await p.textContent('#ceTexto')), 'texto: ' + await p.textContent('#ceTexto'));
+    afirmar(G.descargas.sort().join() === 'e1,v1' && !G.exportaciones.length, 'descargas: ' + G.descargas.join());
     await p.click('#ceEmpezar'); await p.waitForSelector('#ceResultado', { timeout: 60000 });
-    afirmar(porRuta(await registro(p, 'principal'), 'Ventas 2025.csv').huella === 'drive:md5-v1b', 'huella nueva');
-    await p.click('#ceListo');
+    const reg = await registro(p, 'principal');
+    afirmar(porRuta(reg, 'Ventas 2025.csv').huella === 'drive:md5-v1b' && porRuta(reg, 'Escritura de constitucion.pdf').huella === 'drive:md5-e1b', 'huellas nuevas');
+    await cerrarYRecargar(p);
   });
   await T.paso('«Añadir archivos nuevos de la carpeta»: el selector dentro de la carpeta; solo el nuevo se descarga y va a su mundo', async () => {
     G.descargas = [];
@@ -241,13 +254,13 @@ try {
     G.aElegir = ['p1', 'e1'];
     await p.click('#ceDriveAnadir'); await p.waitForSelector('#ceResumen #ceEmpezar', { timeout: 30000 });
     afirmar(G.selector.slice(-1)[0] === 'archivos:' + C1, 'selector: ' + G.selector.join('|'));
-    afirmar(/1 nuevo · 0 modificados · 3 sin cambios/.test(await p.textContent('#ceTexto')), 'texto: ' + await p.textContent('#ceTexto'));
+    afirmar(/1 nuevo · 0 modificados · 4 sin cambios/.test(await p.textContent('#ceTexto')), 'texto: ' + await p.textContent('#ceTexto'));
     const d = await destinos(p);
     afirmar(Object.keys(d).join() === 'plantilla' && d.plantilla.includes('Plantilla.csv'), 'filas: ' + JSON.stringify(d));
     afirmar(G.descargas.join() === 'p1', 'descargas: ' + G.descargas.join());
     await p.click('#ceEmpezar'); await p.waitForSelector('#ceResultado', { timeout: 60000 });
     afirmar(porRuta(await registro(p, 'principal'), 'Plantilla.csv').estado === 'procesado', 'plantilla');
-    await p.click('#ceListo');
+    await cerrarYRecargar(p);
   });
   await T.paso('«Qué se ha hecho con cada archivo»: la Documentación enseña el destino y el estado de cada uno', async () => {
     await abrirDoc(p); await p.waitForSelector('#ceRepartoD');
@@ -264,6 +277,7 @@ try {
     await volverAEntrar(p);
     await p.waitForSelector('#docAviso #docAvisoLeer', { timeout: 30000 });
     await p.click('#docAvisoLeer'); await p.waitForSelector('#ceResumen #ceEmpezar', { timeout: 30000 });
+    afirmar((await p.textContent('#cePendFuera')).includes('1 escritura en el Mapa societario'), 'la escritura pendiente en el mapa no se ve (ids de Drive): ' + await p.textContent('#ceResumen'));
     afirmar((await p.textContent('#ceResumen')).includes('Compras 2025.csv') && /1 nuevo · 0 modificados/.test(await p.textContent('#ceTexto')), 'texto: ' + await p.textContent('#ceTexto'));
     afirmar(G.descargas.join() === 'c2', 'descargas: ' + G.descargas.join());
     await p.click('#ceCancelar'); await p.click('#ceCerrar');
@@ -309,6 +323,7 @@ try {
     await p.click('#ceDesconectar'); await p.waitForSelector('#cePanel #ceSin', { timeout: 15000 });
     const cfg = (await json(p, '/api/mapa/principal/d/config/carpeta')).v;
     afirmar(!cfg || !cfg.tipo, 'conexión: ' + JSON.stringify(cfg));
+    afirmar(!(await p.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('atalaya.gdrive.')).length)), 'el token de Google sigue en la pestaña tras desconectar');
     await p.click('#ceCerrar');
     const n0 = G.peticiones.length;
     await volverAEntrar(p); await p.waitForSelector('#docEntrada'); await espera(1500);

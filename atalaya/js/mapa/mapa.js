@@ -2224,7 +2224,8 @@ function abrirNota(id){const nt=(ST.not||[]).find(x=>x.id===id);if(!nt)return;co
    Los documentos del mapa vienen de una carpeta que se actualiza entera. Local: File System Access API (solo lectura; el
    acceso se recuerda por empresa en IndexedDB y se vuelve a pedir permiso al actualizar) o, sin ella, <input webkitdirectory>
    elegido cada vez. Google Drive: solo si el servidor publica GOOGLE_CLIENT_ID y GOOGLE_PICKER_API_KEY (/api/health); permiso
-   drive.file y el token en la memoria del navegador, nunca en el servidor. «Actualizar» recorre la carpeta con sus
+   drive.file (la carpeta y, dentro, los archivos que elige el usuario: js/carpeta.js) y el token en la memoria y la sesión de la
+   pestaña, nunca en el servidor. «Actualizar» recorre la carpeta con sus
    subcarpetas, saca la huella de cada archivo (SHA-256; en Drive, md5Checksum o fecha de modificación) y la compara con el
    registro de la empresa (colección «archivos»): solo lo nuevo o modificado pasa a la cola. Lo que sale de cada archivo
    lleva su «archivo» (procedencia), para sustituirlo si el archivo cambia. */
@@ -2296,7 +2297,7 @@ function abrirCarpeta(){
   const bDrive=g?h('button',{class:'btn',type:'button',id:'carpetaDrive',disabled:!!blq,onclick:()=>{$('#dlg').close();conectarDrive()}},hay&&C.tipo==='drive'?'Cambiar de carpeta de Google Drive':'Conectar una carpeta de Google Drive')
     :h('button',{class:'btn',type:'button',id:'carpetaDrivePend',disabled:true,'aria-disabled':'true','data-ayuda':'La administración de Atalaya tiene que activar Google Drive. Mientras tanto, use una carpeta de este ordenador o añada los archivos a mano.'},'Google Drive: pendiente de activar por la administración');
   const bDriveMas=g&&hay&&C.tipo==='drive'?h('button',{class:'btn',type:'button',id:'carpetaDriveAnadir',disabled:!!blq,'data-ayuda':'Abre la carpeta en la ventana de Google para marcar los archivos que ha añadido después. Atalaya solo puede abrir los que usted marca.',onclick:()=>{$('#dlg').close();anadirDriveMapa()}},'Añadir archivos nuevos de la carpeta'):null;
-  const bDoc=CE()&&!blq?h('button',{class:'btn',type:'button',id:'carpetaDocumentacion','data-ayuda':'Abre la Documentación de la empresa: la misma carpeta para todos los mundos, lo nuevo y adónde ha ido cada archivo.',onclick:()=>{$('#dlg').close();CE().panel(empCarpeta(),{alCerrar:()=>{}})}},'Documentación de la empresa'):null;
+  const bDoc=CE()&&!blq?h('button',{class:'btn',type:'button',id:'carpetaDocumentacion','data-ayuda':'Abre la Documentación de la empresa: la misma carpeta para todos los mundos, lo nuevo y adónde ha ido cada archivo.',onclick:()=>{$('#dlg').close();CE().panel(empCarpeta(),{alCerrar:r=>{if(r&&r.filas&&r.filas.length)location.reload()}})}},'Documentación de la empresa'):null;
   const bDes=hay?h('button',{class:'btn',type:'button',id:'carpetaDesconectar',onclick:async()=>{if(!confirm('¿Desconectar la carpeta? Lo ya leído se queda en el mapa.'))return;await AC().olvidar(empCarpeta());await db.doc('config/carpeta').set({});await log('Carpeta desconectada');$('#dlg').close();toast('Carpeta desconectada')}},'Desconectar'):null;
   const R=C.resultado;
   $('#dlgCuerpo').replaceChildren(h('div',{class:'modal-txt',id:'carpetaPanel'},h('div',{class:'eyebrow',text:'Documentos del mapa · '+GRP.nombre}),h('h2',{class:'cola-tit',text:hay?'Carpeta conectada':'Conectar la carpeta del grupo'}),

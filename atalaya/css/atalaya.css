@@ -1570,7 +1570,7 @@ body.arch-on .ar-cab + :is(#ivHero, #msHero, #lbHero):not(.ar-plegada) { margin-
 .doc-ent-n { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent, #c9f24d); color: #111; font-size: 0.72rem; font-weight: 700; }
 .doc-aviso { position: fixed; right: 16px; bottom: 16px; z-index: 900; width: min(420px, calc(100vw - 32px)); padding: 12px 14px; border: 1px solid var(--accent, #c9f24d); border-radius: 12px; box-shadow: 0 10px 30px #0008; }
 .doc-aviso p { margin: 0 0 8px; overflow-wrap: anywhere; }
-@media (max-width: 720px) { .doc-ent-t { display: none; } .doc-entrada { padding-left: 8px; padding-right: 8px; margin-right: 4px; } .ce-rep { grid-template-columns: 1fr; } }
+@media (max-width: 720px) { .doc-ent-t { display: none; } .doc-entrada.ayuda-dentro::after { display: none; } .doc-entrada { padding-left: 8px; padding-right: 8px; margin-right: 4px; } .ce-rep { grid-template-columns: 1fr; } }
 .ce-card .ce-x { position: absolute; top: 12px; right: 12px; }
 .ce-t { margin: 0; padding-right: 36px; }
 .ce-p { margin: 0; }

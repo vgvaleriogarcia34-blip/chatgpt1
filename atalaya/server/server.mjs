@@ -1113,10 +1113,11 @@ const CDN = 'https://cdnjs.cloudflare.com';
    se toma del principio del identificador del cliente («<número>-….apps.googleusercontent.com»). Solo con Google configurado
    se publican en /api/health y la política de contenidos admite los orígenes de Google: accounts.google.com (inicio de sesión
    y token, script y ventana), apis.google.com (cargador del selector), docs.google.com (marco del selector),
-   www.googleapis.com y content.googleapis.com (API de Drive). El token de Google nunca llega al servidor. */
+   www.googleapis.com (API de Drive, llamada directamente con fetch; content.googleapis.com no hace falta porque no se usa
+   gapi.client). El token de Google nunca llega al servidor. */
 const G_APP = process.env.GOOGLE_APP_ID || ((String(process.env.GOOGLE_CLIENT_ID || '').match(/^(\d{6,})-/) || [])[1] || null);
 const GOOGLE_DRIVE = process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_PICKER_API_KEY ? { clientId: process.env.GOOGLE_CLIENT_ID, pickerKey: process.env.GOOGLE_PICKER_API_KEY, appId: G_APP } : null;
-const G_SCRIPT = GOOGLE_DRIVE ? ' https://accounts.google.com https://apis.google.com' : '', G_CONNECT = GOOGLE_DRIVE ? ' https://www.googleapis.com https://content.googleapis.com https://accounts.google.com' : '', G_FRAME = GOOGLE_DRIVE ? ' https://docs.google.com https://accounts.google.com' : '';
+const G_SCRIPT = GOOGLE_DRIVE ? ' https://accounts.google.com https://apis.google.com' : '', G_CONNECT = GOOGLE_DRIVE ? ' https://www.googleapis.com https://accounts.google.com' : '', G_FRAME = GOOGLE_DRIVE ? ' https://docs.google.com https://accounts.google.com' : '';
 const csp = (hashes) => [
   "default-src 'self'", `script-src 'self' ${CDN}${G_SCRIPT}${hashes && hashes.length ? ' ' + hashes.join(' ') : ''}`, `worker-src 'self' blob: ${CDN}`,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", "font-src 'self' data: https://fonts.gstatic.com", "img-src 'self' data: blob:",

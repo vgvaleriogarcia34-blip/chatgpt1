@@ -275,5 +275,5 @@
   }
   const entradaRegistro = (x, o) => Object.assign({ id: x.id, ruta: x.ruta, huella: x.huella, destino: x.destino || null, fecha: new Date().toISOString() }, o || {});
 
-  window.AtalayaCarpeta = { bloqueo, soporte, google, conectarLocal, conectarDrive, anadirDrive, listar, olvidarToken, tokenGuardado, comparar, entradaRegistro, olvidar: (emp) => { delete memoria[clave(emp)]; return idbDel(clave(emp)); }, idArchivo, huella };
+  window.AtalayaCarpeta = { bloqueo, soporte, google, conectarLocal, conectarDrive, anadirDrive, listar, olvidarToken, tokenGuardado, comparar, entradaRegistro, olvidar: (emp) => { delete memoria[clave(emp)]; olvidarToken(); return idbDel(clave(emp)); }, idArchivo, huella };
 })();
