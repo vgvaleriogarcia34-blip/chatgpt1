@@ -15,7 +15,7 @@ export function exportacionFicticia(extra = {}) {
     },
     personas: { p1: { id: 'p1', nombre: 'Persona Uno (ficticia)', x: 1, y: 2 }, p2: { id: 'p2', nombre: 'Persona Dos (ficticia)' } },
     riesgos: {
-      r1: { id: 'r1', soc: OP, nivel: 'rojo', alcance: 'grupo', estado: 'abierto', titulo: 'Riesgo ficticio uno', que: 'Texto ficticio.', porque: 'Porque sí (ficticio).', accion: 'Corregir (ficticio).', categoria: 'Fiscal', ev: { nombre: 'Escritura ficticia', pagina: 3, img: '/_vista/ficticia-2', drive: 'drive-ficticio-1' } },
+      r1: { id: 'r1', soc: OP, nivel: 'rojo', alcance: 'grupo', estado: 'abierto', titulo: 'Riesgo ficticio uno', que: 'Texto ficticio.', porque: 'Porque sí (ficticio).', accion: 'Corregir (ficticio).', categoria: 'Fiscal', ev: { nombre: 'Escritura ficticia', pagina: 3, img: '/_vista/ficticia-2', drive: 'drive-ficticio-e2' } },
       r2: { id: 'r2', soc: 'sociedad-que-no-existe', nivel: 'ambar', alcance: 'fisura', estado: 'abierto', titulo: 'Riesgo ficticio con referencia rota' }
     },
     faltantes: { f1: { id: 'f1', soc: 'grupo', documento: 'Libro registro de socios (ficticio)', estado: 'falta', prioridad: 'alta', carpeta: 'C:/carpeta/ficticia' }, f2: { id: 'f2', soc: OP, documento: 'Cuentas 2024 (ficticias)', estado: 'recibido', prioridad: 'media' } },

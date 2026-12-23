@@ -46,7 +46,8 @@ const ID_OK = /^[\w.-]{1,120}$/;
 export const nrm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 export const nrmSoc = (t) => nrm(t).replace(/\b(s l u|s l|sl|slu|s a u|s a|sa|sau|sociedad limitada|sociedad anonima|unipersonal)\b/g, ' ').replace(/\s+/g, ' ').trim();
 const nrmCif = (t) => String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-const nrmProt = (t) => String(t || '').replace(/[^0-9/]/g, '').replace(/^0+/, '');
+// Número de protocolo sin el año ni separadores: «2.345/2015», «2345» y «02345» son el mismo (la fecha ya tiene que coincidir)
+const nrmProt = (t) => String(t || '').split('/')[0].replace(/[^0-9]/g, '').replace(/^0+/, '');
 const sinExt = (t) => String(t || '').replace(/\.(pdf|jpe?g|png|webp)$/i, '');
 export const huella = (v) => (v == null ? '' : crypto.createHash('sha1').update(json(v)).digest('hex').slice(0, 16));
 const mbTxt = (b) => (b < 1048576 ? Math.ceil(b / 1024) + ' KB' : (b / 1048576).toLocaleString('es-ES', { maximumFractionDigits: 1 }) + ' MB');
@@ -56,8 +57,9 @@ function idValido(id) {
   return s || 'doc-' + huella(id);
 }
 
-/* Campos que el mapa de Atalaya conoce por colección: los del grupo de ejemplo (js/mapa/ejemplo.js) y los que escribe la
-   propia página. Solo sirve para el informe: los demás campos se conservan igual, pero ninguna pestaña los enseña. */
+/* Campos que el mapa de Atalaya conoce por colección: los del grupo de ejemplo (js/mapa/ejemplo.js) y algunos que escribe
+   la propia página. Solo sirve para el informe (es una aproximación, no lo que lee cada pestaña): los demás campos se
+   conservan igual. */
 let CONOCIDOS = null;
 function camposConocidos() {
   if (CONOCIDOS) return CONOCIDOS;
@@ -186,6 +188,25 @@ export function convertir(origen, opciones = {}) {
   // Configuración general mínima si la exportación no la traía y se ha indicado el grupo
   if (!docs['config/general'] && (op.grupo || op.cabecera)) { const { d } = transformar('config', 'general', {}, op); docs['config/general'] = d; }
 
+  /* Evidencias: la que trae el identificador de Drive de una escritura del lote se une a ella («ev.esc»), para que el visor
+     enseñe la página cuando se vuelva a añadir el archivo; las demás se buscan por el nombre del documento, como en Atalaya */
+  const porDrive = new Map(Object.entries(docs).filter(([k, v]) => k.startsWith('escrituras/') && v.drive).map(([k, v]) => [v.drive, k.slice(11)]));
+  const nombresEsc = new Set(Object.entries(docs).filter(([k]) => k.startsWith('escrituras/')).map(([, v]) => v.nombre));
+  const EV = (inf.evidencias = { total: 0, unidasPorDrive: 0, porNombre: 0, sinEscritura: 0 });
+  const unir = (ev) => {
+    if (!esObjeto(ev)) return ev; EV.total++;
+    if (ev.esc) return ev;
+    if (ev.drive && porDrive.has(ev.drive)) { EV.unidasPorDrive++; return Object.assign({}, ev, { esc: porDrive.get(ev.drive) }); }
+    if (ev.nombre && (nombresEsc.has(ev.nombre) || nombresEsc.has(sinExt(ev.nombre)))) EV.porNombre++; else EV.sinEscritura++;
+    return ev;
+  };
+  for (const [k, v] of Object.entries(docs)) {
+    if (k.startsWith(PENDIENTE + '/')) continue;
+    if (v.ev) v.ev = unir(v.ev);
+    if (v.admin_ev) v.admin_ev = unir(v.admin_ev);
+    if (Array.isArray(v.socios)) v.socios = v.socios.map((x) => (esObjeto(x) && x.ev ? Object.assign({}, x, { ev: unir(x.ev) }) : x));
+  }
+
   /* Referencias */
   const de = (c) => Object.fromEntries(Object.entries(docs).filter(([k]) => k.startsWith(c + '/')).map(([k, v]) => [k.slice(c.length + 1), v]));
   const S = de('sociedades'), P = de('personas'), R = de('riesgos'), E = de('escrituras');
@@ -227,12 +248,13 @@ export function informeTexto(inf) {
   for (const [c, F] of Object.entries(inf.colecciones)) {
     L.push(`- ${c} (${F.origen}) → ${F.destino}: ${F.importados} · ${F.transformados} · ${F.aOficina} · ${F.omitidos}`);
     for (const [m, n] of Object.entries(F.motivos)) L.push(`    · ${m}: ${n}`);
-    if (F.camposNoUsados.length) L.push(`    · campos que ninguna pestaña enseña (se conservan): ${F.camposNoUsados.join(', ')}`);
+    if (F.camposNoUsados.length) L.push(`    · campos que no usa el grupo de ejemplo de Atalaya (se conservan; probablemente ninguna pestaña los enseña): ${F.camposNoUsados.join(', ')}`);
   }
   if (inf.ilegibles.length) L.push('', `Archivos que no se han podido leer: ${inf.ilegibles.length}`, ...inf.ilegibles.map((x) => `- ${x.archivo}: ${x.motivo}`));
   if (inf.omitidos.length) L.push('', 'Omitidos:', ...inf.omitidos.map((x) => `- ${x.ruta}: ${x.motivo}`));
   L.push('', `Referencias comprobadas: ${inf.referencias.comprobadas} · rotas: ${inf.referencias.rotas.length}`, ...inf.referencias.rotas.map((x) => `- ${x.ruta} · ${x.campo} → ${x.valor} (no existe en el lote)`));
   L.push('', `Escrituras sin archivo (vuelva a añadirlas para que el visor enseñe sus páginas): ${inf.escriturasSinArchivo.length}`, ...inf.escriturasSinArchivo.map((e) => `- ${e.fecha || 'sin fecha'} · prot. ${e.protocolo || '—'} · ${e.nombre}${e.drive ? ' · tiene identificador de Drive' : ''}`));
+  if (inf.evidencias) L.push('', `Evidencias (páginas citadas): ${inf.evidencias.total} · unidas a su escritura por el identificador de Drive: ${inf.evidencias.unidasPorDrive} · se encuentran por el nombre del documento: ${inf.evidencias.porNombre} · sin escritura en el lote: ${inf.evidencias.sinEscritura}`);
   L.push('', 'Lo que les falta a las pestañas de Atalaya:', ...inf.faltaEnAtalaya.map((x) => '- ' + x));
   if (inf.avisos.length) L.push('', 'Avisos:', ...inf.avisos.map((x) => '- ' + x));
   return L.join('\n') + '\n';

@@ -45,7 +45,9 @@ test('transformaciones: valor, área, imágenes locales, carpeta local y nombre 
   assert.equal(D['riesgos/r1'].area, 'Fiscal');
   assert.equal(D['riesgos/r1'].ev.img, undefined, 'la imagen del servidor de oficina no se intenta cargar');
   assert.equal(D['riesgos/r1'].ev.img_origen, '/_vista/ficticia-2');
-  assert.equal(D['riesgos/r1'].ev.drive, 'drive-ficticio-1');
+  assert.equal(D['riesgos/r1'].ev.drive, 'drive-ficticio-e2');
+  assert.equal(D['riesgos/r1'].ev.esc, 'e2', 'la evidencia se une a su escritura por el identificador de Drive');
+  assert.deepEqual(I.evidencias, { total: 2, unidasPorDrive: 1, porNombre: 1, sinEscritura: 0 });
   assert.equal(D['sociedades/' + CAB].socios[1].ev.img, undefined);
   assert.equal(D['config/general'].carpetaGrupo, undefined);
   assert.deepEqual(D['config/general'].grupo, { nombre: 'Grupo Alcor (ficticio)', corto: 'Grupo Alcor (ficticio)' });
@@ -94,7 +96,7 @@ test('plan: por identidad (CIF, nombre, fecha y protocolo), sin duplicar, sin bo
     'sociedades/sX': { id: 'sX', nombre: 'Otra forma de escribirla', cif: 'B-00000001', corto: 'Cartera', documentada: true, socios: [] },
     ['sociedades/' + OP]: { id: OP, nombre: 'Una sociedad distinta (ficticia)', cif: 'B99999999' },
     'escrituras/eA': { soc: 'sX', nombre: 'Constitución Cartera Alcor', fecha: '2010-01-15', protocolo: '100/2010', paginas: { total: 3, ok: [1, 2, 3] } },
-    'escrituras/eB': { soc: 'zz', nombre: 'Otro nombre', fecha: '2015-06-01', protocolo: '2345/2015', notario: 'notaria ficticia dos' },
+    'escrituras/eB': { soc: 'zz', nombre: 'Otro nombre', fecha: '2015-06-01', protocolo: '2345', notario: 'notaria ficticia dos' },
     'config/lectura-1': { id: 'lectura-1', nombre: 'Constitución Comercial Alcor.pdf', estado: 'pendiente', fecha: '2018-03-03' },
     'config/lectura-2': { id: 'lectura-2', nombre: 'Algo que no está.pdf', estado: 'error' }
   };
@@ -112,7 +114,8 @@ test('plan: por identidad (CIF, nombre, fecha y protocolo), sin duplicar, sin bo
   assert.ok(P.escribir[`cuentas/${OP}-imp_2024`], 'la cuenta anual sigue a su sociedad');
   // Escrituras: e1 por sociedad y nombre (conserva las páginas), e2 por fecha y protocolo, e3 coincide con una lectura pendiente
   assert.equal(fila('escrituras/e1').destino, 'escrituras/eA');
-  assert.equal(fila('escrituras/e2').destino, 'escrituras/eB');
+  assert.equal(fila('escrituras/e2').destino, 'escrituras/eB', 'mismo protocolo escrito como «2.345/2015» y como «2345», misma fecha');
+  assert.equal(P.escribir['riesgos/r1'].ev.esc, 'eB', 'la evidencia sigue a su escritura en la cuenta');
   assert.equal(fila('escrituras/e3').estado, 'nuevo');
   assert.equal(fila('escrituras/e3').lectura.id, 'lectura-1');
   assert.deepEqual(P.escrituras.coincidenEscritura, 2); assert.equal(P.escrituras.coincidenLectura, 1); assert.equal(P.escrituras.lecturasSinCoincidir, 1);
@@ -138,4 +141,10 @@ test('plan: el lote no puede borrar ni tocar lo reservado', () => {
   assert.throws(() => planificar({}, { 'paginas/e1_1': { img: 'x' } }), /no se pueden importar/);
   assert.throws(() => planificar({}, { 'sociedades/../x': { a: 1 } }), /no se pueden importar/);
   assert.throws(() => planificar({}, {}), /vacío/);
+});
+
+test('plan: el número de protocolo con otra fecha no une escrituras distintas', () => {
+  const ex = { 'escrituras/x': { soc: 'a', nombre: 'Una', fecha: '2015-06-02', protocolo: '2345' } };
+  const P = planificar(ex, { 'escrituras/y': { soc: 'b', nombre: 'Otra', fecha: '2015-06-01', protocolo: '2.345/2015' } });
+  assert.equal(P.filas[0].estado, 'nuevo'); assert.equal(P.filas[0].destino, 'escrituras/y');
 });
