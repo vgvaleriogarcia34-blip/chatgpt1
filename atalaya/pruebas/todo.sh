@@ -28,6 +28,7 @@ suite "Sintaxis de todos los JS" sintaxis
 suite "Lectura por partes: unión igual que la lectura seguida (cabecera, socios con cesiones en anexos, administración, hallazgos), orden indiferente, lectura a medias anterior y cupos" node --test pruebas/lectura-partes.test.mjs
 suite "Escucha: quién es quién (sin navegador: lectura, papeles y lectura de Claude filtrada)" node --test pruebas/escucha-roles.test.mjs
 suite "Fidelidad: histórico de transcripciones en orden cronológico (aunque se suban desordenadas)" node --test pruebas/historico-orden.test.mjs
+suite "Fidelidad: carpeta de la empresa (la revisión nueva de una transcripción se lee antes de quitar la anterior; si falla, se conserva)" node --test pruebas/carpeta-transcripcion.test.mjs
 suite "Servidor: /api/mapa (aislamiento, tamaño, cuota, IA simulada)" node --test pruebas/servidor-mapa.test.mjs
 suite "Servidor: lectura de escrituras con fallos de la IA (streaming, reintentos sin cobrar dos veces, respuesta cortada, JSON con texto, rechazo, flujo callado, clave repetida, latido, cuota 429 intacta, registro)" node --test pruebas/servidor-mapa-lectura.test.mjs
 suite "Servidor: qué abre cada plan (Mapa societario, Grupos, Consultora, Profesional, Esencial, demostración)" node --test pruebas/servidor-planes.test.mjs

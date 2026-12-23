@@ -65,15 +65,24 @@
   }
 
   /* Carpeta de la empresa: las transcripciones de la carpeta entran por la misma puerta que las subidas a mano (V.cruce.nuevaTr),
-     pendientes de «¿Quién es quién?». Si el archivo ha cambiado, se sustituye la transcripción que salió de él. */
+     pendientes de «¿Quién es quién?». Si el archivo ha cambiado, se lee primero la revisión nueva y solo cuando se ha leído bien
+     sustituye a la transcripción que salió de él; si no se puede leer, la anterior se queda como estaba y se avisa del error. */
   if (CE()) CE().manejar('transcripcion', async (items) => {
     const ST = S(), C = V.cruce, fase = ST.faseSubida || 'primera', out = [], nuevas = [], filas = [];
     for (const it of items) {
-      ST.transcripciones = (ST.transcripciones || []).filter((t) => t.archivo !== it.id);
-      let texto = ''; try { texto = await E.leerArchivo(it.file); } catch (e) { /* sin texto */ }
-      const t = texto ? C.nuevaTr(it.file.name.replace(/\.[^.]+$/, ''), texto, C.fechaDelNombre(it.file.name), fase, { archivo: it.id }) : null;
-      if (t) { t.archivo = it.id; nuevas.push(t); out.push({ id: it.id, estado: 'procesado', det: `${pl(t.turnos.length, 'turno', 'turnos')} de palabra · pendiente de «¿Quién es quién?»` }); filas.push({ nombre: it.ruta, que: 'Conversación', destino: 'Escucha · ' + (C.FASE_N[t.momento] || 'Diagnóstico inicial'), det: 'De la carpeta de la empresa · confirme quién es quién', ir: 'escucha' }); }
-      else out.push({ id: it.id, estado: 'error', det: 'No tiene texto o ya estaba cargada' });
+      ST.transcripciones = ST.transcripciones || [];
+      const habia = ST.transcripciones.some((t) => t.archivo === it.id);
+      let texto = '', motivo = '', t = null;
+      try { texto = await E.leerArchivo(it.file); } catch (e) { motivo = (e && e.message) || 'error de lectura'; }
+      if (texto) { try { t = C.nuevaTr(it.file.name.replace(/\.[^.]+$/, ''), texto, C.fechaDelNombre(it.file.name), fase, { archivo: it.id }); } catch (e) { motivo = (e && e.message) || 'error al separar los turnos'; t = null; } }
+      if (t) {
+        t.archivo = it.id; ST.transcripciones = ST.transcripciones.filter((x) => x === t || x.archivo !== it.id);
+        nuevas.push(t); out.push({ id: it.id, estado: 'procesado', det: `${pl(t.turnos.length, 'turno', 'turnos')} de palabra · pendiente de «¿Quién es quién?»` }); filas.push({ nombre: it.ruta, que: 'Conversación', destino: 'Escucha · ' + (C.FASE_N[t.momento] || 'Diagnóstico inicial'), det: 'De la carpeta de la empresa · confirme quién es quién', ir: 'escucha' });
+      } else {
+        const det = (motivo ? `No se ha podido leer: ${motivo}` : 'No tiene texto o no separa los turnos de palabra') + (habia ? '. Se conserva la transcripción anterior de este archivo.' : '');
+        out.push({ id: it.id, estado: 'error', det });
+        if (habia) filas.push({ nombre: it.ruta, que: 'Conversación', destino: 'Sin cambios', det, err: true });
+      }
     }
     if (nuevas.length) C.procesar(nuevas);
     const L = lista(), fecha = new Date().toISOString();
