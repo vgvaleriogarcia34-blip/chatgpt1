@@ -6,7 +6,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { arrancarServidor, cliente, CLAVE_ADMIN } from '../util/servidor.mjs';
-import { abrirNavegador, nuevaPagina, alta, pasos, afirmar, espera } from '../util/navegador.mjs';
+import { abrirNavegador, nuevaPagina, alta, entrar, pasos, afirmar, espera } from '../util/navegador.mjs';
+import { DatabaseSync } from 'node:sqlite';
 
 const DEST = process.env.OFERTA_CAPTURAS ? path.resolve(process.env.OFERTA_CAPTURAS) : null;
 if (DEST) fs.mkdirSync(DEST, { recursive: true });
@@ -16,8 +17,10 @@ const nombres = (p, sel) => p.$$eval(sel, (xs) => xs.map((x) => x.textContent.tr
 async function fotoPlanes(p, nombre) {
   if (!DEST) return;
   await p.evaluate(() => { document.querySelectorAll('.topbar, .lp-sticky, .site-top, header').forEach((x) => { x.style.visibility = 'hidden'; }); document.querySelector('#planes').scrollIntoView(); });
-  await espera(600);
-  await p.locator('#planes').screenshot({ path: path.join(DEST, nombre + '.png') });
+  await p.mouse.move(1, 1); await espera(900); // sin el ratón encima: las tarjetas sin inclinar
+  const b = await p.locator('#planes').boundingBox(), vw = p.viewportSize().width;
+  const x = Math.max(0, b.x - 24), w = Math.min(vw - x, b.width + 48);
+  await p.screenshot({ path: path.join(DEST, nombre + '.png'), fullPage: true, clip: { x, y: b.y + (await p.evaluate(() => scrollY)) - 16, width: w, height: b.height + 32 } });
 }
 
 const S = await arrancarServidor();
@@ -44,10 +47,11 @@ try {
       afirmar(JSON.stringify(mapa) === JSON.stringify(['no', 'si', 'si']), 'mapa por plan: ' + mapa.join(','));
       afirmar(/incluido desde el plan Consultora/.test(await p.textContent('#plans .plan:nth-child(1)')), 'Profesional dice dónde está el mapa');
       afirmar(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'desborde horizontal');
-      // «Hablemos» abre el formulario de contacto de Grupos
-      await p.click('#plans .plan:nth-child(3) [data-contacto]'); await p.waitForSelector('.ef-back form');
-      await p.keyboard.press('Escape').catch(() => {}); await p.evaluate(() => document.querySelectorAll('.ef-back').forEach((x) => x.remove()));
       await fotoPlanes(p, 'planes-' + ancho);
+      // «Hablemos» abre el formulario de contacto de Grupos
+      await p.evaluate(() => document.querySelectorAll('.topbar, .lp-sticky, .site-top, header').forEach((x) => { x.style.visibility = ''; }));
+      await p.$eval('#plans .plan:nth-child(3) [data-contacto]', (b) => b.click()); await p.waitForSelector('.ef-back form');
+      await p.keyboard.press('Escape').catch(() => {}); await p.evaluate(() => document.querySelectorAll('.ef-back').forEach((x) => x.remove()));
       afirmar(!errores.length, errores.join('\n'));
     });
     await ctx.close();
@@ -104,7 +108,7 @@ try {
     await pr.waitForSelector('#avisoEjemplo:not([hidden])', { timeout: 20000 });
     afirmar(/ficticios/.test(await pr.textContent('#avisoEjemplo')), 'aviso de datos ficticios');
     afirmar(await pr.isVisible('#tabs'), 'el mapa de la empresa modelo se abre');
-    afirmar(!errP.filter((e) => !/403/.test(e)).length, errP.join('\n'));
+    afirmar(!errP.length, errP.join('\n'));
   });
   await c2.close();
 
@@ -135,6 +139,27 @@ try {
     afirmar(!errE.length, errE.join('\n'));
   });
   await c4.close();
+
+  /* ---------- Mapa heredado: Profesional que ya tenía mapa el día del cambio ---------- */
+  await T.paso('Profesional con mapa heredado: el mundo abierto, el mapa se abre y la carpeta lleva las escrituras al mapa', async () => {
+    const H = await arrancarServidor();
+    try {
+      // Una cuenta de antes del cambio (entonces el mapa estaba en todos los planes): su mapa y su plan Profesional
+      const c = cliente(H.url); await c.alta('heredado-navegador@example.com', 'consultora');
+      afirmar((await c.api('/mapa/principal/d/sociedades/s1', 'PUT', { v: { id: 's1', nombre: 'Sociedad Ficticia Heredada, S.L.', corto: 'Ficticia Heredada', socios: [], documentada: true } })).status === 200, 'mapa');
+      const a = cliente(H.url); await a.api('/admin/login', 'POST', { password: CLAVE_ADMIN });
+      afirmar((await a.api('/admin/users/' + (await c.api('/me')).body.user.id, 'PATCH', { plan: 'profesional' })).status === 200, 'pasar a Profesional');
+      await H.reiniciar(() => { const db = new DatabaseSync(path.join(H.datos, 'atalaya.db')); db.prepare("DELETE FROM meta WHERE k = 'migraciones'").run(); db.close(); });
+      const { ctx, pagina: h, errores: errH } = await nuevaPagina(nav, H.url);
+      await entrar(h, 'heredado-navegador@example.com', 'contrasena-de-prueba');
+      await h.goto('/mapa.html'); await h.waitForSelector('#red .nodo', { state: 'attached', timeout: 20000 });
+      afirmar(!(await h.$('#carga .bq-card')), 'no debe salir el aviso');
+      const r = await h.evaluate(() => ({ plan: Atalaya.platform.user.plan, lock: Atalaya.platform.mundos().find((x) => x.k === 'mapa').lock, esc: !!(Atalaya.carpetaEmpresa && Atalaya.carpetaEmpresa.incluido('escritura')) }));
+      afirmar(r.plan === 'profesional' && r.lock === false && r.esc === true, JSON.stringify(r));
+      afirmar(!errH.length, errH.join('\n'));
+      await ctx.close();
+    } finally { await H.parar(); }
+  });
 } finally {
   await nav.close(); await S.parar();
 }

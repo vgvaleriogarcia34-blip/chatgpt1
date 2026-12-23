@@ -2134,6 +2134,13 @@ route('GET', /^\/api\/mapa\/([\w-]{1,40})$/, async (req, res, body, u, m) => {
   for (const r of D.prefijo(u.id, pref)) { bytes += r.bytes; n++; const ruta = r.clave.slice(pref.length); if (!MAPA_SOLO_ESCRITURA.includes(ruta.split('/')[0])) docs[ruta] = r.v; }
   return { docs, bytes, documentos: n, limite: MAPA_MAX_EMPRESA, cuota: mapaCuota(u, emp) };
 }, { noAccess: true });
+// Copia de los datos («Descargar todos mis datos»): el mapa guardado se entrega siempre, aunque el plan ya no lo abra (una
+// cuenta que bajó a Profesional conserva y puede llevarse lo suyo). Solo lectura; lo mismo que la carga del mapa
+route('GET', /^\/api\/mapa\/([\w-]{1,40})\/copia$/, async (req, res, body, u, m) => {
+  mapaLeerAcceso(u); const emp = mapaEmpresa(u, m[1]), pref = mapaPref(emp), docs = {};
+  for (const r of D.prefijo(u.id, pref)) { const ruta = r.clave.slice(pref.length); if (!MAPA_SOLO_ESCRITURA.includes(ruta.split('/')[0])) docs[ruta] = r.v; }
+  return { docs };
+}, { noAccess: true });
 route('GET', /^\/api\/mapa\/([\w-]{1,40})\/d\/([\w-]{1,40}\/[\w.-]{1,120})$/, async (req, res, body, u, m) => {
   mapaLeerAcceso(u); if (!mapaDeCarpeta(m[2])) mapaPlan(u); const emp = mapaEmpresa(u, m[1]); return { v: D.get(u.id, mapaPref(emp) + mapaRuta(m[2])) };
 }, { noAccess: true });

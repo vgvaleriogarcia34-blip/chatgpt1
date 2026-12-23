@@ -1,6 +1,6 @@
 // Atalaya · pruebas del servidor: la oferta nueva
 // · Esencial ya no se ofrece: alta, cambio de plan, códigos de prueba y alta por el asistente lo rechazan o lo llevan a
-//   Profesional; una cuenta Esencial que ya existe entra y trabaja igual que siempre (y solo la administración lo asigna).
+//   Profesional; la copia de los datos lleva el mapa guardado aunque el plan ya no lo abra; una cuenta Esencial que ya existe entra y trabaja igual que siempre (y solo la administración lo asigna).
 // · Mapa societario desde Consultora: Profesional sin mapa recibe 403 en el mapa (la carpeta de la empresa sigue abierta);
 //   Consultora en sus tres tramos (5, 10 y 15 empresas cliente), Grupos, el plan Mapa societario y la demostración lo tienen.
 // · Mapa heredado: al primer arranque con este cambio, las cuentas Profesional o Esencial que ya tenían un mapa con contenido
@@ -28,6 +28,7 @@ const mapa = async (c, emp = 'principal') => ({
   lote: (await c.api(`/mapa/${emp}/lote`, 'POST', { docs: { 'riesgos/r1': { id: 'r1', titulo: 'Riesgo ficticio' } } })).status,
   ia: (await c.api(`/mapa/${emp}/ia`, 'POST', { prompt: 'Pregunta ficticia sobre el mapa' })).status
 });
+const MUNDOS = [['simulador', { empresa: { ventas: 100000 }, sector: 'industria' }], ['estrategia', { comercial: {} }], ['personas', { personas: [] }], ['intervencion', { v: 1 }], ['consultor', { v: 1 }], ['agenda', { v: 1, tareas: [] }], ['nota', { _global: {} }], ['libro', { v: 1 }], ['grupo', { elim: {} }], ['avisos', { n: 0 }]];
 const TODO_200 = { leer: 200, escribir: 200, doc: 200, col: 200, lote: 200, ia: 200 };
 const TODO_403 = { leer: 403, escribir: 403, doc: 403, col: 403, lote: 403, ia: 403 };
 
@@ -62,11 +63,8 @@ test('una cuenta Esencial que ya existe entra y trabaja igual que siempre', asyn
   const otra = cliente(S.url);
   const e = await otra.entrar('oferta-esencial-antigua@example.com', 'contrasena-de-prueba');
   assert.equal(e.status, 200); assert.equal(e.body.user.plan, 'esencial');
-  // Lo que abría Esencial: simulador, mesa, libro, nota y su IA; no el sistema estratégico ni lo del consultor
-  assert.equal((await otra.api('/data/simulador', 'PUT', { empresa: { ventas: 100000 }, sector: 'industria' })).status, 200);
-  assert.equal((await otra.api('/data/agenda', 'PUT', { v: 1, tareas: [] })).status, 200);
-  assert.equal((await otra.api('/data/estrategia', 'PUT', { comercial: {} })).status, 403);
-  assert.equal((await otra.api('/data/personas', 'PUT', { personas: [] })).status, 403);
+  // Lo que abría Esencial, mundo a mundo como antes: todo menos el sistema estratégico, lo del consultor y el grupo
+  for (const [k, v] of MUNDOS) assert.equal((await otra.api('/data/' + k, 'PUT', v)).status, ['estrategia', 'personas', 'intervencion', 'consultor', 'grupo'].includes(k) ? 403 : 200, 'Esencial · ' + k);
   assert.equal((await otra.api('/chat', 'POST', { messages: [{ role: 'user', content: 'hola' }], page: 'simulador' })).status, 200);
   // Puede cambiar su forma de pago sin perder el plan, y subir a Profesional; volver a Esencial, ya no
   const per = await otra.api('/me', 'PATCH', { plan: 'esencial', periodo: 'anual' });
@@ -178,6 +176,30 @@ test('mapa heredado: Profesional o Esencial con mapa el día del cambio lo conse
     const lista = (await (await admin(T.url)).api('/admin/users')).body.users;
     assert.ok(lista.find((u) => u.email === 'heredado-profesional@example.com').mapaHeredado);
   } finally { await T.parar(); }
+});
+
+test('alta por el asistente telefónico: Esencial pasa a Profesional', async () => {
+  const T = await arrancarServidor({ INTEGRACION_TOKEN: 'integracion-de-prueba-1234' });
+  try {
+    const a = cliente(T.url);
+    const r = await a.api('/integracion/invitar', 'POST', { email: 'asistente-esencial@example.com', nombre: 'Persona ficticia', plan: 'esencial' }, { Authorization: 'Bearer integracion-de-prueba-1234' });
+    assert.equal(r.status, 200, JSON.stringify(r.body)); assert.equal(r.body.ok, true);
+    const u = (await (await admin(T.url)).api('/admin/users')).body.users.find((x) => x.email === 'asistente-esencial@example.com');
+    assert.equal(u.plan, 'profesional');
+  } finally { await T.parar(); }
+});
+
+test('copia de los datos: el mapa guardado se entrega aunque el plan ya no lo abra', async () => {
+  const c = cliente(S.url); await c.alta('oferta-copia@example.com', 'consultora');
+  assert.equal((await c.api('/mapa/principal/d/sociedades/s1', 'PUT', { v: soc('s1') })).status, 200);
+  assert.equal((await c.api('/me', 'PATCH', { plan: 'profesional' })).status, 200);
+  assert.equal((await c.api('/mapa/principal')).status, 403, 'Profesional no abre el mapa');
+  const r = await c.api('/mapa/principal/copia');
+  assert.equal(r.status, 200); assert.ok(r.body.docs['sociedades/s1'], 'la copia lleva el mapa guardado');
+  // Solo lectura: no hay forma de escribir por ahí, y no da el mapa de otra cuenta
+  assert.equal((await c.api('/mapa/principal/copia', 'PUT', { v: 1 })).status, 404);
+  const otra = cliente(S.url); await otra.alta('oferta-copia-otra@example.com', 'profesional');
+  assert.deepEqual((await otra.api('/mapa/principal/copia')).body.docs, {});
 });
 
 test('código de prueba antiguo de Esencial: da la prueba en Profesional', async () => {

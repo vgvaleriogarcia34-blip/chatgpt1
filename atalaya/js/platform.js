@@ -888,7 +888,7 @@
     if (!datos.empresas) datos.empresas = { lista: lista.map((e) => Object.assign({ rol: 'holding', participacion: 100 }, e)) };
     // Mapa societario de cada empresa: sus documentos van aparte («mapa»), con todo lo que guarda el servidor
     const mapa = {};
-    if (P.mode === 'server') for (const e of lista) { try { const r = await api('/mapa/' + encodeURIComponent(e.id)); if (r && r.docs && Object.keys(r.docs).length) mapa[e.id] = r.docs; } catch (x) { /* sin mapa */ } }
+    if (P.mode === 'server') for (const e of lista) { try { const r = await api('/mapa/' + encodeURIComponent(e.id) + '/copia'); if (r && r.docs && Object.keys(r.docs).length) mapa[e.id] = r.docs; } catch (x) { /* sin mapa */ } }
     const copia = { formato: COPIA, version: 1, app: 'Atalaya 360°', appVersion: P.VERSION, fecha: new Date().toISOString(), modo: P.mode,
       cuenta: { email: u.email || '', nombre: u.nombre || '', plan: u.plan || '', periodo: u.periodo || '' },
       empresas: lista.map((e) => ({ id: e.id, nombre: e.nombre || '' })), claves: Object.keys(datos), datos, mapa };

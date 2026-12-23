@@ -110,7 +110,8 @@
   const entrar = () => { if (destino !== 'portal.html') { try { localStorage.removeItem('atalaya.destino'); } catch (e) { /* nada */ } } location.href = destino; };
   // Un enlace antiguo al plan Esencial (ya no se ofrece) abre el alta con Profesional
   const planSel = ((h.match(/^alta-(mapa|esencial|profesional|consultora|grupos)/) || [])[1] || 'profesional').replace(/^esencial$/, 'profesional');
-  const planIni = planSel === 'grupos' || planSel === 'mapa' ? 'profesional' : planSel;
+  // Entrando por el Mapa societario sin plan elegido, el plan completo que lo incluye: Consultora (Profesional no lo incluye)
+  const planIni = planSel === 'grupos' || planSel === 'mapa' || (destino === 'mapa.html' && !/^alta-(profesional|consultora)/.test(h)) ? (destino === 'mapa.html' ? 'consultora' : 'profesional') : planSel;
   // Alta del plan Mapa societario (desde mapa-societario.html: acceso.html?destino=mapa&plan=mapa#alta). Solo ese plan, con
   // la prueba de 14 días; su precio no se publica. «Ver los planes completos» vuelve a la elección de siempre.
   let altaMapa = planSel === 'mapa' || (new URLSearchParams(location.search).get('plan') || '').toLowerCase() === 'mapa';
