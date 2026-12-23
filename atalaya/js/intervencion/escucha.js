@@ -122,7 +122,7 @@
   E.dondeCita = (cita, trs) => {
     let hallada = null;
     for (const tr of [].concat(trs || [])) {
-      const set = E.empresaDe(tr), j = E.citaEnTurno(cita, tr, (x) => set.has(x.h));
+      const set = E.empresaDe(tr), v = set.size ? E.verificarCita(cita, tr, (x) => set.has(x.h)) : null, j = v ? v.j : -1;
       if (j >= 0) { const r = { tr, j, h: tr.turnos[j].h, empresa: true, fiable: E.fiable(tr) }; if (r.fiable) return r; hallada = hallada || r; continue; }
       const k = E.citaEnTurno(cita, tr); if (k >= 0 && !hallada) hallada = { tr, j: k, h: tr.turnos[k].h, empresa: false, fiable: E.fiable(tr) };
     }
@@ -134,24 +134,72 @@
   E.nombreDe = (tr, h) => { const x = (tr && tr.nombres && tr.nombres[h]) || {}; const n = String(x.n || '').trim() || h, p = String(x.puesto || '').trim(); return p ? `${n} · ${p}` : n; };
   // Texto para la IA: cada línea con su papel («EMPRESA (Julián Ribera · gerente): …», «CONSULTOR (Elena Ríos): …»)
   E.textoConRoles = (tr) => { const set = E.empresaDe(tr); return (tr.turnos || []).map((x) => { const r = set.has(x.h) ? 'EMPRESA' : tr.roles && tr.roles[x.h] === 'otro' ? 'OTRO' : 'CONSULTOR'; return `${r} (${E.nombreDe(tr, x.h)}): ${x.t}`; }).join('\n'); };
-  // ¿Esta cita la dijo la empresa? Debe aparecer en un turno de una voz de la empresa (no vale en uno del consultor)
-  const llano = (s) => norm(s).replace(/[^a-z0-9ñ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  // Texto llano para cotejar citas: sin mayúsculas, tildes, puntuación ni espacios de más. Las cifras con puntos de miles se
+  // juntan (1.200.000 → 1200000) y un decimal sigue siendo una sola cifra (3,5 no contiene un 3); «%» y «€» cuentan como
+  // «por ciento» y «euros», para que una cifra no cambie de unidad.
+  const llano = (s) => norm(s).replace(/(\d)\.(?=\d{3}(?!\d))/g, '$1').replace(/(\d)[.,'](?=\d)/g, '$1d').replace(/%/g, ' por ciento ').replace(/€/g, ' euros ').replace(/[^a-z0-9ñ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  // Cotejo aproximado (los primeros 60 caracteres del trozo más largo): solo para lo que se quiere APARTAR, por ejemplo una cita
+  // que aparece en un turno del consultor. Para dar una cita por buena se usa E.verificarCita.
   const trozo = (cita) => { const ps = String(cita || '').split(/…|\.\.\./).map(llano).sort((a, b) => b.length - a.length); return (ps[0] || '').slice(0, 60).trim(); };
   E.citaEnTurno = (cita, tr, filtro) => { const c = trozo(cita); if (c.length < 8) return -1; return (tr.turnos || []).findIndex((x) => (!filtro || filtro(x)) && llano(x.t).includes(c)); };
-  E.citaDeEmpresa = (cita, trs) => [].concat(trs || []).some((tr) => { const set = E.empresaDe(tr); return set.size && E.citaEnTurno(cita, tr, (x) => set.has(x.h)) >= 0; });
+  /* Cita verificada: el pasaje entero está en la transcripción, palabra por palabra (sin contar mayúsculas, tildes, espacios ni
+     puntuación), con sus cifras exactas («50» no vale por «150» ni se puede añadir una cifra). Los puntos suspensivos separan
+     trozos que deben aparecer todos y en su orden, en el mismo turno o en los turnos seguidos de la misma voz (la misma persona
+     que sigue hablando tras una intervención breve de otra: hasta dos turnos más suyos, con un turno de otra voz en medio como
+     mucho). «filtro» dice qué turnos valen para empezar la cita (los de la empresa, por ejemplo). Devuelve { j, fin, h }: el
+     turno donde empieza, el turno donde acaba y quién lo dice; o null. Una cita guardada recortada a 300 caracteres puede
+     acabar a mitad de palabra: esa última palabra (si no es una cifra) vale como comienzo de la del texto. */
+  const fragmentos = (cita) => String(cita || '').split(/\[…\]|\(…\)|\[\.\.\.\]|\(\.\.\.\)|…|\.\.\./).map(llano).filter(Boolean);
+  E.verificarCita = (cita, tr, filtro) => {
+    const fs = fragmentos(cita); if (fs.join(' ').length < 8) return null;
+    const cortada = String(cita || '').trim().length >= 300, T = (tr && tr.turnos) || [];
+    for (let j = 0; j < T.length; j++) {
+      const x = T[j]; if (filtro && !filtro(x)) continue;
+      const idx = [j]; let k = j;
+      while (idx.length < 3) { if (T[k + 1] && T[k + 1].h === x.h) k += 1; else if (T[k + 2] && T[k + 2].h === x.h) k += 2; else break; idx.push(k); }
+      const partes = idx.map((i) => llano(T[i].t)), txt = ' ' + partes.join(' ') + ' ', fin1 = partes[0].length + 1;
+      const buscar = (f, desde, ultimo) => {
+        const p = txt.indexOf(' ' + f + ' ', desde); if (p >= 0 || !ultimo || !cortada) return p;
+        const w = f.split(' '), u = w.pop(); if (/\d/.test(u) || !u) return -1;
+        return txt.indexOf(' ' + (w.length ? w.join(' ') + ' ' : '') + u, desde);
+      };
+      for (let ini = buscar(fs[0], 0, fs.length === 1); ini >= 0 && ini < fin1; ini = buscar(fs[0], ini + 1, fs.length === 1)) {
+        let pos = ini + 1 + fs[0].length, ok = true;
+        for (let f = 1; f < fs.length && ok; f++) { const p = buscar(fs[f], pos, f === fs.length - 1); if (p < 0) ok = false; else pos = p + 1 + fs[f].length; }
+        if (!ok) continue;
+        let fin = j, acc = 0; for (let q = 0; q < idx.length; q++) { acc += partes[q].length + 1; if (pos <= acc) { fin = idx[q]; break; } }
+        return { j, fin, h: x.h };
+      }
+    }
+    return null;
+  };
+  // ¿Esta cita la dijo la empresa? El pasaje entero debe estar en un turno de una voz de la empresa (no vale en uno del consultor)
+  E.citaDeEmpresa = (cita, trs) => [].concat(trs || []).some((tr) => { const set = E.empresaDe(tr); return set.size && !!E.verificarCita(cita, tr, (x) => set.has(x.h)); });
   // La lectura de Claude, sin nada que no esté dicho por la empresa: fuera síntomas, resignificaciones y cita clave cuya cita no
-  // aparezca en un turno de la empresa. Devuelve una copia (lo guardado no se toca) con cuántas se han quitado.
+  // esté tal cual en un turno de la empresa. Lo que se aparta no se usa en ningún sitio, pero queda a la vista en «noVerificadas»
+  // (marcado «cita no verificada»); lo que vale guarda el turno de su cita («turno» y «turnoFin»). Devuelve una copia (lo
+  // guardado no se toca) con cuántas se han quitado. Las lecturas por partes traen otras citas clave candidatas (citas_clave).
   E.filtrarIA = (r, tr) => {
     if (!r || typeof r !== 'object') return r;
-    const ok = (c) => E.citaDeEmpresa(c, [tr]); let fuera = 0;
+    const set = E.empresaDe(tr), ver = (c) => (set.size && c ? E.verificarCita(c, tr, (x) => set.has(x.h)) : null);
+    // Lo que aparece en un turno que no es de la empresa (el consultor, por ejemplo) no se copia: solo se dice que estaba ahí
+    const noVer = (r.noVerificadas || []).slice(), aparta = (tipo, cita, t) => { if (noVer.some((x) => x.tipo === tipo && x.t === String(t || '') && llano(x.cita) === llano(cita))) return; const otro = !!cita && E.citaEnTurno(cita, tr, (x) => !set.has(x.h)) >= 0; noVer.push({ tipo, t: String(t || ''), cita: otro ? '' : String(cita || ''), motivo: otro ? 'la cita está en un turno que no es de la empresa' : 'la cita no está tal cual en lo que dijo la empresa', estado: 'cita no verificada' }); };
     const out = Object.assign({}, r);
-    out.sintomas = (r.sintomas || []).filter((s) => (s && ok(s.cita)) || (fuera++, false));
-    out.resignificaciones = (r.resignificaciones || []).filter((x) => (x && ok(x.dice)) || (fuera++, false));
-    if (r.cita_clave && !ok(r.cita_clave)) { out.cita_clave = ''; fuera++; }
+    const conTurno = (x, v) => Object.assign({}, x, { turno: v.j, turnoFin: v.fin });
+    const sint = (r.sintomas || []).map((s) => { if (!s) return null; const v = ver(s.cita); if (!v) { aparta('sintoma', s.cita, s.t); return null; } return conTurno(s, v); });
+    out.sintomas = sint.filter(Boolean);
+    out.resignificaciones = (r.resignificaciones || []).map((x) => { if (!x) return null; const v = ver(x.dice); if (!v) { aparta('resignificacion', x.dice, ''); return null; } return conTurno(x, v); }).filter(Boolean);
+    // La cita clave y sus candidatas (de las otras partes): solo las verificadas se quedan
+    const cands = [r.cita_clave].concat(r.citas_clave || []).filter(Boolean), buenas = [];
+    cands.forEach((c, i) => { const v = ver(c); if (v) buenas.push([c, v.j]); else if (i === 0) aparta('cita_clave', c, ''); });
+    out.cita_clave = buenas.length ? buenas[0][0] : ''; if (buenas.length) out.cita_clave_turno = buenas[0][1]; else delete out.cita_clave_turno;
+    out.citas_clave = buenas.slice(1).map((x) => x[0]);
     const quedan = new Set(out.sintomas.map((s) => norm(s.t)));
-    const quitados = new Set((r.sintomas || []).filter((s) => s && !out.sintomas.includes(s)).map((s) => norm(s.t)));
+    const quitados = new Set((r.sintomas || []).filter((s, i) => s && !sint[i]).map((s) => norm(s.t)));
     out.causas = (r.causas || []).map((c) => Object.assign({}, c, { explica: (c.explica || []).filter((x) => !quitados.has(norm(x)) || quedan.has(norm(x))) }));
-    out.descartadas = fuera;
+    // Una lectura guardada antes de la lista de no verificadas conserva su cuenta de descartadas
+    out.descartadas = (r.noVerificadas ? 0 : +r.descartadas || 0) + noVer.length;
+    out.noVerificadas = noVer;
     return out;
   };
   // Una transcripción nueva, igual entre por donde entre (Escucha, varios archivos, documentación o la empresa modelo):
