@@ -1540,7 +1540,8 @@ const aBlob=async url=>{const [cab,b]=url.split(','),bin=atob(b),u=new Uint8Arra
 const vacioL=v=>v==null||v===''||(Array.isArray(v)&&!v.filter(x=>x!=null&&x!=='').length);
 const LX=()=>window.A360Lectura;
 // Escrituras a la vez (3) y consultas de IA a la vez en total (4); las pruebas los cambian con window.A360_LECTURAS y window.A360_IA_A_LA_VEZ
-const lecturasALaVez=()=>Math.max(1,+window.A360_LECTURAS||3), iaALaVez=()=>Math.max(1,+window.A360_IA_A_LA_VEZ||4);
+const cfgLect=()=>window.A360.lecturaCfg||{};
+const lecturasALaVez=()=>Math.max(1,+window.A360_LECTURAS||+cfgLect().escrituras||3), iaALaVez=()=>Math.max(1,+window.A360_IA_A_LA_VEZ||+cfgLect().consultas||4);
 let cupoIA=null, cupoPrep=null, turnoDibujo=Promise.resolve(), lotePara=null;
 function cupos(){if(!cupoIA){cupoIA=LX().cupo(iaALaVez());cupoPrep=LX().cupo(iaALaVez()+2)}}
 // Las páginas se dibujan de una en una (pdf.js en el navegador), por orden de petición, mientras otras partes están en la IA
@@ -1580,7 +1581,12 @@ async function leerTramo(it,t,k,T,mitad){
     const soltar=await cupoIA.tomar();
     try{if(lotePara)throw parado();it.prog.enCurso.set(k+(mitad?'-'+t.desde:''),t);pintarCola();
       const opts=usaTexto?(im.imgs.length?{images:im.imgs,modelTier:'complex',tarea:'lectura de escritura (texto e imagen)'}:{modelTier:'complex',tarea:'lectura de escritura (texto)'}):{images:im.imgs,modelTier:'complex',tarea:'lectura de escritura (imagen)'};
-      try{const r=await sample.json(promptLectura(it,t,k,T,im),Object.assign(opts,{clave:(it.lecId||it.id)+'-'+t.desde+'-'+t.hasta}));if(im.mal.length)(it.sinLeer=it.sinLeer||[]).push(...im.mal);return r}
+      // Si la IA va saturada (la consulta se reintenta), menos consultas a la vez durante el resto de la tanda
+      const alReintentar=({red})=>{if(!red&&cupoIA.tope>1)cupoIA.limitar(Math.floor(cupoIA.tope/2))};
+      try{const r=await sample.json(promptLectura(it,t,k,T,im),Object.assign(opts,{clave:(it.lecId||it.id)+'-'+t.desde+'-'+t.hasta,alReintentar}));if(im.mal.length)(it.sinLeer=it.sinLeer||[]).push(...im.mal);
+        // En una escritura larga, las páginas ya leídas no se guardan en memoria (al guardar el mapa solo se usan las primeras y las citadas)
+        if(it.ana.paginas>PAG_TODAS&&it.img)for(let n=Math.max(t.desde,PAG_PRIMERAS+1);n<=t.hasta;n++)delete it.img[n];
+        return r}
       catch(e){
         // Respuesta demasiado larga: dos mitades (cada una es una consulta)
         if(e&&e.body&&e.body.motivo==='truncada'&&t.hasta>t.desde){const m=Math.floor((t.desde+t.hasta)/2);soltar();
@@ -1654,7 +1660,7 @@ const esModelo=()=>!!(window.A360.empresa&&window.A360.empresa.modelo);
 const iaCola=()=>!!sample&&!esModelo();
 // Consultas de IA de la revisión general («Actualizar todo»): una lectura a fondo (2) y una más si la documentación es muy larga
 function costeRevision(){try{return docsTexto().length>100000?3:2}catch(e){return 2}}
-function leerTodas(seguir){if(!iaCola())return;lotePausa=null;lotePara=null;modoLote=true;COLA.forEach(x=>{const p=x.tipo!=='cuentas'&&['pendiente','preparando','leyendo'].includes(x.estado);if(p)x.lote=true;else if(!seguir)x.lote=false});colaArrancada=true;if(colaVista==='borrador'||colaVista==='lineas')colaVista=null;pintarCola(true);trabajarCola()}
+function leerTodas(seguir){if(!iaCola())return;lotePausa=null;lotePara=null;if(!LEYENDO.size){cupoIA=null;cupoPrep=null}modoLote=true;COLA.forEach(x=>{const p=x.tipo!=='cuentas'&&['pendiente','preparando','leyendo'].includes(x.estado);if(p)x.lote=true;else if(!seguir)x.lote=false});colaArrancada=true;if(colaVista==='borrador'||colaVista==='lineas')colaVista=null;pintarCola(true);trabajarCola()}
 function encolar(files,ctx){
   const L=[...files].filter(f=>esEscritura(f)||((ctx||{}).tipo==='cuentas'&&/\.(xlsx|xls|csv)$/i.test(f.name)));
   if(!L.length){toast('Solo se pueden añadir escrituras en PDF o fotos de sus páginas (JPG o PNG).');return}

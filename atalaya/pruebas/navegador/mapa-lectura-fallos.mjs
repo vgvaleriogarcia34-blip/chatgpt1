@@ -4,6 +4,7 @@
 //    reintenta y se recupera; las otras partes no se pierden ni se repiten.
 //  · Un corte del proxy (502 sin cuerpo) cuando el servidor ya había leído la parte: el navegador repite la consulta con su
 //    clave y el servidor devuelve la respuesta guardada, sin llamar otra vez a la IA ni cobrarla dos veces.
+//  · Corte después del latido (llega un 200 con solo espacios): igual, se repite con la clave sin llamar otra vez a la IA.
 //  · Respuesta cortada por el máximo de salida: el servidor la repite con más margen y se recupera; si tampoco cabe, el
 //    navegador lee esa parte en dos mitades (dos consultas: cuesta algo más que una).
 //  · Una parte que la IA no quiere leer (rechazo): la escritura queda «Sin poder leer» con el motivo en palabras llanas y lo
@@ -75,10 +76,12 @@ try {
   await p.waitForFunction(() => document.querySelector('#titMapa em') && document.querySelector('#titMapa em').textContent.includes('Grupo Fallos'), null, { timeout: 10000 });
 
   // Corte del proxy en la primera consulta de CORTE: el servidor la lee (y la cobra), el navegador recibe un 502 sin cuerpo
-  let cortes = 0;
+  // Y en la 2.ª parte de ANEXO, la respuesta se corta después del latido: llega 200 con solo espacios
+  let cortes = 0, vacias = 0;
   await p.route('**/api/mapa/principal/ia', async (ruta) => {
     const b = ruta.request().postData() || '';
     if (cortes === 0 && b.includes('Archivo: ' + CORTE)) { cortes++; await ruta.fetch(); return ruta.fulfill({ status: 502, body: '' }); }
+    if (vacias === 0 && b.includes('Archivo: ' + ANEXO) && b.includes('Parte 2 de 3')) { vacias++; await ruta.fetch(); return ruta.fulfill({ status: 200, contentType: 'application/json', body: '     ' }); }
     return ruta.continue();
   });
 
@@ -103,9 +106,10 @@ try {
     afirmar((r.riesgos || []).map((x) => x.pagina).sort((a, b) => a - b).join() === '20,40,45', 'hallazgos: ' + JSON.stringify(r.riesgos));
   });
 
-  await T.paso('corte del proxy con la parte ya leída: la repetición no vuelve a llamar a la IA', async () => {
+  await T.paso('corte del proxy (502 o 200 vacío) con la parte ya leída: la repetición no vuelve a llamar a la IA', async () => {
     afirmar(cortes === 1, 'el corte no se ha dado');
     afirmar(de(CORTE).length === 1, 'consultas de la escritura cortada: ' + de(CORTE).length);
+    afirmar(vacias === 1 && de(ANEXO).filter((x) => x.parte.k === 2).length === 1, 'respuesta vacía tras el latido: la parte 2 de ANEXO ha ido ' + de(ANEXO).filter((x) => x.parte.k === 2).length + ' veces a la IA');
   });
 
   await T.paso('respuesta cortada por el máximo de salida: se repite con más margen', async () => {

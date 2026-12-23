@@ -95,12 +95,17 @@
         out[k] = v;
       }
       const L = Array.isArray(r.socios_despues) ? r.socios_despues.filter((x) => x && x.nombre) : [];
-      const completa = L.length && r.socios_completo !== false;
+      // Una lista que se da por completa pero cuyos porcentajes no suman 100 (le faltan socios) se une como parcial
+      const suma = L.every((x) => x.pct != null && isFinite(+x.pct)) ? L.reduce((a, x) => a + +x.pct, 0) : null;
+      const completa = L.length && r.socios_completo !== false && (suma == null || !socios || Math.abs(suma - 100) <= 1.5);
       if (completa) socios = sociosUnicos(L);
       else if (L.length) socios = unirSocios(socios, L);
       if (!completa && Array.isArray(r.movimientos)) {
+        // Los movimientos de alguien que ya sale en la lista parcial de esta parte ya están en esa lista: no se aplican dos veces
+        const enLista = new Set(L.map((x) => claveSoc(x.nombre)));
         for (const mv of r.movimientos) {
           if (!mv || (!mv.de && !mv.a)) continue;
+          if ((mv.a && enLista.has(claveSoc(mv.a))) || (mv.de && enLista.has(claveSoc(mv.de)))) continue;
           const nuevo = aplicarMovimiento(socios, mv);
           if (nuevo) socios = nuevo; else porRevisar.push(mv);
         }
@@ -143,10 +148,13 @@
 
   // Cupo de trabajos a la vez: tomar() espera turno (por orden de llegada) y devuelve la función que lo suelta
   function cupo(n) {
-    let libres = Math.max(1, n | 0);
+    let libres = Math.max(1, n | 0), tope = libres;
     const cola = [];
-    const soltar = () => { const sig = cola.shift(); if (sig) sig(); else libres++; };
+    const soltar = () => { if (libres < 0) { libres++; return; } const sig = cola.shift(); if (sig) sig(); else libres++; };
     return {
+      // Baja el tope (la IA va saturada): lo que ya está dentro termina; no entra nadie más hasta estar por debajo
+      limitar(m) { m = Math.max(1, m | 0); if (m < tope) { libres -= tope - m; tope = m; } },
+      get tope() { return tope; },
       tomar() { if (libres > 0) { libres--; return Promise.resolve(unaVez(soltar)); } return new Promise((r) => cola.push(() => r(unaVez(soltar)))); },
       get libres() { return libres; }, get esperando() { return cola.length; }
     };

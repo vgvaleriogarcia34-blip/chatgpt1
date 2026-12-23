@@ -65,6 +65,27 @@ test('flujo callado (la API abre y no manda nada): se corta a los MAPA_IA_SILENC
   assert.match(S.salida(), /IA del mapa: fallo 504 sin_respuesta/);
 });
 
+test('la IA piensa más que MAPA_IA_SILENCIO_S sin escribir (solo «ping»): no se corta ni se repite', async () => {
+  S.ia.vaciar(); S.ia.fallar(['pensar']);
+  const { r, llamadas, cobrado } = await contar(() => leer());
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(llamadas.length, 1, 'una lectura que piensa no es una conexión callada');
+  assert.equal(cobrado, 2);
+});
+
+test('límite de ritmo de la API (429 con retry-after): se espera lo que pide antes de repetir', async () => {
+  S.ia.vaciar(); S.ia.fallar([{ status: 429, tipo: 'rate_limit_error', retryAfter: 1 }]);
+  const t = Date.now(), { r, llamadas } = await contar(() => leer());
+  assert.equal(r.status, 200);
+  assert.equal(llamadas.length, 2);
+  assert.ok(Date.now() - t >= 1000, 'no ha esperado el retry-after: ' + (Date.now() - t) + ' ms');
+});
+
+test('la configuración de la lectura a la vez llega al navegador', async () => {
+  const q = await c.api('/mapa/principal/ia');
+  assert.deepEqual(q.body.lectura, { escrituras: 3, consultas: 4 });
+});
+
 test('respuesta cortada por el máximo de salida: se repite con más margen; si vuelve a cortarse, 422 «truncada» sin cobrar', async () => {
   S.ia.vaciar(); S.ia.fallar(['max_tokens']);
   let x = await contar(() => leer());

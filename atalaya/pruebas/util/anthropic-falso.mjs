@@ -48,18 +48,19 @@ function respuesta(body) {
 
 /* Respuesta de /v1/messages como la de la API: JSON entero o, si la petición lleva «stream: true», eventos SSE (message_start,
    content_block_*, message_delta con el uso final y message_stop). «fallo» (opcional) simula un problema de la API:
-   · { status, tipo }: error HTTP (529 overloaded_error, 500 api_error, 429 rate_limit_error…) con el cuerpo de error de la API
+   · { status, tipo, retryAfter }: error HTTP (529 overloaded_error, 500 api_error, 429 rate_limit_error…) con el cuerpo de error de la API
    · 'colgar': no responde nunca (en streaming, abre el flujo y se queda callado)
    · 'corte': corta la conexión (en streaming, a mitad del texto)
    · 'max_tokens': la respuesta se queda a medias (stop_reason max_tokens)
    · 'prosa': el JSON va entre texto y una valla de código
    · 'rechazo': stop_reason refusal, sin texto
    · 'sin-json': texto sin JSON
-   · 'sin-uso': respuesta sin «usage» */
+   · 'sin-uso': respuesta sin «usage»
+   · 'pensar': en streaming, abre el flujo y durante 2,5 s solo manda «ping» (como cuando la IA piensa), y luego responde */
 export function responderMensaje(req, res, body, text, fallo, n) {
   const modelo = body.model || 'modelo-prueba', id = 'msg_prueba_' + n, cab = { 'request-id': 'req_prueba_' + n };
   if (fallo && typeof fallo === 'object' && fallo.status) {
-    res.writeHead(fallo.status, Object.assign({ 'Content-Type': 'application/json' }, cab));
+    res.writeHead(fallo.status, Object.assign({ 'Content-Type': 'application/json' }, cab, fallo.retryAfter ? { 'retry-after': String(fallo.retryAfter) } : {}));
     return res.end(JSON.stringify({ type: 'error', error: { type: fallo.tipo || 'api_error', message: 'Error simulado de prueba' } }));
   }
   if (fallo === 'colgar' && !body.stream) return; // la petición se queda sin respuesta
@@ -74,10 +75,18 @@ export function responderMensaje(req, res, body, text, fallo, n) {
     res.writeHead(200, Object.assign({ 'Content-Type': 'application/json' }, cab));
     return res.end(JSON.stringify(Object.assign({ id, type: 'message', role: 'assistant', model: modelo, content: text || stop !== 'refusal' ? [{ type: 'text', text }] : [], stop_reason: stop, stop_sequence: null }, fallo === 'sin-uso' ? {} : { usage })));
   }
-  res.writeHead(200, Object.assign({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' }, cab));
   const ev = (t, d) => res.write(`event: ${t}\ndata: ${JSON.stringify(Object.assign({ type: t }, d))}\n\n`);
+  if (fallo === 'seguir') return seguirFlujo(req, res, text, null, stop, usage, ev);
+  res.writeHead(200, Object.assign({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' }, cab));
   ev('message_start', { message: { id, type: 'message', role: 'assistant', model: modelo, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: usage.input_tokens, output_tokens: 1 } } });
   if (fallo === 'colgar') return; // flujo abierto y callado
+  if (fallo === 'pensar') {
+    const t0 = Date.now(), pulso = setInterval(() => { if (Date.now() - t0 >= 2500) { clearInterval(pulso); responderMensaje(req, res, body, text, 'seguir', n); } else ev('ping', {}); }, 300);
+    return;
+  }
+  return seguirFlujo(req, res, text, fallo, stop, usage, ev);
+}
+function seguirFlujo(req, res, text, fallo, stop, usage, ev) {
   ev('content_block_start', { index: 0, content_block: { type: 'text', text: '' } });
   ev('ping', {});
   const trozos = text.match(/[\s\S]{1,400}/g) || [];

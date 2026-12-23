@@ -2116,7 +2116,10 @@ route('DELETE', /^\/api\/mapa\/([\w-]{1,40})$/, async (req, res, body, u, m) => 
   if (!/^[a-z0-9_-]{1,40}$/i.test(m[1])) throw fallo(400, 'Empresa no válida');
   D.borrarPrefijo(u.id, mapaPref(m[1])); return { ok: true };
 });
-route('GET', /^\/api\/mapa\/([\w-]{1,40})\/ia$/, async (req, res, body, u, m) => ({ cuota: mapaCuota(u, mapaEmpresa(u, m[1])), ia: !!(await claude()) }), { noAccess: true });
+// Lectura de escrituras: cuántas a la vez y cuántas consultas de IA a la vez en total (MAPA_LECTURAS_A_LA_VEZ, 3, y
+// MAPA_IA_A_LA_VEZ, 4: se pueden bajar si la cuenta de la API tiene poco límite de ritmo)
+const MAPA_LECTURA = { escrituras: num('MAPA_LECTURAS_A_LA_VEZ', 3), consultas: num('MAPA_IA_A_LA_VEZ', 4) };
+route('GET', /^\/api\/mapa\/([\w-]{1,40})\/ia$/, async (req, res, body, u, m) => ({ cuota: mapaCuota(u, mapaEmpresa(u, m[1])), ia: !!(await claude()), lectura: MAPA_LECTURA }), { noAccess: true });
 route('POST', /^\/api\/mapa\/([\w-]{1,40})\/ia$/, async (req, res, body, u, m) => {
   const emp = mapaEmpresa(u, m[1]);
   // La cuota por empresa de Consultora y Grupos se apunta a la empresa del mapa
@@ -2174,13 +2177,31 @@ const dormirMs = (ms) => new Promise((r) => setTimeout(r, ms));
 const tipoFalloIA = (e) => (e && e.error && e.error.error && e.error.error.type) || (e && e.sinRespuesta ? 'sin_respuesta' : '') || (e && e.constructor && e.constructor.name) || 'error';
 // Pasajero: saturación, límite de ritmo de la API, 5xx, o la conexión con la API cortada o callada (sin código HTTP)
 const pasajero = (e) => !!e && !Number.isInteger(e.code) && (e.sinRespuesta || !e.status || e.status === 408 || e.status === 409 || e.status === 429 || e.status >= 500);
+/* Cliente propio para las lecturas en streaming: su fetch avisa de cada trozo que llega de la API, también de los «ping»
+   que la API manda mientras piensa (el SDK no los pasa a los eventos del flujo). Así el vigilante de silencio solo corta
+   una conexión de verdad callada, no una lectura larga que todavía no escribe. */
+const VIGIA = new AsyncLocalStorage();
+let anthropicMapa = null;
+async function claudeMapa() {
+  if (anthropicMapa !== null) return anthropicMapa;
+  const c = await claude(); if (!c) return (anthropicMapa = false);
+  const { default: Anthropic } = await import('@anthropic-ai/sdk');
+  const fetchVigilado = async (url, init) => {
+    const tocar = VIGIA.getStore(), r = await fetch(url, init);
+    if (!tocar || !r.body) return r;
+    tocar();
+    const cuerpo = r.body.pipeThrough(new TransformStream({ transform(trozo, ctl) { tocar(); ctl.enqueue(trozo); } }));
+    return new Response(cuerpo, { status: r.status, statusText: r.statusText, headers: r.headers });
+  };
+  return (anthropicMapa = new Anthropic({ fetch: fetchVigilado }));
+}
 async function askFlujo(params, maxTokens) {
-  const c = await claude();
+  const c = await claudeMapa();
   if (!c) throw fallo(503, 'La IA no está configurada en el servidor');
   const body = { model: MODEL, max_tokens: maxTokens || 16000, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default', ...params };
-  const flujo = c.beta.messages.stream(body, { timeout: MAPA_IA_TIEMPO, maxRetries: 0 });
-  let callado = null; const cortar = () => { flujo.sinRespuesta = true; flujo.abort(); };
+  let callado = null, flujo = null; const cortar = () => { if (flujo) { flujo.sinRespuesta = true; flujo.abort(); } };
   const vigilar = () => { clearTimeout(callado); callado = setTimeout(cortar, MAPA_IA_SILENCIO); };
+  flujo = VIGIA.run(vigilar, () => c.beta.messages.stream(body, { timeout: MAPA_IA_TIEMPO, maxRetries: 0 }));
   const total = setTimeout(cortar, MAPA_IA_TIEMPO);
   vigilar(); flujo.on('streamEvent', vigilar);
   let r;
@@ -2204,7 +2225,9 @@ async function consultaMapa(params, json) {
       console.error(`IA del mapa: fallo ${e.status || '-'} ${tipoFalloIA(e)}${!e.status && e.message ? ' (' + String(e.message).slice(0, 60) + ')' : ''} a los ${Date.now() - t} ms (intento ${intento + 1}${otra ? ', se reintenta' : ', no se reintenta'})`);
       // Una conexión cortada sin código HTTP sale como «sin respuesta» (502): la cuota se devuelve y el navegador la reintenta
       if (!otra) throw !e.status && !Number.isInteger(e.code) ? Object.assign(new Error('La conexión con la IA se ha cortado'), { status: 502, sinRespuesta: true }) : e;
-      await dormirMs(MAPA_IA_ESPERAS[intento++] * (1 + Math.random() * 0.2));
+      // Límite de ritmo de la API: se espera lo que pide (retry-after), hasta 60 s
+      const pide = e.status === 429 && e.headers && typeof e.headers.get === 'function' ? +e.headers.get('retry-after') * 1000 : 0;
+      await dormirMs(Math.min(60000, Math.max(MAPA_IA_ESPERAS[intento++] * (1 + Math.random() * 0.2), pide || 0)));
       continue;
     }
     if (r.stop_reason === 'max_tokens' && json && maxTok < MAPA_IA_MAX_TOKENS_2) {

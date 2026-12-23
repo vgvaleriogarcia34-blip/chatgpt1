@@ -160,3 +160,33 @@ test('cupo: nunca más trabajos a la vez que el tope, por orden de llegada', asy
   assert.deepEqual(orden, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
   assert.equal(c.libres, 3, 'soltar dos veces no debe dar más sitio');
 });
+
+test('una parte con lista parcial ya cambiada y además su movimiento: el cambio no se aplica dos veces', () => {
+  const r = L.fusionarPartes([
+    { sociedad: SOC, socios_despues: [{ nombre: ANA, participaciones: 600, pct: 60 }, { nombre: LUIS, participaciones: 400, pct: 40 }], socios_completo: true },
+    { socios_despues: [{ nombre: LUIS, participaciones: 300, pct: 30, pagina: 44 }, { nombre: EVA, participaciones: 100, pct: 10, pagina: 44 }], socios_completo: false, movimientos: [{ tipo: 'transmisión', de: LUIS, a: EVA, participaciones: 100, pagina: 44 }] }
+  ], 45);
+  assert.deepEqual(r.socios_despues.map((x) => [x.nombre, x.pct]), [[ANA, 60], [LUIS, 30], [EVA, 10]]);
+});
+
+test('una lista «completa» posterior cuyos porcentajes no suman 100 no borra a los demás socios', () => {
+  const r = L.fusionarPartes([
+    { socios_despues: [{ nombre: ANA, pct: 60 }, { nombre: LUIS, pct: 30 }, { nombre: EVA, pct: 10 }] },
+    { socios_despues: [{ nombre: EVA, pct: 20 }] }
+  ], 45);
+  assert.deepEqual(r.socios_despues.map((x) => [x.nombre, x.pct]), [[ANA, 60], [LUIS, 30], [EVA, 20]]);
+  // Una completa que suma 100 sí manda
+  const r2 = L.fusionarPartes([{ socios_despues: [{ nombre: ANA, pct: 100 }] }, { socios_despues: [{ nombre: LUIS, pct: 50 }, { nombre: EVA, pct: 50 }] }], 45);
+  assert.deepEqual(r2.socios_despues.map((x) => x.nombre), [LUIS, EVA]);
+});
+
+test('cupo: bajar el tope deja terminar lo que está dentro y no deja entrar más hasta estar por debajo', async () => {
+  const c = L.cupo(4), s = await Promise.all([c.tomar(), c.tomar(), c.tomar(), c.tomar()]);
+  c.limitar(2);
+  let entro = false; const p = c.tomar().then((f) => { entro = true; return f; });
+  s[0](); s[1](); await new Promise((r) => setTimeout(r, 5));
+  assert.equal(entro, false, 'con 2 dentro y tope 2 no entra nadie');
+  s[2](); const f = await p; assert.equal(entro, true);
+  f(); s[3]();
+  assert.equal(c.libres, 2);
+});

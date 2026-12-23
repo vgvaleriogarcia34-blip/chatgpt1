@@ -228,6 +228,8 @@
       for (let i = 0; ; i++) {
         try {
           const r = await P().api('/mapa/' + encodeURIComponent(empServidor) + '/ia', { method: 'POST', body: cuerpo });
+          // Respuesta vacía (la conexión se cortó después del latido): como sin conexión, se repite con la misma clave
+          if (!r || typeof r !== 'object') throw Object.assign(new Error('Respuesta vacía'), { code: 'red' });
           if (r && r.fallo) throw Object.assign(new Error(r.error || 'Error del servidor (' + r.fallo + ')'), { status: r.fallo, body: r });
           cnt.poner(r.cuota);
           return r;
@@ -291,6 +293,8 @@
     const conIA = !!(pl && pl.mode === 'server' && pl.serverInfo && pl.serverInfo.ia);
     A.sample = conIA ? crearSample(A.empresaServidor, A.contador) : null;
     if (conIA && !A.cuotaInicial) A.contador.refrescar();
+    // Cuántas escrituras y consultas de IA a la vez (lo decide el servidor: MAPA_LECTURAS_A_LA_VEZ y MAPA_IA_A_LA_VEZ)
+    if (conIA) { try { const r = await pl.api('/mapa/' + encodeURIComponent(A.empresaServidor) + '/ia'); if (r && r.lectura) A.lecturaCfg = r.lectura; if (r && r.cuota && !A.cuotaInicial) A.contador.poner(r.cuota); } catch (e) { /* valores por defecto */ } }
     return { empresa: A.empresa, db, sample: A.sample, mcp: null };
   };
   // Otras empresas de la cuenta que ya tienen mapa (para ofrecerlas en el mapa vacío)
