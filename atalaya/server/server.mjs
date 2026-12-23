@@ -12,6 +12,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { instalarCuentas } from './cuentas.mjs';
 
 const env = process.env;
 const num = (k, d) => (env[k] != null && env[k] !== '' && !isNaN(+env[k]) ? +env[k] : d);
@@ -419,6 +420,8 @@ const emailOk = (e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e);
 function access(u) {
   if (!u) return { ok: false, motivo: 'sin-sesion' };
   if (u.estado === 'bloqueado') return { ok: false, motivo: 'bloqueado' };
+  // Persona que solo entra en cuentas de otros (cuenta con roles, server/cuentas.mjs): su propio usuario no abre nada
+  if (u.soloMiembro) return { ok: false, motivo: 'miembro' };
   // Cuenta de demostración: acceso pagado sin vencimiento mientras DEMO_PASSWORD esté puesta (ver configurarDemo)
   if (u.demo) return u.demoInactiva ? { ok: false, motivo: 'bloqueado' } : { ok: true, motivo: 'pagado' };
   if (u.pagado && (!u.venceAcceso || Date.parse(u.venceAcceso) > Date.now())) return { ok: true, motivo: 'pagado' };
@@ -3470,6 +3473,9 @@ async function manejar(req, res) {
       if (!isAdmin(req)) return send(res, 401, { error: 'Entre con la contraseña de administración' });
     } else if (!r.opts.public) {
       if (!u) return send(res, 401, { error: 'Inicie sesión' });
+      // Cuenta con roles: con otra cuenta en X-Atalaya-Cuenta, la pertenencia, el papel, la empresa y el módulo se comprueban
+      // en server/cuentas.mjs antes de tocar nada (sin la cabecera, todo sigue igual)
+      if (!r.opts.miembro && CUENTAS.ajena(req, u)) return send(res, 200, await CUENTAS.actuar(req, res, body, u, r, url));
       if (!r.opts.noAccess && !access(u).ok) return send(res, 402, { error: 'Su acceso necesita activarse' });
     }
     const out = await r.fn(req, res, body, u, url.pathname.match(r.re));
@@ -3655,6 +3661,9 @@ route('POST', /^\/api\/me\/demo\/vista$/, async (req, res, body, u) => {
   if (body.plan !== u.plan) restablecerDemo(u, `vista ${NOMBRE_PLAN[body.plan]} elegida en la aplicación`, req, body.plan);
   return { user: pub(u) };
 });
+
+// Cuenta con roles (miembros de una cuenta y copia visible para el cliente): server/cuentas.mjs
+const CUENTAS = instalarCuentas({ route, D, getDb: () => db, fallo, anotarActividad, newResetToken, sendMail, access, uid, emailOk, now, APP_URL, env, ipDe, save });
 
 const server = http.createServer((req, res) => {
   if (cerrando) res.setHeader('Connection', 'close');

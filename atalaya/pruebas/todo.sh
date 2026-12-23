@@ -19,7 +19,7 @@ suite() {
 }
 sintaxis() {
   local mal=0
-  for f in server/server.mjs server/generar-semilla-demo.mjs js/*.js js/*/*.js pruebas/*.mjs pruebas/*/*.mjs; do
+  for f in server/server.mjs server/cuentas.mjs server/generar-semilla-demo.mjs js/*.js js/*/*.js pruebas/*.mjs pruebas/*/*.mjs; do
     node --check "$f" || { echo "Sintaxis: $f"; mal=1; }
   done
   return $mal
@@ -32,6 +32,7 @@ suite "Servidor: lectura de escrituras con fallos de la IA (streaming, reintento
 suite "Servidor: qué abre cada plan (Mapa societario, Grupos, Consultora, Profesional, Esencial, demostración)" node --test pruebas/servidor-planes.test.mjs
 suite "Servidor: créditos extra de IA (solo por encima de las cuotas, devolución, demostración, administración, compra apagada, aviso de Stripe)" node --test pruebas/servidor-creditos.test.mjs
 suite "Servidor: IA cubierta por Atalaya (sin cuotas ni créditos, tope en euros, solo administración, nunca la demostración) y registro de costes de IA" node --test pruebas/servidor-ia-cubierta.test.mjs
+suite "Servidor: cuenta con roles (miembros por papel, empresa y módulo; copia visible para el cliente; sin fugas entre cuentas, empresas ni de lo interno; revocación inmediata; 409 entre dos consultores)" node --test pruebas/servidor-cuentas-roles.test.mjs
 suite "Servidor: parada ordenada (SIGTERM en un despliegue: lo que está en curso termina, se guarda y sale; con tope de espera)" node --test pruebas/servidor-apagado.test.mjs
 suite "Navegador: humo de todos los mundos y navegación" node pruebas/navegador/humo.mjs
 suite "Navegador: Mapa societario de principio a fin" node pruebas/navegador/mapa.mjs
