@@ -48,6 +48,7 @@ suite "Navegador: crear el mapa sin cortes (sin conexión: reintento, mensaje ll
 suite "Navegador: lectura rápida (8 escrituras, 3 escaneadas largas: varias a la vez, partes a la vez, tope de consultas, más rápida que una tras otra)" node pruebas/navegador/mapa-lectura-rapida.mjs
 suite "Navegador: lectura con fallos (IA saturada, corte del proxy sin cobrar dos veces, respuesta cortada, parte rechazada que se reintenta sola, cesión en un anexo, cuota exacta, registro)" node pruebas/navegador/mapa-lectura-fallos.mjs
 suite "Navegador: carpeta de la empresa (primer acceso, reparto por destino, cartera, plan Mapa, demostración, 390 px)" node pruebas/navegador/carpeta-empresa.mjs
+suite "Navegador: Documentación con Google Drive simulado (entrada única, carpeta y archivos con drive.file, documento de Google exportado, al volver solo lo cambiado, «Añadir archivos nuevos», «Comprobar la carpeta» sin token, desconectar, sin token en el servidor, política de contenidos, Drive pendiente sin configurar, plan Mapa y demostración)" node pruebas/navegador/documentacion-drive.mjs
 suite "Navegador: créditos extra de IA (saldo, historial, aviso de límite con y sin compra, contador del mapa, administración)" node pruebas/navegador/creditos.mjs
 if [ -n "${CAPTURAS:-}" ]; then suite "Capturas en $CAPTURAS" node pruebas/navegador/capturas.mjs "$CAPTURAS"; fi
 echo

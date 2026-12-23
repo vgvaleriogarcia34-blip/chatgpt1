@@ -267,6 +267,25 @@ Una cuenta para enseñar Atalaya 360° en reuniones y ferias, con empresas ficti
 - [ ] En el gestor de usuarios sale con la insignia «Demostración» y no suma en «Cuotas al mes».
 - Pruebas: `prueba-demo.mjs` (servidor, con Stripe, SMTP, HubSpot y Anthropic falsos) y `ui-demo.js` (navegador, 1440 y 390 px).
 
+## 5 quater. Documentación en Google Drive (carpeta de la empresa en la nube)
+
+Sin estas variables, la entrada «Documentación» funciona con carpetas del ordenador y archivos añadidos a mano, y el botón de Google Drive dice «Pendiente de activar por la administración». La administración ve un aviso hasta que se activa.
+
+**Qué permiso se pide y qué supone.** Solo `https://www.googleapis.com/auth/drive.file` (no sensible: no exige la evaluación de seguridad de pago de Google). Con este permiso Google abre a Atalaya solo los archivos que el usuario elige en la ventana de Google (Google Picker). Elegir una carpeta da acceso a la carpeta, no a lo que tiene dentro. Por eso la conexión se hace en dos pasos: el usuario elige la carpeta y, dentro de ella, marca los archivos. Al abrir Atalaya se comprueba si alguno de esos archivos ha cambiado (solo metadatos) y se avisa; los archivos que se añadan después a la carpeta hay que marcarlos con «Añadir archivos nuevos de la carpeta». El token de Google se queda en la pestaña del navegador (una hora como mucho); el servidor solo guarda ids, nombres, huellas y el reparto, y rechaza cualquier documento que lleve un token.
+
+Pasos en [Google Cloud Console](https://console.cloud.google.com/) con la cuenta de Google de la empresa:
+
+- [ ] **Proyecto.** Crear un proyecto nuevo (por ejemplo «Atalaya 360»). Anotar el **número del proyecto** (Panel del proyecto → «Información del proyecto» → «Número del proyecto»; son solo cifras).
+- [ ] **APIs.** «APIs y servicios» → «Biblioteca»: habilitar **Google Drive API** y **Google Picker API**.
+- [ ] **Pantalla de consentimiento** («Google Auth Platform» → «Marca» / «Pantalla de consentimiento de OAuth»): tipo de usuario **Externo**; nombre de la aplicación «Atalaya 360°»; correo de asistencia: `soporte@<dominio-de-la-empresa>` (un buzón de la empresa, no uno personal); dominio autorizado `businessavance.es`; enlaces a `https://app.businessavance.es/privacidad.html` y `https://app.businessavance.es/condiciones.html`. En «Acceso a los datos» («Ámbitos»), añadir solo `.../auth/drive.file`. Publicar la aplicación («En producción»): con un permiso no sensible, Google no pide verificación de seguridad; mientras esté «En pruebas», solo entran los usuarios de prueba que se añadan.
+- [ ] **ID de cliente OAuth.** «Credenciales» → «Crear credenciales» → «ID de cliente de OAuth» → tipo **Aplicación web**. «Orígenes de JavaScript autorizados»: `https://app.businessavance.es` (solo el origen: sin barra final ni ruta). No hacen falta URI de redirección (Atalaya usa el modelo de token de Google Identity Services). Copiar el ID de cliente (`<número>-….apps.googleusercontent.com`).
+- [ ] **Clave de API del selector.** «Credenciales» → «Crear credenciales» → «Clave de API». Restricciones: «Sitios web» con `https://app.businessavance.es/*` y `https://docs.google.com/*` (lo recomienda Google para el selector); «Restringir clave» a **Google Picker API** y **Google Drive API**.
+- [ ] **Variables en Coolify** (servicio de Atalaya → «Environment Variables»; no son secretos, pero no se escriben en el código): `GOOGLE_CLIENT_ID` (el ID de cliente), `GOOGLE_PICKER_API_KEY` (la clave de API) y `GOOGLE_APP_ID` (el número del proyecto; si falta, se toma del principio del ID de cliente). Volver a desplegar.
+- [ ] **Comprobar.** `https://app.businessavance.es/api/health` debe enseñar `"google": { "clientId": …, "pickerKey": …, "appId": … }`. En el panel de administración desaparece el aviso de Drive pendiente. Con una cuenta de prueba: «Documentación» → «Conectar una carpeta de Google Drive» → elegir una carpeta → marcar dos o tres archivos (uno de ellos un documento de Google) → «Empezar». Cambiar uno de los archivos en Drive, cerrar la pestaña y volver a entrar en Atalaya: debe salir «Un documento nuevo o modificado…».
+- Política de contenidos: con Google configurado, el servidor añade `https://accounts.google.com` y `https://apis.google.com` a `script-src`, `https://www.googleapis.com`, `https://content.googleapis.com` y `https://accounts.google.com` a `connect-src`, y `https://docs.google.com` y `https://accounts.google.com` a `frame-src`. Sin Google configurado, ninguno.
+- Límites de Google: un documento, una hoja o una presentación de Google se exportan a PDF o Excel hasta 10 MB.
+- Si el navegador no deja comprobar la carpeta sin un clic (Google pide confirmar o bloquea la ventana), Atalaya enseña «Comprobar la carpeta» en lugar de abrir ventanas solas.
+
 ## 6. Otros
 
 - [ ] Las librerías externas (Three.js, lectura de Excel y PDF) se cargan de cdnjs: comprobar que el servidor no las bloquea.

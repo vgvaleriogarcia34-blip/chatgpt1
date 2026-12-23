@@ -2250,8 +2250,14 @@ const conectarDrive=()=>conectarCon(()=>AC().conectarDrive(toast));
 async function actualizarCarpeta(){
   const motivo=carpetaBloqueada();if(motivo){toast(motivo);return null}
   const C=cfgCarpeta();if(!C.tipo){abrirCarpeta();return null}
+  const antes=JSON.stringify(C.archivos||[]);
   let L;try{L=await AC().listar(C,empCarpeta(),toast)}catch(e){toast('No se ha podido leer la carpeta: '+(e.message||e));return null}
-  if(!L)return null;return procesarCarpeta(L)}
+  if(!L)return null;
+  // Drive: lo elegido en el selector se suma a la conexión (ids y nombres)
+  if(C.tipo==='drive'&&JSON.stringify(C.archivos||[])!==antes)await cfgCarpetaGuardar({archivos:C.archivos});
+  return procesarCarpeta(L)}
+async function anadirDriveMapa(){let r;try{r=await AC().anadirDrive(cfgCarpeta(),toast)}catch(e){toast(e.message||String(e));return}if(!r)return;
+  await cfgCarpetaGuardar({archivos:r.conexion.archivos});return procesarCarpeta(r.lista)}
 async function procesarCarpeta(L){
   const C=cfgCarpeta();
   // Registro común de la empresa: lo que otro mundo ya cargó no vuelve a entrar; una escritura que la carpeta de la empresa dejó
@@ -2287,7 +2293,10 @@ function abrirCarpeta(){
   const C=cfgCarpeta(),blq=carpetaBloqueada(),g=GCFG(),hay=!!C.tipo;
   const bAct=h('button',{class:'btn oro',type:'button',id:'carpetaActualizar',disabled:!!blq,onclick:()=>{$('#dlg').close();actualizarCarpeta()}},'Actualizar');
   const bLocal=h('button',{class:hay?'btn':'btn oro',type:'button',id:'carpetaLocal',disabled:!!blq,onclick:()=>{$('#dlg').close();conectarLocal()}},hay?'Cambiar por una carpeta de este ordenador':'Conectar una carpeta de este ordenador');
-  const bDrive=g?h('button',{class:'btn',type:'button',id:'carpetaDrive',disabled:!!blq,onclick:()=>{$('#dlg').close();conectarDrive()}},hay&&C.tipo==='drive'?'Cambiar de carpeta de Google Drive':'Conectar una carpeta de Google Drive'):null;
+  const bDrive=g?h('button',{class:'btn',type:'button',id:'carpetaDrive',disabled:!!blq,onclick:()=>{$('#dlg').close();conectarDrive()}},hay&&C.tipo==='drive'?'Cambiar de carpeta de Google Drive':'Conectar una carpeta de Google Drive')
+    :h('button',{class:'btn',type:'button',id:'carpetaDrivePend',disabled:true,'aria-disabled':'true','data-ayuda':'La administración de Atalaya tiene que activar Google Drive. Mientras tanto, use una carpeta de este ordenador o añada los archivos a mano.'},'Google Drive: pendiente de activar por la administración');
+  const bDriveMas=g&&hay&&C.tipo==='drive'?h('button',{class:'btn',type:'button',id:'carpetaDriveAnadir',disabled:!!blq,'data-ayuda':'Abre la carpeta en la ventana de Google para marcar los archivos que ha añadido después. Atalaya solo puede abrir los que usted marca.',onclick:()=>{$('#dlg').close();anadirDriveMapa()}},'Añadir archivos nuevos de la carpeta'):null;
+  const bDoc=CE()&&!blq?h('button',{class:'btn',type:'button',id:'carpetaDocumentacion','data-ayuda':'Abre la Documentación de la empresa: la misma carpeta para todos los mundos, lo nuevo y adónde ha ido cada archivo.',onclick:()=>{$('#dlg').close();CE().panel(empCarpeta(),{alCerrar:()=>{}})}},'Documentación de la empresa'):null;
   const bDes=hay?h('button',{class:'btn',type:'button',id:'carpetaDesconectar',onclick:async()=>{if(!confirm('¿Desconectar la carpeta? Lo ya leído se queda en el mapa.'))return;await AC().olvidar(empCarpeta());await db.doc('config/carpeta').set({});await log('Carpeta desconectada');$('#dlg').close();toast('Carpeta desconectada')}},'Desconectar'):null;
   const R=C.resultado;
   $('#dlgCuerpo').replaceChildren(h('div',{class:'modal-txt',id:'carpetaPanel'},h('div',{class:'eyebrow',text:'Documentos del mapa · '+GRP.nombre}),h('h2',{class:'cola-tit',text:hay?'Carpeta conectada':'Conectar la carpeta del grupo'}),
@@ -2297,9 +2306,10 @@ function abrirCarpeta(){
     R&&R.no_reconocidos&&R.no_reconocidos.length?h('p',{class:'nota',text:'No reconocidos (no son escrituras ni cuentas; se saltan): '+R.no_reconocidos.join(', ')}):null,
     R&&R.otros&&R.otros.length?h('p',{class:'nota',id:'carpetaOtros',text:(soloMapaPlan()?'No incluido en su plan (su plan solo abre el Mapa societario): ':'Para otros mundos: ')+R.otros.join(', ')}):null,
     CE()&&!soloMapaPlan()?h('p',{class:'nota',text:'Es la carpeta de la empresa: la misma que alimenta los demás mundos. El mapa toma de ella las escrituras; las cuentas, los listados, la plantilla y las transcripciones se reparten con «Actualizar desde la carpeta» en la cartera, en Origen de datos o en la Documentación de la auditoría.'}):null,
-    h('div',{class:'fila'},hay?bAct:null,bLocal,bDrive,bDes),
+    h('p',{class:'nota',id:'carpetaPriv',text:'Atalaya solo ve la carpeta y los archivos que usted elige, y solo los lee.'}),
+    h('div',{class:'fila'},hay?bAct:null,bDriveMas,bLocal,bDrive,bDes,bDoc),
     !window.showDirectoryPicker?h('p',{class:'nota',text:'Su navegador no permite recordar una carpeta: en cada actualización tendrá que elegirla de nuevo.'}):null,
-    C.tipo==='drive'?h('p',{class:'nota',text:'Con Google Drive se pide el permiso mínimo (solo los archivos que usted elige o que Atalaya abre); el acceso se queda en este navegador.'}):null,
+    C.tipo==='drive'?h('p',{class:'nota',text:'Con Google Drive se pide el permiso mínimo: Atalaya solo puede abrir los archivos que usted marca en la ventana de Google. Los que añada después a la carpeta, márquelos con «Añadir archivos nuevos de la carpeta». El acceso se queda en este navegador, nunca en el servidor.'}):null,
     h('h3',{text:'Archivos sueltos'}),h('p',{class:'nota',text:'También puede añadir escrituras sin carpeta, eligiéndolas o arrastrándolas a la página.'}),
     h('div',{class:'fila'},h('button',{class:'btn',type:'button',id:'carpetaSueltos',onclick:()=>{$('#dlg').close();elegirFichero({})}},'Añadir archivos'))));
   if(!$('#dlg').open)$('#dlg').showModal()}

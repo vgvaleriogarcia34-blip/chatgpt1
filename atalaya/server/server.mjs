@@ -1107,11 +1107,16 @@ async function webhookStripe(req, res) {
    su worker, lectura de Excel, html2pdf), las fuentes de Google, la API de Claude con clave propia (conexiones.js) y los
    blob: de vídeo, PDF y calendario. Los scripts en línea de cada página se autorizan por su hash, página a página. */
 const CDN = 'https://cdnjs.cloudflare.com';
-/* Carpeta de Google Drive del Mapa societario: apagada salvo que existan GOOGLE_CLIENT_ID y GOOGLE_PICKER_API_KEY (son datos
-   públicos del cliente OAuth y del selector, no secretos). Solo entonces se publican en /api/health y la política de
-   contenidos admite los orígenes de Google (inicio de sesión, selector y API de Drive). */
-const GOOGLE_DRIVE = process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_PICKER_API_KEY ? { clientId: process.env.GOOGLE_CLIENT_ID, pickerKey: process.env.GOOGLE_PICKER_API_KEY } : null;
-const G_SCRIPT = GOOGLE_DRIVE ? ' https://accounts.google.com https://apis.google.com' : '', G_CONNECT = GOOGLE_DRIVE ? ' https://www.googleapis.com' : '', G_FRAME = GOOGLE_DRIVE ? ' https://docs.google.com https://accounts.google.com' : '';
+/* Documentación en Google Drive (carpeta de la empresa): apagada salvo que existan GOOGLE_CLIENT_ID y GOOGLE_PICKER_API_KEY
+   (son datos públicos del cliente OAuth y del selector, no secretos). GOOGLE_APP_ID es el número del proyecto de Google Cloud
+   (el selector lo usa para que los archivos elegidos queden abiertos a esta aplicación con el permiso drive.file); si falta,
+   se toma del principio del identificador del cliente («<número>-….apps.googleusercontent.com»). Solo con Google configurado
+   se publican en /api/health y la política de contenidos admite los orígenes de Google: accounts.google.com (inicio de sesión
+   y token, script y ventana), apis.google.com (cargador del selector), docs.google.com (marco del selector),
+   www.googleapis.com y content.googleapis.com (API de Drive). El token de Google nunca llega al servidor. */
+const G_APP = process.env.GOOGLE_APP_ID || ((String(process.env.GOOGLE_CLIENT_ID || '').match(/^(\d{6,})-/) || [])[1] || null);
+const GOOGLE_DRIVE = process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_PICKER_API_KEY ? { clientId: process.env.GOOGLE_CLIENT_ID, pickerKey: process.env.GOOGLE_PICKER_API_KEY, appId: G_APP } : null;
+const G_SCRIPT = GOOGLE_DRIVE ? ' https://accounts.google.com https://apis.google.com' : '', G_CONNECT = GOOGLE_DRIVE ? ' https://www.googleapis.com https://content.googleapis.com https://accounts.google.com' : '', G_FRAME = GOOGLE_DRIVE ? ' https://docs.google.com https://accounts.google.com' : '';
 const csp = (hashes) => [
   "default-src 'self'", `script-src 'self' ${CDN}${G_SCRIPT}${hashes && hashes.length ? ' ' + hashes.join(' ') : ''}`, `worker-src 'self' blob: ${CDN}`,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", "font-src 'self' data: https://fonts.gstatic.com", "img-src 'self' data: blob:",
@@ -2034,6 +2039,7 @@ function mapaRuta(ruta) {
 }
 const mapaLeerAcceso = (u) => { if (access(u).motivo === 'bloqueado') throw fallo(402, 'Su acceso está suspendido'); };
 // Escribe varios documentos de una empresa de una vez (null borra), con los límites comprobados antes de tocar nada
+const TOKEN_RX = /"(access_token|refresh_token|id_token|oauthToken|tokenGoogle)"\s*:|"ya29\.[\w-]{10,}/;
 function mapaEscribir(u, emp, docs) {
   const pref = mapaPref(emp), t = D.tamanos(u.id), entradas = Object.entries(docs);
   let empBytes = 0, empDocs = 0;
@@ -2045,6 +2051,8 @@ function mapaEscribir(u, emp, docs) {
     if (v === null) { if (antes) { empBytes -= antes; cuenta -= antes; empDocs--; } listos.push([k, null]); continue; }
     if (typeof v !== 'object' || Array.isArray(v)) throw fallo(400, 'Documento no válido');
     const j = JSON.stringify(v), b = Buffer.byteLength(j);
+    // Ningún token de acceso (de Google u otro) se guarda en el servidor: la conexión de la carpeta solo lleva ids y nombres
+    if (TOKEN_RX.test(j)) throw fallo(400, 'Un documento no puede llevar tokens de acceso.');
     if (b > MAPA_MAX_DOC) throw fallo(413, `Un documento del mapa ocupa ${mb(b)} y el máximo es ${mb(MAPA_MAX_DOC)}.`);
     empBytes += b - antes; cuenta += b - antes; if (!antes) empDocs++;
     listos.push([k, v, j]);

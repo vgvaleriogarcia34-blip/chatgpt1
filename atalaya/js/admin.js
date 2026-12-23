@@ -827,6 +827,7 @@
   function notaPanel() {
     const avisos = [];
     const sinFactor = !(estado.acceso && estado.acceso.hayFactor);
+    if (P.serverInfo && !P.serverInfo.google) avisos.push('Google Drive está pendiente de activar: la Documentación de cada empresa solo admite carpetas del ordenador y archivos sueltos. Para activarlo, cree el proyecto de Google Cloud y ponga GOOGLE_CLIENT_ID, GOOGLE_PICKER_API_KEY y GOOGLE_APP_ID en el servidor (PUESTA-EN-MARCHA.md, «Documentación en Google Drive»).');
     if (estado.stripe && !estado.stripe.webhook) avisos.push('Stripe está configurado sin STRIPE_WEBHOOK_SECRET: los pagos no activarán el acceso solos.');
     $('#modeNote').innerHTML = (sinFactor ? '<div class="alert warn seg-aviso" style="margin-bottom:8px"><span><b>La administración entra solo con contraseña.</b> Registre una llave de acceso (Face ID, huella o PIN) o active un segundo factor: así, quien conozca la contraseña no podrá entrar.</span><button class="btn solid small" type="button" id="segIr">Configurar ahora</button></div>' : '') + avisos.map((t) => `<div class="alert warn" style="margin-bottom:8px">${esc(t)}</div>`).join('') + `<p class="small muted" style="margin:0">${estado.nombre ? `Ha entrado como <b>${esc(estado.nombre)}</b>. ` : ''}Cobro: ${estado.stripe ? `Stripe (${estado.stripe.precios.length} precios)` : 'manual (enlaces de pago y «Registrar pago»)'} · Avisos al equipo por correo: ${estado.avisos ? 'sí' : 'no (AVISOS_EMAIL y SMTP)'}.</p>`;
     if ($('#segIr')) $('#segIr').onclick = () => seguridadDialog();

@@ -1236,7 +1236,10 @@
       // La carpeta de la empresa, la acción clave: todo lo de la empresa desde una carpeta (en la demostración y en la empresa
       // modelo se ve, pero no se conecta)
       const CE = A.carpetaEmpresa, blqC = CE ? CE.bloqueo('principal') : 'No disponible en esta página.';
-      const opCarpeta = () => (CE ? `<button type="button" class="pa-op pa-clave" data-ini="carpeta"${blqC ? ' disabled aria-disabled="true"' : ''}><b>Conectar la carpeta de la empresa</b><small>${blqC ? escH(blqC) : 'Elija la carpeta donde guarda sus documentos (cuentas, listados, escrituras, plantilla…). Atalaya los lee y lleva cada uno a su sitio; antes de cargar nada verá qué ha encontrado y adónde va.'}</small></button>` : '');
+      // Documentación: la carpeta en este ordenador o en Google Drive (si la administración lo ha activado)
+      const gD = !!(window.AtalayaCarpeta && window.AtalayaCarpeta.google());
+      const opCarpeta = () => (CE ? `<button type="button" class="pa-op pa-clave" data-ini="carpeta"${blqC ? ' disabled aria-disabled="true"' : ''}><b>Conectar la carpeta de la empresa</b><small>${blqC ? escH(blqC) : 'Documentación: elija la carpeta donde guarda sus documentos (cuentas, listados, escrituras, plantilla…). Atalaya solo ve lo que usted elige, lo lee y lleva cada archivo a su sitio; antes de cargar nada verá qué ha encontrado y adónde va.'}</small></button>
+        <button type="button" class="pa-op pa-drive" data-ini="drive"${blqC || !gD ? ' disabled aria-disabled="true"' : ''} data-ayuda-dentro data-ayuda="${gD ? 'Elija en Google la carpeta de la empresa y, dentro, los archivos. Atalaya solo ve lo que usted elige.' : 'La administración de Atalaya tiene que activar Google Drive. Mientras tanto, use una carpeta de este ordenador.'}"><b>Sus documentos están en Google Drive</b><small>${blqC ? escH(blqC) : gD ? 'Conecte la carpeta de Google Drive: al abrir Atalaya se comprueba qué ha cambiado.' : 'Google Drive: pendiente de activar por la administración.'}</small></button>` : '');
       const lim = P.limiteEmpresas(), grupo = !!(PLANES[(P.user && P.user.plan) || ''] || {}).grupo;
       const ops = lim > 1
         ? `<button type="button" class="pa-op pa-clave" data-ini="cliente"><b>${grupo ? 'Dar de alta su primera sociedad' : 'Dar de alta su primer cliente'}</b><small>${grupo ? 'Su ficha (holding o filial y participación) y, después, su carpeta de documentos o sus cuentas: cada sociedad con sus datos por separado.' : 'Su ficha y, después, su carpeta de documentos, sus cuentas o la transcripción de la primera sesión. Cada cliente con sus datos por separado y sin datos de ejemplo.'}</small></button>
@@ -1255,11 +1258,11 @@
       document.body.appendChild(back);
       const bs = Array.from(back.querySelectorAll('[data-ini]'));
       bs.forEach((b) => b.onclick = async () => {
-        if (b.dataset.ini === 'carpeta') {
+        if (b.dataset.ini === 'carpeta' || b.dataset.ini === 'drive') {
           // El selector de carpetas necesita el gesto del usuario: se abre antes de guardar nada
-          if (blqC) return;
+          if (blqC || (b.dataset.ini === 'drive' && !gD)) return;
           ponerAct('principal');
-          let r = null; try { r = await CE.conectar('principal', 'local'); } catch (e) { P.toast(e.message || String(e), 6000); }
+          let r = null; try { r = await CE.conectar('principal', b.dataset.ini === 'drive' ? 'drive' : 'local'); } catch (e) { P.toast(e.message || String(e), 6000); }
           if (!r) return;
           bs.forEach((x) => { x.disabled = true; });
           await P.primerAcceso.elegir('carpeta');

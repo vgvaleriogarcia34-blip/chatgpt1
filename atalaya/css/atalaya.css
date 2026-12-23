@@ -1558,6 +1558,19 @@ body.arch-on .ar-cab + :is(#ivHero, #msHero, #lbHero):not(.ar-plegada) { margin-
 
 /* Carpeta de la empresa (js/carpeta-empresa.js): panel, resumen por destino y control compacto */
 .ce-card { width: min(780px, 100%); }
+.ce-priv { margin: 0 0 10px; padding: 8px 10px; border-left: 3px solid var(--accent, #c9f24d); background: rgba(255, 255, 255, 0.03); border-radius: 6px; }
+.ce-drive-nota { margin: 6px 0; }
+.ce-reparto { margin: 10px 0; border: 1px solid var(--line-strong); border-radius: 10px; padding: 8px 12px; }
+.ce-reparto summary { cursor: pointer; font-weight: 600; }
+.ce-reparto-l { display: grid; gap: 6px; margin-top: 8px; max-height: 260px; overflow: auto; }
+.ce-rep { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 2px 12px; overflow-wrap: anywhere; }
+.ce-rep[data-rep="no-reconocido"] { opacity: 0.8; }
+.doc-entrada { display: inline-flex; align-items: center; gap: 6px; margin-right: 8px; white-space: nowrap; position: relative; }
+.doc-ent-i { font-size: 1rem; line-height: 1; }
+.doc-ent-n { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent, #c9f24d); color: #111; font-size: 0.72rem; font-weight: 700; }
+.doc-aviso { position: fixed; right: 16px; bottom: 16px; z-index: 900; width: min(420px, calc(100vw - 32px)); padding: 12px 14px; border: 1px solid var(--accent, #c9f24d); border-radius: 12px; box-shadow: 0 10px 30px #0008; }
+.doc-aviso p { margin: 0 0 8px; overflow-wrap: anywhere; }
+@media (max-width: 720px) { .doc-ent-t { display: none; } .doc-entrada { padding-left: 8px; padding-right: 8px; margin-right: 4px; } .ce-rep { grid-template-columns: 1fr; } }
 .ce-card .ce-x { position: absolute; top: 12px; right: 12px; }
 .ce-t { margin: 0; padding-right: 36px; }
 .ce-p { margin: 0; }
