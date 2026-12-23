@@ -1765,8 +1765,8 @@ function pintarCola(forzar){
     if(it.estado==='aplicada'&&it.escId)ac.push(btn('Ver páginas',()=>verEscritura(it.escId,1),null,'Abre las páginas de esta escritura guardadas en Atalaya, con el pasaje de cada hallazgo subrayado.'));
     else if(it.ana&&it.file)ac.push(btn('Ver la escritura',()=>visorDialogo(fuenteCola(it),1),null,'Abre el documento aquí mismo, página a página, para comprobar que es el que busca. No gasta IA ni cambia nada.'));
     const info=[it.tipo==='cuentas'?'cuentas: se leen una a una con «Leer las cuentas»':'',it.sinArchivo?'leída en otra sesión: vuelva a añadir el archivo para ver y guardar sus páginas':'',it.ctx.archivo?(it.ctx.archivo.prev?'modificado en la carpeta':'nuevo en la carpeta'):'',a?`${a.paginas} ${a.paginas===1?'página':'páginas'} · ${a.tipo==='imagen'?'imagen':a.conTexto?'PDF con texto':'PDF escaneado'}`:'',(r&&r.fecha)||it.fecha?'fecha '+fechaEs((r&&r.fecha)||it.fecha):'fecha por leer',r?(r.tipo||'escritura')+' · '+(r.sociedad||'sociedad sin nombre'):(it.constitucion?'parece una constitución':''),['pendiente','preparando'].includes(it.estado)&&a&&ia?`≈ ${costeDe(it)} consultas`:''].filter(Boolean).join(' · ');
-    return h('li',{class:'cola-it','data-estado':it.estado,'data-nombre':it.nombre},h('div',{class:'cola-n'},h('b',{text:it.nombre}),h('span',{class:'nota',text:info}),h('span',{class:'cola-paso',text:pasoCola(it,ia)}),it.error?h('span',{class:'nota cola-err',text:it.error}):null),h('span',{class:'chip '+CHIP_COLA[it.estado],text:ESTADO_COLA[it.estado]}),h('div',{class:'cola-ac'},ac))};
-  hijos(c,h('div',{class:'eyebrow',text:'Documentación · '+(GRP.nombre||'grupo')}),h('h2',{class:'cola-tit',text:'Escrituras para leer'}),
+    const li=h('li',{class:'cola-it','data-estado':it.estado,'data-nombre':it.nombre},h('div',{class:'cola-n'},h('b',{text:it.nombre}),h('span',{class:'nota',text:info}),h('span',{class:'cola-paso',text:pasoCola(it,ia)}),it.error?h('span',{class:'nota cola-err',text:it.error}):null),h('span',{class:'chip '+CHIP_COLA[it.estado],text:ESTADO_COLA[it.estado]}),h('div',{class:'cola-ac'},ac));li._it=it;return li};
+  repintarCola(c,h('div',{class:'eyebrow',text:'Documentación · '+(GRP.nombre||'grupo')}),h('h2',{class:'cola-tit',text:'Escrituras para leer'}),
     h('ol',{class:'cola-pasos',id:'colaPasos'},
       h('li',{},h('b',{text:'Añadir. '}),'Cada archivo se abre en su navegador para contar sus páginas y sacar su texto. Todavía no se lee con IA ni se cambia nada. Puede abrirlo con «Ver la escritura».'),
       h('li',{},h('b',{text:'Leer. '}),'«Leer todas» envía a la IA todas las páginas de cada escritura, varias escrituras a la vez y por fecha (la constitución primero). Las largas se leen por partes, también a la vez; verá qué páginas se están leyendo. Si la IA está saturada o se corta la conexión, se reintenta sola. La que no se puede leer se marca con el motivo y se sigue con las demás.'),
@@ -1781,6 +1781,36 @@ function pintarCola(forzar){
     h('ol',{class:'cola-lista',id:'colaLista'},COLA.map(fila)),
     cajaCabecera(true));
 }
+/* La cola se repinta muy a menudo mientras se lee (cada parte que empieza o termina). Repintar es cambiar solo lo que
+   cambia: lo que queda igual (los botones de cada escritura, la lista, los textos fijos) sigue siendo el mismo elemento.
+   Si se sustituyera, un clic que pilla un repintado entre pulsar y soltar se perdería, y el foco del teclado también. */
+function repintarCola(c,...k){
+  // (Solo se conserva lo que pintó la propia cola: lo de otra vista, como el borrador, tiene otros botones aunque se parezca)
+  const nuevos=k.flat().filter(x=>x!=null&&x!==false&&x!==''),viejos=sinAyudas(c.children).map(x=>x._cola?x:null);
+  const L=nuevos.map((n,i)=>{const o=viejos[i];n._cola=true;
+    if(n.id==='colaLista'){const ol=viejos.find(x=>x&&x.id==='colaLista');if(ol){fundirFilas(ol,n);return ol}return n}
+    // (La caja de la cabecera tiene un desplegable y botones que dependen de la propuesta: se pinta siempre de nuevo)
+    return o&&n.id!=='cabPropCola'&&igualQue(o,n)?o:n});
+  colocarHijos(c,L)}
+// Los «?» de ayuda los pone ayuda.js junto a cada control con data-ayuda: no cuentan al comparar lo pintado con lo nuevo
+const sinAyudas=L=>[...L].filter(x=>!x.classList.contains('ayuda-q'));
+function igualQue(o,n){if(o.tagName!==n.tagName)return false;const x=o.cloneNode(true);x.querySelectorAll('.ayuda-q').forEach(q=>q.remove());return x.isEqualNode(n)}
+// Cada fila es de su escritura: se conserva si es la misma escritura y, si algo cambia dentro (el paso, el estado), se
+// cambia solo eso; los botones que siguen igual (p. ej. «Ver la escritura» cuando empieza a leerse) no se sustituyen
+function fundirFilas(ol,nueva){
+  const porIt=new Map(sinAyudas(ol.children).filter(x=>x._it).map(x=>[x._it,x]));
+  colocarHijos(ol,[...nueva.children].map(n=>{const o=porIt.get(n._it);return o?fundirEn(o,n,2):n}))}
+function fundirEn(o,n,hondo){
+  if(igualQue(o,n))return o;if(!hondo||o.tagName!==n.tagName)return n;
+  const libres=sinAyudas(o.children),dentro=[...n.childNodes].map(x=>{if(x.nodeType!==1)return x;
+    const i=libres.findIndex(y=>igualQue(y,x)),j=i<0?libres.findIndex(y=>y.tagName===x.tagName&&y.className===x.className&&y.children.length&&x.children.length):-1;
+    if(i>=0)return libres.splice(i,1)[0];if(j>=0)return fundirEn(libres.splice(j,1)[0],x,hondo-1);return x});
+  [...o.attributes].forEach(a=>{if(!n.hasAttribute(a.name))o.removeAttribute(a.name)});[...n.attributes].forEach(a=>{if(o.getAttribute(a.name)!==a.value)o.setAttribute(a.name,a.value)});
+  colocarHijos(o,dentro);return o}
+// Deja en «el» exactamente esos hijos, en ese orden, sin mover los que ya están en su sitio (cada control conservado, con su «?»)
+function colocarHijos(el,L0){
+  const L=L0.flatMap(x=>x._ayudaQ&&x._ayudaQ.parentNode===el?[x,x._ayudaQ]:[x]),quedan=new Set(L);[...el.childNodes].forEach(x=>{if(!quedan.has(x))x.remove()});
+  L.forEach((x,i)=>{const y=el.childNodes[i];if(y!==x)el.insertBefore(x,y||null)})}
 function pintarMini(){const m=$('#colaMini');if(!m)return;const n=k=>COLA.filter(x=>x.estado===k).length;m.textContent=`Cola: ${n('pendiente')+n('preparando')} en cola · ${n('leyendo')} leyendo · ${n('propuesta')} leídas sin aplicar · ${n('aplicada')} aplicadas`}
 function saltar(it){it.estado='saltada';guardarLectura(it);registrarArchivo(it,'saltado');colaVista=null;log(`Escritura saltada sin aplicar: «${it.nombre}»`);siguiente()}
 function siguiente(){const it=COLA.find(x=>x.estado==='propuesta');if(it)revisar(it);else{colaVista=null;pintarCola()}}

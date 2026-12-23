@@ -132,8 +132,8 @@ try {
 
   await T.paso('una parte que la IA no quiere leer: motivo llano, lo leído guardado y «Reintentar» solo para esa parte', async () => {
     afirmar(await estado(p, RECH) === 'error', 'estado: ' + await estado(p, RECH));
-    // Al terminar se abre el borrador del mapa; la escritura que no se pudo leer se ve en la cola
-    if (await p.$('#colaVolver')) await p.click('#colaVolver');
+    // Al terminar se abre el borrador del mapa (se pinta después de simularlo); la escritura que no se pudo leer se ve en la cola
+    await p.click('#colaVolver');
     await p.waitForSelector(`#colaLista .cola-it[data-nombre="${RECH}"]`, { timeout: 20000 });
     const fila = await p.textContent(`#colaLista .cola-it[data-nombre="${RECH}"]`);
     afirmar(fila.includes('La IA no ha querido leer las páginas 41–44') && fila.includes('Lo leído (2 de 3 partes) está guardado') && fila.includes('«Reintentar» lee solo esas páginas'), 'fila: ' + fila);
@@ -146,6 +146,9 @@ try {
     rechazo = false;
     await p.click(`#colaLista .cola-it[data-nombre="${RECH}"] .cola-ac button:has-text("Reintentar")`);
     await p.waitForFunction((n) => (window.A360.cola().find((y) => y.nombre === n) || {}).estado === 'propuesta', RECH, { timeout: 60000 });
+    // El estado cambia antes de que la lectura se guarde y la cola se pinte: se espera a la cola ya pintada y sin lectura en marcha
+    await p.waitForSelector(`#colaLista .cola-it[data-nombre="${RECH}"][data-estado="propuesta"]`, { timeout: 20000 });
+    await p.waitForSelector('#colaProgreso', { state: 'detached', timeout: 20000 });
     const nuevas = de(RECH).slice(antes);
     afirmar(nuevas.length === 1 && nuevas[0].parte.k === 3, 'al reintentar solo se lee la parte 3: ' + nuevas.map((x) => x.parte.k).join());
     const r = (await lectura(p, RECH)).r;
