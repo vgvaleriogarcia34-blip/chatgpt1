@@ -80,9 +80,15 @@ try {
   await p.click('#vacioGrupoGuardar');
   await p.waitForFunction(() => document.querySelector('#titMapa em') && document.querySelector('#titMapa em').textContent.includes('Grupo Alba'), null, { timeout: 10000 });
 
-  // La 4.ª y la 7.ª consultas de IA se quedan sin cuota (429), como cuando se acaba la IA del día
-  let consultas = 0, con429 = true;
-  await p.route('**/api/mapa/principal/ia', (ruta) => { consultas++; if (con429 && (consultas === 4 || consultas === 7)) return ruta.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ error: 'Ha llegado al límite diario de IA de su cuenta (prueba).', cuota: 'cuenta-dia', creditos: 0, necesarios: 2 }) }); return ruta.continue(); });
+  // La IA se queda sin cuota (429), como cuando se acaba la IA del día: desde la 4.ª consulta y, al seguir, desde la 3.ª
+  // de la nueva tanda (se leen varias a la vez: una vez agotada, toda consulta recibe 429 hasta pulsar «Seguir leyendo»)
+  let consultas = 0, con429 = true, agotada = false, seguido = false, tras = 0;
+  await p.route('**/api/mapa/principal/ia', (ruta) => {
+    consultas++;
+    if (con429 && !agotada && (consultas === 4 || (seguido && ++tras === 3))) agotada = true;
+    if (con429 && agotada) return ruta.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ error: 'Ha llegado al límite diario de IA de su cuenta (prueba).', cuota: 'cuenta-dia', creditos: 0, necesarios: 2 }) });
+    return ruta.continue();
+  });
 
   await T.paso('ocho escrituras: «Leer todas» con la estimación total (lectura, borrador y líneas a corregir)', async () => {
     const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('#vacioSubir')]);
@@ -97,9 +103,10 @@ try {
     await nadaEscrito(p, 'antes de leer');
   });
 
-  await T.paso('«Leyendo k de 7»; sin IA a mitad: pausa con el aviso y lo leído guardado', async () => {
+  await T.paso('«Leyendo 3 escrituras a la vez · k de 7 leídas»; sin IA a mitad: pausa con el aviso y lo leído guardado', async () => {
     await p.click('#colaEmpezar');
-    await p.waitForFunction(() => /^Leyendo 2 de 7$/.test((document.querySelector('#colaProgresoTxt') || {}).textContent || ''), null, { timeout: 20000 });
+    // Varias escrituras a la vez (antes, una tras otra: «Leyendo 2 de 7»)
+    await p.waitForFunction(() => /^Leyendo [23] escrituras a la vez · [0-2] de 7 leídas$/.test((document.querySelector('#colaProgresoTxt') || {}).textContent || ''), null, { timeout: 20000 });
     await capt(p, 'progreso-1440.png');
     await a390(p, 'progreso-390.png', 'progreso a 390 px');
     await p.waitForSelector('#colaPausa', { timeout: 30000 });
@@ -116,6 +123,7 @@ try {
   });
 
   await T.paso('«Seguir leyendo» no vuelve a leer nada; la IA se acaba otra vez y faltan 2', async () => {
+    agotada = false; seguido = true;
     await p.click('#colaSeguir');
     await p.waitForFunction(() => /faltan 2 escrituras/.test((document.querySelector('#colaPausa') || {}).textContent || ''), null, { timeout: 30000 });
     const L = lecturas();

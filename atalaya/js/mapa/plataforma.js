@@ -90,8 +90,8 @@
      Un fallo de red (el navegador no recibe respuesta: «Failed to fetch») o una pasarela sin el servidor detrás (502, 503
      o 504, o un 404 sin JSON, sin un error de Atalaya en el cuerpo, como durante un despliegue) no se enseña tal cual. Las lecturas y las
      escrituras de documentos (PUT y DELETE de un documento: repetirlas da lo mismo) se reintentan solas con esperas
-     crecientes; si sigue sin haber conexión, el error lleva code «red» y un mensaje llano. Las consultas de IA no se
-     repiten solas (gastan cuota): se avisa con el mismo mensaje. A.esperarServidor() espera a que /api/health responda. */
+     crecientes; si sigue sin haber conexión, el error lleva code «red» y un mensaje llano. Las consultas de IA se repiten
+     con la misma clave, que el servidor reconoce (no se cobran dos veces): ver crearSample. A.esperarServidor() espera a que /api/health responda. */
   const MSG_RED = 'No hay conexión con el servidor de Atalaya. Sus datos no se han perdido: vuelva a intentarlo en un momento.';
   // (Atalaya siempre responde JSON con «error»: un 404 sin cuerpo JSON es el proxy, sin la ruta del servidor detrás)
   const esRed = (e) => !!e && (e.code === 'red' || e.name === 'TypeError' || (((e.status >= 502 && e.status <= 504) || e.status === 404) && !(e.body && e.body.error)));
@@ -191,25 +191,53 @@
     const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(bmp, 0, 0, cv.width, cv.height);
     return cv.toDataURL('image/jpeg', calidad).split(',')[1];
   }
+  // Las páginas que ya llegan como JPEG en base64 ({ media_type, data }, las de las escrituras) se mandan tal cual: no se
+  // vuelven a dibujar ni a comprimir
   async function imagenes(lista) {
+    const hechas = lista.every((b) => b && typeof b.data === 'string' && b.media_type);
+    if (hechas && lista.reduce((a, x) => a + x.data.length, 0) < 10 * 1024 * 1024) return lista.map((b) => ({ media_type: b.media_type, data: b.data }));
+    const blobs = await Promise.all(lista.map(async (b) => (b && typeof b.data === 'string' ? (await fetch('data:' + b.media_type + ';base64,' + b.data)).blob() : b)));
     for (const [lado, cal] of [[1600, 0.72], [1300, 0.6], [1000, 0.5]]) {
       const out = [];
-      for (const b of lista) out.push({ media_type: 'image/jpeg', data: await aJpeg(b, lado, cal) });
+      for (const b of blobs) out.push({ media_type: 'image/jpeg', data: await aJpeg(b, lado, cal) });
       if (out.reduce((a, x) => a + x.data.length, 0) < 10 * 1024 * 1024) return out;
     }
-    throw new Error('Las páginas pesan demasiado para leerlas de una vez. Suba el documento en varias partes.');
+    throw Object.assign(new Error('Las páginas pesan demasiado para leerlas de una vez. Suba el documento en varias partes.'), { motivo: 'peso' });
   }
+  /* Reintentos de la IA del mapa. Cada consulta lleva una clave: si se repite (porque la respuesta se perdió por un corte de
+     red o del proxy), el servidor devuelve la primera sin llamar otra vez a la IA ni cobrarla dos veces. Se repite sola:
+     · sin conexión o el proxy sin el servidor detrás (esRed);
+     · la IA saturada o sin respuesta (503 y 502 del servidor con motivo «saturada» o «sin_respuesta»: el servidor ya
+       devolvió la cuota de ese intento).
+     Nunca se repite un 429 de la cuota de Atalaya ni un error de la consulta (400, 413, 422). Esperas: window.A360_ESPERAS_IA
+     en las pruebas; si no, 4 y 15 s. La consulta pide «latido» (ver conLatido en el servidor): un error que llega cuando la
+     respuesta ya había empezado viene en el cuerpo ({ fallo: código }) y se trata igual que con su código. */
+  const esperasIA = () => (Array.isArray(window.A360_ESPERAS_IA) ? window.A360_ESPERAS_IA : [4000, 15000]);
+  const iaPasajera = (e) => !!e && (e.status === 503 || e.status === 502) && !!e.body && ['saturada', 'sin_respuesta'].includes(e.body.motivo);
+  let nClave = 0;
+  const nuevaClave = () => 'c' + Date.now().toString(36) + (++nClave).toString(36) + Math.random().toString(36).slice(2, 8);
+  A.iaPasajera = iaPasajera;
   function crearSample(empServidor, cnt) {
     async function llamar(entrada, opts, json) {
       opts = opts || {};
-      const body = { tier: opts.modelTier === 'complex' ? 'complex' : '', json, tarea: opts.tarea || '' };
+      const body = { tier: opts.modelTier === 'complex' ? 'complex' : '', json, tarea: opts.tarea || '', clave: opts.clave || nuevaClave(), latido: true };
       if (Array.isArray(entrada)) body.messages = entrada.map((m) => ({ role: m.role, content: typeof m.content === 'string' ? m.content : (m.content || []).map((x) => x.text || '').join('\n') }));
       else body.prompt = String(entrada || '');
       if (opts.images && opts.images.length) body.images = await imagenes(opts.images);
-      // Sin reintento automático: una consulta que llegó al servidor ya gasta cuota aunque la respuesta se pierda
-      const r = await conRed(() => P().api('/mapa/' + encodeURIComponent(empServidor) + '/ia', { method: 'POST', body: JSON.stringify(body) }), false);
-      cnt.poner(r.cuota);
-      return r;
+      const cuerpo = JSON.stringify(body), esperas = esperasIA();
+      for (let i = 0; ; i++) {
+        try {
+          const r = await P().api('/mapa/' + encodeURIComponent(empServidor) + '/ia', { method: 'POST', body: cuerpo });
+          if (r && r.fallo) throw Object.assign(new Error(r.error || 'Error del servidor (' + r.fallo + ')'), { status: r.fallo, body: r });
+          cnt.poner(r.cuota);
+          return r;
+        } catch (e) {
+          const red = esRed(e), otra = (red || iaPasajera(e)) && i < esperas.length;
+          if (!otra) throw red ? errorRed(e) : e;
+          if (opts.alReintentar) { try { opts.alReintentar({ intento: i + 1, red, error: e }); } catch (x) { /* nada */ } }
+          await dormir(esperas[i]);
+        }
+      }
     }
     const f = async (entrada, opts) => { const r = await llamar(entrada, opts, false); if (opts && opts.onText) { try { opts.onText({ text: r.text }); } catch (e) { /* nada */ } } return { text: r.text }; };
     f.json = async (entrada, opts) => (await llamar(entrada, opts, true)).datos;

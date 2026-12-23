@@ -20,6 +20,8 @@ function texto(body) {
 }
 function respuesta(body) {
   const t = texto(body);
+  // Arreglo de una respuesta sin JSON legible: devuelve el JSON que haya en la respuesta citada
+  if (/Convierte esta respuesta en el JSON/i.test(t)) { const m = t.slice(t.indexOf('RESPUESTA:') + 10), a = m.indexOf('{'), z = m.lastIndexOf('}'); return a >= 0 && z > a ? m.slice(a, z + 1) : '{}'; }
   if (/escritura notarial/i.test(t)) return JSON.stringify(PROPUESTA_ESCRITURA);
   if (/cuentas anuales de una sociedad/i.test(t)) return JSON.stringify(CUENTAS);
   // Escucha de la auditoría integral: una lectura «descuidada» que cita tanto al consultor como a la empresa, para comprobar
@@ -44,19 +46,72 @@ function respuesta(body) {
   return 'Respuesta de prueba del asistente: sin datos reales.';
 }
 
+/* Respuesta de /v1/messages como la de la API: JSON entero o, si la petición lleva «stream: true», eventos SSE (message_start,
+   content_block_*, message_delta con el uso final y message_stop). «fallo» (opcional) simula un problema de la API:
+   · { status, tipo }: error HTTP (529 overloaded_error, 500 api_error, 429 rate_limit_error…) con el cuerpo de error de la API
+   · 'colgar': no responde nunca (en streaming, abre el flujo y se queda callado)
+   · 'corte': corta la conexión (en streaming, a mitad del texto)
+   · 'max_tokens': la respuesta se queda a medias (stop_reason max_tokens)
+   · 'prosa': el JSON va entre texto y una valla de código
+   · 'rechazo': stop_reason refusal, sin texto
+   · 'sin-json': texto sin JSON
+   · 'sin-uso': respuesta sin «usage» */
+export function responderMensaje(req, res, body, text, fallo, n) {
+  const modelo = body.model || 'modelo-prueba', id = 'msg_prueba_' + n, cab = { 'request-id': 'req_prueba_' + n };
+  if (fallo && typeof fallo === 'object' && fallo.status) {
+    res.writeHead(fallo.status, Object.assign({ 'Content-Type': 'application/json' }, cab));
+    return res.end(JSON.stringify({ type: 'error', error: { type: fallo.tipo || 'api_error', message: 'Error simulado de prueba' } }));
+  }
+  if (fallo === 'colgar' && !body.stream) return; // la petición se queda sin respuesta
+  if (fallo === 'corte' && !body.stream) return req.socket.destroy();
+  let stop = 'end_turn';
+  if (fallo === 'max_tokens') { text = text.slice(0, Math.max(5, Math.floor(text.length / 2))); stop = 'max_tokens'; }
+  else if (fallo === 'prosa') text = 'Aquí tiene el JSON pedido:\n```json\n' + text + '\n```\nQuedo a su disposición.';
+  else if (fallo === 'rechazo') { text = ''; stop = 'refusal'; }
+  else if (fallo === 'sin-json') text = 'No he podido leer bien estas páginas.';
+  const usage = { input_tokens: Math.ceil(JSON.stringify(body).length / 4), output_tokens: Math.ceil(text.length / 4) };
+  if (!body.stream) {
+    res.writeHead(200, Object.assign({ 'Content-Type': 'application/json' }, cab));
+    return res.end(JSON.stringify(Object.assign({ id, type: 'message', role: 'assistant', model: modelo, content: text || stop !== 'refusal' ? [{ type: 'text', text }] : [], stop_reason: stop, stop_sequence: null }, fallo === 'sin-uso' ? {} : { usage })));
+  }
+  res.writeHead(200, Object.assign({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' }, cab));
+  const ev = (t, d) => res.write(`event: ${t}\ndata: ${JSON.stringify(Object.assign({ type: t }, d))}\n\n`);
+  ev('message_start', { message: { id, type: 'message', role: 'assistant', model: modelo, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: usage.input_tokens, output_tokens: 1 } } });
+  if (fallo === 'colgar') return; // flujo abierto y callado
+  ev('content_block_start', { index: 0, content_block: { type: 'text', text: '' } });
+  ev('ping', {});
+  const trozos = text.match(/[\s\S]{1,400}/g) || [];
+  trozos.forEach((t, i) => { if (fallo === 'corte' && i >= trozos.length / 2) return; ev('content_block_delta', { index: 0, delta: { type: 'text_delta', text: t } }); });
+  if (fallo === 'corte') return setTimeout(() => req.socket.destroy(), 20);
+  ev('content_block_stop', { index: 0 });
+  ev('message_delta', { delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: usage.output_tokens } });
+  ev('message_stop', {});
+  res.end();
+}
+
+/* API simulada común. Además de responder, permite a la prueba:
+   · fallar(lista): las próximas consultas fallan en ese orden (ver responderMensaje); null deja pasar una
+   · espera: milisegundos de espera antes de responder (número o función de la petición) */
 export function arrancarAnthropicFalso() {
-  const peticiones = [];
+  const peticiones = [], fallos = [];
+  const ctl = { espera: 0 };
   const srv = http.createServer((req, res) => {
     let b = ''; req.on('data', (c) => { b += c; });
     req.on('end', () => {
       if (req.method === 'GET' && req.url === '/__peticiones') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(peticiones)); }
       if (req.method !== 'POST' || !req.url.startsWith('/v1/messages')) { res.writeHead(404); return res.end('{}'); }
       let body = {}; try { body = JSON.parse(b || '{}'); } catch (e) { /* vacío */ }
-      peticiones.push({ url: req.url, model: body.model, system: body.system, messages: body.messages, output_config: body.output_config });
-      const text = respuesta(body);
-      res.writeHead(200, { 'Content-Type': 'application/json', 'request-id': 'req_prueba' });
-      res.end(JSON.stringify({ id: 'msg_prueba_' + peticiones.length, type: 'message', role: 'assistant', model: body.model || 'modelo-prueba', content: [{ type: 'text', text }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: Math.ceil(b.length / 4), output_tokens: Math.ceil(text.length / 4) } }));
+      const fallo = fallos.length ? fallos.shift() : null;
+      peticiones.push({ url: req.url, model: body.model, system: body.system, messages: body.messages, output_config: body.output_config, stream: !!body.stream, max_tokens: body.max_tokens, fallo });
+      const text = respuesta(body), n = peticiones.length;
+      const ms = typeof ctl.espera === 'function' ? ctl.espera(body) : ctl.espera;
+      setTimeout(() => responderMensaje(req, res, body, text, fallo, n), ms || 0);
     });
   });
-  return new Promise((resolve) => srv.listen(0, '127.0.0.1', () => resolve({ url: `http://127.0.0.1:${srv.address().port}`, peticiones, cerrar: () => new Promise((r) => srv.close(r)) })));
+  return new Promise((resolve) => srv.listen(0, '127.0.0.1', () => resolve({
+    url: `http://127.0.0.1:${srv.address().port}`, peticiones, ctl,
+    fallar: (lista) => { fallos.push(...lista); },
+    vaciar: () => { fallos.length = 0; },
+    cerrar: () => { srv.closeAllConnections(); return new Promise((r) => srv.close(r)); }
+  })));
 }

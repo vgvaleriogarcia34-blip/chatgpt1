@@ -20,8 +20,21 @@ function iaCara() {
       let body = {}; try { body = JSON.parse(b || '{}'); } catch (e) { /* vacío */ }
       pedidas.push(body.model);
       const raro = /MODELO_RARO/.test(b), fechado = /MODELO_FECHADO/.test(b);
+      const modelo = raro ? 'modelo-sin-precio-prueba' : fechado ? body.model + '-20261201' : body.model, uso = { input_tokens: 1000000, output_tokens: 1000, cache_creation_input_tokens: 10, cache_read_input_tokens: 20 };
+      if (body.stream) {
+        // En streaming (la lectura del mapa), el mismo uso: la entrada y la caché en message_start; la salida, en message_delta
+        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'request-id': 'req_prueba' });
+        const ev = (t, d) => res.write(`event: ${t}\ndata: ${JSON.stringify(Object.assign({ type: t }, d))}\n\n`);
+        ev('message_start', { message: { id: 'msg_prueba', type: 'message', role: 'assistant', model: modelo, content: [], stop_reason: null, stop_sequence: null, usage: Object.assign({}, uso, { output_tokens: 1 }) } });
+        ev('content_block_start', { index: 0, content_block: { type: 'text', text: '' } });
+        ev('content_block_delta', { index: 0, delta: { type: 'text_delta', text: '{"ok":true}' } });
+        ev('content_block_stop', { index: 0 });
+        ev('message_delta', { delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: uso.output_tokens } });
+        ev('message_stop', {});
+        return res.end();
+      }
       res.writeHead(200, { 'Content-Type': 'application/json', 'request-id': 'req_prueba' });
-      res.end(JSON.stringify({ id: 'msg_prueba', type: 'message', role: 'assistant', model: raro ? 'modelo-sin-precio-prueba' : fechado ? body.model + '-20261201' : body.model, content: [{ type: 'text', text: '{"ok":true}' }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 1000000, output_tokens: 1000, cache_creation_input_tokens: 10, cache_read_input_tokens: 20 } }));
+      res.end(JSON.stringify({ id: 'msg_prueba', type: 'message', role: 'assistant', model: modelo, content: [{ type: 'text', text: '{"ok":true}' }], stop_reason: 'end_turn', stop_sequence: null, usage: uso }));
     });
   });
   return new Promise((r) => srv.listen(0, '127.0.0.1', () => r({ url: `http://127.0.0.1:${srv.address().port}`, pedidas, cerrar: () => new Promise((x) => srv.close(x)) })));

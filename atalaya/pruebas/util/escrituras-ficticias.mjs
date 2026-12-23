@@ -7,9 +7,13 @@
 //    lectura de una escritura y nombra un «Archivo:» de la tabla, devuelve su propuesta; si no, lo mismo que la simulada común.
 //    Si la entrada de la tabla es una función, se llama en cada consulta con { parte, texto, imagenes } (parte: la parte de
 //    una lectura por partes, { k, de, desde, hasta, total }, o null si la escritura se lee de una vez) y devuelve la propuesta.
-//    Cada petición queda en «peticiones» con su archivo, imágenes, parte y el texto enviado.
+//    Cada petición queda en «peticiones» con su archivo, imágenes, parte y el texto enviado (y «t0» y «t1», cuándo llegó y
+//    cuándo se respondió, para medir cuántas van a la vez). Responde en streaming si se pide (como la API).
+//    tabla.__espera: milisegundos antes de responder (número, o función de la petición: { archivo, imagenes, parte, texto }).
+//    tabla.__fallo: función de la petición que devuelve un fallo simulado (ver responderMensaje en anthropic-falso.mjs) o null.
 import http from 'node:http';
 import zlib from 'node:zlib';
+import { responderMensaje } from './anthropic-falso.mjs';
 
 const ALTO = 842, ANCHO = 595, X0 = 50, Y0 = 780, PASO = 15, CUERPO = 11;
 const esc = (t) => t.replace(/[()\\]/g, (c) => '\\' + c);
@@ -69,18 +73,19 @@ export function arrancarIAEscrituras(tabla) {
       const t = texto(body), arch = (t.match(/Archivo: (.+?)\.\n/) || [])[1];
       const imagenes = (body.messages || []).flatMap((m) => Array.isArray(m.content) ? m.content.filter((x) => x.type === 'image') : []).length;
       const pm = t.match(/Parte (\d+) de (\d+): páginas (\d+) a (\d+) de (\d+)/), parte = pm ? { k: +pm[1], de: +pm[2], desde: +pm[3], hasta: +pm[4], total: +pm[5] } : null;
-      peticiones.push({ archivo: arch || null, imagenes, escritura: /escritura notarial/i.test(t), parte, texto: t });
+      const pet = { archivo: arch || null, imagenes, escritura: /escritura notarial/i.test(t) && !/Convierte esta respuesta en el JSON/i.test(t), parte, texto: t, stream: !!body.stream, max_tokens: body.max_tokens, t0: Date.now(), t1: null, fallo: null };
+      peticiones.push(pet);
       let out;
-      if (/Revisa la clasificación/i.test(t) && tabla.__revisar) out = JSON.stringify(tabla.__revisar(JSON.parse(t.slice(t.indexOf('HALLAZGOS:') + 10))));
+      if (/Convierte esta respuesta en el JSON/i.test(t)) { const m = t.slice(t.indexOf('RESPUESTA:') + 10); const a = m.indexOf('{'), z = m.lastIndexOf('}'); out = a >= 0 && z > a ? m.slice(a, z + 1) : '{}'; }
+      else if (/Revisa la clasificación/i.test(t) && tabla.__revisar) out = JSON.stringify(tabla.__revisar(JSON.parse(t.slice(t.indexOf('HALLAZGOS:') + 10))));
       else if (/escritura notarial/i.test(t)) out = JSON.stringify(typeof tabla[arch] === 'function' ? tabla[arch]({ parte, texto: t, imagenes }) : tabla[arch] || { sociedad: null, resumen: 'Sin datos.' });
       else if (/SOLO JSON|Devuelve SOLO/i.test(t)) out = '{}';
       else out = 'Respuesta de prueba del asistente: sin datos reales.';
-      const lento = tabla.__espera || 0;
-      setTimeout(() => {
-        res.writeHead(200, { 'Content-Type': 'application/json', 'request-id': 'req_prueba' });
-        res.end(JSON.stringify({ id: 'msg_prueba_' + peticiones.length, type: 'message', role: 'assistant', model: body.model || 'modelo-prueba', content: [{ type: 'text', text: out }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: Math.ceil(b.length / 4), output_tokens: Math.ceil(out.length / 4) } }));
-      }, lento);
+      pet.fallo = tabla.__fallo ? tabla.__fallo(pet) || null : null;
+      const lento = typeof tabla.__espera === 'function' ? tabla.__espera(pet) : tabla.__espera || 0;
+      res.on('close', () => { pet.t1 = Date.now(); });
+      setTimeout(() => responderMensaje(req, res, body, out, pet.fallo, peticiones.length), lento);
     });
   });
-  return new Promise((resolve) => srv.listen(0, '127.0.0.1', () => resolve({ url: `http://127.0.0.1:${srv.address().port}`, peticiones, cerrar: () => new Promise((r) => srv.close(r)) })));
+  return new Promise((resolve) => srv.listen(0, '127.0.0.1', () => resolve({ url: `http://127.0.0.1:${srv.address().port}`, peticiones, cerrar: () => { srv.closeAllConnections(); return new Promise((r) => srv.close(r)); } })));
 }

@@ -25,8 +25,10 @@ sintaxis() {
   return $mal
 }
 suite "Sintaxis de todos los JS" sintaxis
+suite "Lectura por partes: unión igual que la lectura seguida (cabecera, socios con cesiones en anexos, administración, hallazgos), orden indiferente, lectura a medias anterior y cupos" node --test pruebas/lectura-partes.test.mjs
 suite "Escucha: quién es quién (sin navegador: lectura, papeles y lectura de Claude filtrada)" node --test pruebas/escucha-roles.test.mjs
 suite "Servidor: /api/mapa (aislamiento, tamaño, cuota, IA simulada)" node --test pruebas/servidor-mapa.test.mjs
+suite "Servidor: lectura de escrituras con fallos de la IA (streaming, reintentos sin cobrar dos veces, respuesta cortada, JSON con texto, rechazo, flujo callado, clave repetida, latido, cuota 429 intacta, registro)" node --test pruebas/servidor-mapa-lectura.test.mjs
 suite "Servidor: qué abre cada plan (Mapa societario, Grupos, Consultora, Profesional, Esencial, demostración)" node --test pruebas/servidor-planes.test.mjs
 suite "Servidor: créditos extra de IA (solo por encima de las cuotas, devolución, demostración, administración, compra apagada, aviso de Stripe)" node --test pruebas/servidor-creditos.test.mjs
 suite "Servidor: IA cubierta por Atalaya (sin cuotas ni créditos, tope en euros, solo administración, nunca la demostración) y registro de costes de IA" node --test pruebas/servidor-ia-cubierta.test.mjs
@@ -43,6 +45,8 @@ suite "Navegador: carpeta conectada del Mapa societario (local y Google Drive si
 suite "Navegador: lectura en bloque del Mapa societario (Leer todas, pausa sin IA, borrador único, Crear el mapa, líneas a corregir, 390 px)" node pruebas/navegador/mapa-bloque.mjs
 suite "Navegador: lectura completa de escrituras largas (por partes, sin perder nada, pausa sin releer), estado de cada escritura, ayuda «?» y costes de IA" node pruebas/navegador/mapa-lectura-completa.mjs
 suite "Navegador: crear el mapa sin cortes (sin conexión: reintento, mensaje llano, seguir sin duplicar), «Ver el mapa», gestión interna automática y lectura por partes" node pruebas/navegador/mapa-crear.mjs
+suite "Navegador: lectura rápida (8 escrituras, 3 escaneadas largas: varias a la vez, partes a la vez, tope de consultas, más rápida que una tras otra)" node pruebas/navegador/mapa-lectura-rapida.mjs
+suite "Navegador: lectura con fallos (IA saturada, corte del proxy sin cobrar dos veces, respuesta cortada, parte rechazada que se reintenta sola, cesión en un anexo, cuota exacta, registro)" node pruebas/navegador/mapa-lectura-fallos.mjs
 suite "Navegador: carpeta de la empresa (primer acceso, reparto por destino, cartera, plan Mapa, demostración, 390 px)" node pruebas/navegador/carpeta-empresa.mjs
 suite "Navegador: créditos extra de IA (saldo, historial, aviso de límite con y sin compra, contador del mapa, administración)" node pruebas/navegador/creditos.mjs
 if [ -n "${CAPTURAS:-}" ]; then suite "Capturas en $CAPTURAS" node pruebas/navegador/capturas.mjs "$CAPTURAS"; fi

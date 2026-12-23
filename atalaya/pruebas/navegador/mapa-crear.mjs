@@ -4,7 +4,9 @@
 //    guardado se reintenta, después se espera al servidor y, si no vuelve, la creación se para con un mensaje llano (nunca
 //    «Failed to fetch»), sin llevar a la revisión con IA como si el mapa existiera. Al volver la conexión, «Seguir creando el
 //    mapa» continúa donde se paró y el mapa queda igual que el de una creación sin cortes: nada duplicado.
-//  · Sin conexión durante la lectura con IA: la lectura se pone en pausa (no marca las escrituras como ilegibles) y sigue.
+//  · Sin conexión durante la lectura con IA (el servidor no responde y no vuelve tras los reintentos automáticos): la
+//    lectura se pone en pausa (no marca las escrituras como ilegibles) y sigue. Un corte suelto se reintenta solo (ver
+//    mapa-lectura-fallos.mjs).
 //  · Al terminar: «El mapa está creado», «Ver el mapa» (con su «?») abre la pestaña Mapa con las sociedades dibujadas, y las
 //    pestañas de gestión interna (datos, lo que falta, foto de las estrategias, líneas a corregir) se preparan solas, sin IA.
 //    La revisión con IA es opcional y no hace falta para ver el mapa. 1440 y 390 px sin desplazamiento horizontal.
@@ -75,7 +77,7 @@ async function huella(p) {
 }
 async function preparar(p, correo) {
   // Reintentos y espera al servidor cortos para la prueba (en la aplicación: 0,5 + 1,5 + 3,5 + 7 s y hasta 90 s)
-  await p.addInitScript(() => { window.A360_ESPERAS_RED = [60, 120, 240]; window.A360_ESPERA_SERVIDOR = 1500; });
+  await p.addInitScript(() => { window.A360_ESPERAS_RED = [60, 120, 240]; window.A360_ESPERA_SERVIDOR = 1500; window.A360_ESPERAS_IA = [60, 120]; });
   await alta(p, correo);
   await p.goto('/mapa.html');
   await p.waitForSelector('#vacioPasoGrupo', { timeout: 15000 });
@@ -161,15 +163,16 @@ try {
   // ---------- Sin conexión: en la lectura (pausa) y a mitad de «Crear el mapa» (seguir sin duplicar) ----------
   const { pagina: q, errores: errQ } = await nuevaPagina(nav, S.url);
   await preparar(q, 'crear-cortes@example.com');
-  // Lectura: la 3.ª consulta de IA recibe un 502 sin cuerpo (lo que da el proxy cuando el servidor se está reiniciando).
+  // Lectura: desde la 3.ª consulta de IA, un 502 sin cuerpo (lo que da el proxy cuando el servidor se está reiniciando)
+  // hasta que se pulsa «Seguir leyendo»: los reintentos automáticos no bastan y la lectura se pone en pausa.
   // Creación: 1.er corte en la primera página de la sociedad nueva «Inversiones» (después de crearla y antes de que la
   // patrimonial la enlace); 2.º corte, al seguir, en el 3.er resumen de escritura (docsoc). Sin conexión, el navegador no
   // recibe respuesta («Failed to fetch»), tampoco de /api/health.
-  let cortado = false, consultasIA = 0, docsocs = 0, intentosCorte = 0, urlCorte = null, invCreada = false;
+  let cortado = false, consultasIA = 0, iaCaida = true, docsocs = 0, intentosCorte = 0, urlCorte = null, invCreada = false;
   const cortes = [(r, u) => invCreada && r.method() === 'PUT' && u.includes('/d/paginas/'), (r, u) => r.method() === 'PUT' && u.includes('/d/docsoc/') && docsocs === 3];
   await q.route('**/api/**', (ruta) => {
     const r = ruta.request(), u = r.url();
-    if (u.includes('/api/mapa/principal/ia') && r.method() === 'POST') { consultasIA++; if (consultasIA === 3) return ruta.fulfill({ status: 502, body: '' }); }
+    if (u.includes('/api/mapa/principal/ia') && r.method() === 'POST') { consultasIA++; if (iaCaida && consultasIA >= 3) return ruta.fulfill({ status: 502, body: '' }); }
     if (!cortado && r.method() === 'PUT' && u.includes('/d/sociedades/') && /"v":\{"id":"[^"]+","nombre":"Cierzo Inversiones/.test(r.postData() || '')) invCreada = true;
     if (!cortado && r.method() === 'PUT' && u.includes('/d/docsoc/')) docsocs++;
     if (!cortado && cortes.length && cortes[0](r, u)) { cortes.shift(); cortado = true; urlCorte = u; intentosCorte = 0; }
@@ -185,6 +188,7 @@ try {
     const c = await q.evaluate(() => window.A360.cola());
     afirmar(!c.some((x) => x.estado === 'error') && c.filter((x) => x.estado === 'pendiente').length === 3, 'cola: ' + JSON.stringify(c));
     const leidas = IA.peticiones.filter((x) => x.escritura).length;
+    iaCaida = false;
     await q.click('#colaSeguir');
     await q.waitForSelector('#colaCrear:not([disabled])', { timeout: 60000 });
     afirmar(IA.peticiones.filter((x) => x.escritura).length === leidas + 3, 'al seguir solo se leen las 3 que faltaban');

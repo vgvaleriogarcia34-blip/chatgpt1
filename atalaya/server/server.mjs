@@ -1428,8 +1428,9 @@ async function conIA(u, funcion, peso, chars, fn, req) {
     apuntar(); // lo que llegó a responder la API se ha gastado, aunque la consulta falle después
     // Créditos: si la consulta falla, por lo que sea, se devuelven (se suma lo cobrado; nunca se vuelve a un saldo anterior)
     if (cargo) { u.creditosIA = r2((+u.creditosIA || 0) + cargo); movCreditos(u, cargo, 'Devolución: la consulta no se completó', { empresa: em, funcion }); save(); }
-    // Si la API no llegó a responder (caída, saturación) la consulta no cuenta
-    if (e.status || /Connection|Timeout/.test((e.constructor && e.constructor.name) || '')) {
+    // Si la API no llegó a responder (caída, saturación) o la respuesta no sirve (e.devolver: sin datos legibles, rechazo,
+    // demasiado larga), la consulta no cuenta: el reintento no se cobra dos veces
+    if (e.status || e.devolver || /Connection|Timeout/.test((e.constructor && e.constructor.name) || '')) {
       d.n -= peso; d.c -= chars; u.iaTotal -= peso;
       if (ue) { ue.mes.n -= peso; ue.mes.c -= chars; ue.dia.n -= peso; ue.dia.c -= chars; }
       save();
@@ -2127,19 +2128,139 @@ route('POST', /^\/api\/mapa\/([\w-]{1,40})\/ia$/, async (req, res, body, u, m) =
   if (!mensajes.length || mensajes[0].role !== 'user' || !mensajes[mensajes.length - 1].content) throw fallo(400, 'Consulta vacía');
   const imgs = Array.isArray(body.images) ? body.images : [];
   if (imgs.length > 20) throw fallo(400, 'Demasiadas imágenes en una consulta (máximo 20 páginas).');
-  const bloques = imgs.map((x) => {
+  const bloques = imgs.map((x, i) => {
     const tipo = String((x && x.media_type) || ''), data = String((x && x.data) || '');
-    if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(tipo) || !/^[A-Za-z0-9+/=]+$/.test(data) || data.length > 6 * 1024 * 1024) throw fallo(400, 'Imagen no válida');
+    if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(tipo) || !/^[A-Za-z0-9+/=]+$/.test(data) || data.length > 6 * 1024 * 1024) throw fallo(400, `La imagen ${i + 1} de esta consulta no es válida (formato o tamaño).`, { motivo: 'imagen', imagen: i + 1 });
     return { type: 'image', source: { type: 'base64', media_type: tipo, data } };
   });
   if (bloques.length) { const ult = mensajes[mensajes.length - 1]; ult.content = [...bloques, { type: 'text', text: ult.content }]; }
   const chars = mensajes.reduce((a, x) => a + (typeof x.content === 'string' ? x.content.length : x.content[x.content.length - 1].text.length), 0) + bloques.length * 5000;
   const params = { system: SYSTEM_MAPA, messages: mensajes, output_config: { effort: complejo ? 'medium' : 'low' } };
-  const r = await conIA(u, 'mapa', pesoMapa(complejo, bloques.length, chars), chars, () => ask(params), req);
-  if (r.stop_reason === 'refusal') throw fallo(422, 'La IA no ha podido responder a esta consulta. Reformúlela o revise el documento.');
-  const text = textOf(r);
-  return Object.assign({ text, cuota: mapaCuota(u, emp) }, json ? { datos: jsonOf(text) } : {});
+  // Misma consulta repetida (el navegador perdió la respuesta: corte de red o del proxy): se espera o se devuelve la primera,
+  // sin llamar otra vez a la IA ni cobrarla dos veces
+  const clave = typeof body.clave === 'string' && /^[\w-]{8,100}$/.test(body.clave) ? `${u.id}|${emp}|${body.clave}` : null;
+  let ent = clave ? MAPA_IA_HECHAS.get(clave) : null;
+  if (ent && ent.hasta < Date.now()) { MAPA_IA_HECHAS.delete(clave); ent = null; }
+  if (!ent) {
+    ent = { prom: conIA(u, 'mapa', pesoMapa(complejo, bloques.length, chars), chars, () => consultaMapa(params, json), req), hasta: Date.now() + 20 * 60e3 };
+    if (clave) { MAPA_IA_HECHAS.set(clave, ent); ent.prom.catch(() => { if (MAPA_IA_HECHAS.get(clave) === ent) MAPA_IA_HECHAS.delete(clave); }); limpiarHechas(); }
+  }
+  const resultado = ent.prom.then((r) => Object.assign({ text: r.text, cuota: mapaCuota(u, emp) }, json ? { datos: r.datos } : {}));
+  return body.latido ? conLatido(req, res, resultado) : resultado;
 }, { maxBody: MAPA_IA_MAX });
+
+/* ---------- Consultas largas de la IA del mapa (lectura de escrituras) ----------
+   · En streaming (el SDK y la documentación lo recomiendan para respuestas largas): la conexión con la API no se queda
+     callada minutos, y un flujo sin eventos durante MAPA_IA_SILENCIO_S (90 s) o que pasa de MAPA_IA_TIEMPO_S (420 s) se corta.
+   · Reintentos propios para lo pasajero (saturación 529, límite de ritmo 429 de la API, 5xx, red, flujo cortado o callado),
+     con esperas MAPA_IA_ESPERAS_MS (3 s y 10 s); el SDK no reintenta por su cuenta. Todo dentro de una sola consulta de la
+     cuota: si al final falla, conIA la devuelve.
+   · Respuesta cortada por el máximo de salida: se repite una vez con MAPA_IA_MAX_TOKENS_REINTENTO (32.000). JSON con texto
+     alrededor o vallas de código: se saca el objeto; si aun así no se lee, una consulta corta pide convertir la respuesta en
+     el JSON (sin volver a mandar las páginas).
+   · Cada fallo deja una línea en el registro del servidor (estado, tipo, duración, intento), sin consulta ni respuesta. */
+const MAPA_IA_TIEMPO = num('MAPA_IA_TIEMPO_S', 420) * 1000;
+const MAPA_IA_SILENCIO = num('MAPA_IA_SILENCIO_S', 90) * 1000;
+const MAPA_IA_ESPERAS = String(env.MAPA_IA_ESPERAS_MS || '3000,10000').split(',').map((x) => +x).filter((x) => x >= 0 && isFinite(x));
+const MAPA_IA_MAX_TOKENS_2 = num('MAPA_IA_MAX_TOKENS_REINTENTO', 32000);
+const MAPA_IA_LATIDO = num('MAPA_IA_LATIDO_MS', 15000);
+const MAPA_IA_HECHAS = new Map();
+function limpiarHechas() {
+  if (MAPA_IA_HECHAS.size < 300) return;
+  const ahora = Date.now();
+  for (const [k, v] of MAPA_IA_HECHAS) if (v.hasta < ahora || MAPA_IA_HECHAS.size > 400) MAPA_IA_HECHAS.delete(k);
+}
+const dormirMs = (ms) => new Promise((r) => setTimeout(r, ms));
+const tipoFalloIA = (e) => (e && e.error && e.error.error && e.error.error.type) || (e && e.sinRespuesta ? 'sin_respuesta' : '') || (e && e.constructor && e.constructor.name) || 'error';
+// Pasajero: saturación, límite de ritmo de la API, 5xx, o la conexión con la API cortada o callada (sin código HTTP)
+const pasajero = (e) => !!e && !Number.isInteger(e.code) && (e.sinRespuesta || !e.status || e.status === 408 || e.status === 409 || e.status === 429 || e.status >= 500);
+async function askFlujo(params, maxTokens) {
+  const c = await claude();
+  if (!c) throw fallo(503, 'La IA no está configurada en el servidor');
+  const body = { model: MODEL, max_tokens: maxTokens || 16000, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default', ...params };
+  const flujo = c.beta.messages.stream(body, { timeout: MAPA_IA_TIEMPO, maxRetries: 0 });
+  let callado = null; const cortar = () => { flujo.sinRespuesta = true; flujo.abort(); };
+  const vigilar = () => { clearTimeout(callado); callado = setTimeout(cortar, MAPA_IA_SILENCIO); };
+  const total = setTimeout(cortar, MAPA_IA_TIEMPO);
+  vigilar(); flujo.on('streamEvent', vigilar);
+  let r;
+  try { r = await flujo.finalMessage(); } catch (e) {
+    if (flujo.sinRespuesta) throw Object.assign(new Error('La IA no ha respondido a tiempo'), { status: 504, sinRespuesta: true });
+    throw e;
+  } finally { clearTimeout(callado); clearTimeout(total); }
+  // El uso es el del mensaje final (el SDK lo junta del flujo): coste y registro como en ask
+  const usd = costeLlamada(r, body);
+  const g = IA_GASTO.getStore(); if (g) g.usd += usd;
+  usoLlamada(g, r, body, usd);
+  return r;
+}
+const sinCobrar = (e) => Object.assign(e, { devolver: true });
+async function consultaMapa(params, json) {
+  let intento = 0, maxTok = 16000, r;
+  for (;;) {
+    const t = Date.now();
+    try { r = await askFlujo(params, maxTok); } catch (e) {
+      const otra = pasajero(e) && intento < MAPA_IA_ESPERAS.length;
+      console.error(`IA del mapa: fallo ${e.status || '-'} ${tipoFalloIA(e)}${!e.status && e.message ? ' (' + String(e.message).slice(0, 60) + ')' : ''} a los ${Date.now() - t} ms (intento ${intento + 1}${otra ? ', se reintenta' : ', no se reintenta'})`);
+      // Una conexión cortada sin código HTTP sale como «sin respuesta» (502): la cuota se devuelve y el navegador la reintenta
+      if (!otra) throw !e.status && !Number.isInteger(e.code) ? Object.assign(new Error('La conexión con la IA se ha cortado'), { status: 502, sinRespuesta: true }) : e;
+      await dormirMs(MAPA_IA_ESPERAS[intento++] * (1 + Math.random() * 0.2));
+      continue;
+    }
+    if (r.stop_reason === 'max_tokens' && json && maxTok < MAPA_IA_MAX_TOKENS_2) {
+      console.error(`IA del mapa: respuesta cortada por el máximo de salida (${maxTok}); se repite con ${MAPA_IA_MAX_TOKENS_2}`);
+      maxTok = MAPA_IA_MAX_TOKENS_2; continue;
+    }
+    break;
+  }
+  if (r.stop_reason === 'refusal') { console.error('IA del mapa: la IA rechaza la consulta (refusal)'); throw sinCobrar(fallo(422, 'La IA no ha podido responder a esta consulta. Reformúlela o revise el documento.', { motivo: 'rechazo' })); }
+  const text = textOf(r);
+  if (!json) return { text };
+  if (r.stop_reason === 'max_tokens') { console.error('IA del mapa: respuesta cortada también con el máximo ampliado'); throw sinCobrar(fallo(422, 'La respuesta de la IA a estas páginas es demasiado larga.', { motivo: 'truncada' })); }
+  let datos = extraerJSON(text);
+  if (datos === undefined) {
+    console.error(`IA del mapa: respuesta sin JSON legible (${text.length} caracteres); se pide solo el JSON`);
+    let t2 = '';
+    try { t2 = textOf(await askFlujo({ system: SYSTEM_MAPA, messages: [{ role: 'user', content: 'Convierte esta respuesta en el JSON que pedía la consulta: solo el objeto JSON, completo, sin texto antes ni después y sin vallas de código. Si no contiene datos, devuelve {}.\nRESPUESTA:\n' + text.slice(0, 200000) }], output_config: { effort: 'low' } }, maxTok)); } catch (e) { console.error(`IA del mapa: fallo ${e.status || '-'} ${tipoFalloIA(e)} al pedir solo el JSON`); }
+    datos = extraerJSON(t2);
+    if (datos === undefined) throw sinCobrar(fallo(502, 'La IA no ha devuelto datos legibles de estas páginas.', { motivo: 'ilegible' }));
+  }
+  return { text, datos };
+}
+// El primer objeto JSON completo de un texto (con vallas de código o texto alrededor, comas sobrantes al final de una lista)
+function extraerJSON(text) {
+  const t = String(text || '').replace(/```(?:json)?/gi, ' ');
+  const cierre = (a) => { let d = 0, str = false, esc = false; for (let i = a; i < t.length; i++) { const ch = t[i]; if (str) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') str = false; continue; } if (ch === '"') str = true; else if (ch === '{') d++; else if (ch === '}' && --d === 0) return i; } return -1; };
+  for (let a = t.indexOf('{'), n = 0; a >= 0 && n < 50; a = t.indexOf('{', a + 1), n++) {
+    const b = cierre(a); if (b < 0) break;
+    const trozo = t.slice(a, b + 1);
+    for (const x of [trozo, trozo.replace(/,\s*([}\]])/g, '$1')]) { try { const v = JSON.parse(x); if (v && typeof v === 'object' && !Array.isArray(v)) return v; } catch { /* el siguiente */ } }
+  }
+  return undefined;
+}
+/* Respuesta con latido: si la consulta tarda más de MAPA_IA_LATIDO_MS (15 s), se responde ya 200 y se manda un espacio cada
+   15 s hasta tener el resultado (un proxy no corta una respuesta que avanza; el JSON admite espacios delante). Un error que
+   llega después va en el cuerpo: { error, fallo: <código>, motivo… }. Antes de eso (la cuota agotada, por ejemplo) el
+   código HTTP es el de siempre. */
+async function conLatido(req, res, prom) {
+  let pulso = null;
+  const empezar = setTimeout(() => {
+    if (res.headersSent || res.writableEnded) return;
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
+    res.write(' ');
+    pulso = setInterval(() => { if (!res.writableEnded) res.write(' '); }, MAPA_IA_LATIDO);
+  }, MAPA_IA_LATIDO);
+  try {
+    const out = await prom;
+    if (res.headersSent) { res.end(JSON.stringify(out)); return undefined; }
+    return out;
+  } catch (e) {
+    if (!res.headersSent) throw e;
+    const { code, cuerpo } = errorPublico(e, `${req.method} ${req.url}`);
+    res.end(JSON.stringify(Object.assign(cuerpo, { fallo: code })));
+    return undefined;
+  } finally { clearTimeout(empezar); clearInterval(pulso); }
+}
 
 /* ---------- Test de personas por enlace ----------
    El responsable crea una invitación de un solo uso (caduca a los 14 días) para que una persona responda
@@ -3331,17 +3452,23 @@ async function manejar(req, res) {
     const out = await r.fn(req, res, body, u, url.pathname.match(r.re));
     send(res, 200, out);
   } catch (e) {
-    // Los errores propios (con código) se explican al cliente; los demás se registran y el cliente recibe un mensaje genérico
-    let code = 500, msg = 'Error interno del servidor. Inténtelo de nuevo.';
-    if (Number.isInteger(e.code) && e.code >= 400 && e.code < 600) { code = e.code; msg = e.message; }
-    else if (e.status || /Connection|Timeout/.test((e.constructor && e.constructor.name) || '')) {
-      // Error de la API de Claude: no se reenvía su mensaje
-      code = e.status === 429 || e.status === 529 ? 503 : 502;
-      msg = code === 503 ? 'La IA está saturada en este momento. Inténtelo de nuevo en unos minutos.' : 'La IA no ha podido responder. Inténtelo de nuevo.';
-      console.error(`Claude (${req.method} ${url.pathname}):`, e.status || '', e.message);
-    } else console.error(`Error en ${req.method} ${url.pathname}:`, e);
-    if (!res.headersSent) send(res, code, Object.assign({}, e.code === code && e.extra ? e.extra : {}, { error: msg }));
+    const { code, cuerpo } = errorPublico(e, `${req.method} ${url.pathname}`);
+    if (!res.headersSent) send(res, code, cuerpo);
   }
+}
+// Lo que ve el cliente de un error. Los errores propios (con código) se explican al cliente; los de la API de Claude se
+// resumen sin reenviar su mensaje (motivo: «saturada» o «sin_respuesta»); los demás se registran y el cliente recibe un
+// mensaje genérico
+function errorPublico(e, donde) {
+  let code = 500, msg = 'Error interno del servidor. Inténtelo de nuevo.', extra = {};
+  if (Number.isInteger(e.code) && e.code >= 400 && e.code < 600) { code = e.code; msg = e.message; extra = e.extra || {}; }
+  else if (e.status || /Connection|Timeout|Abort/.test((e.constructor && e.constructor.name) || '')) {
+    code = e.status === 429 || e.status === 529 ? 503 : 502;
+    msg = code === 503 ? 'La IA está saturada en este momento. Inténtelo de nuevo en unos minutos.' : 'La IA no ha podido responder. Inténtelo de nuevo.';
+    extra = { motivo: code === 503 ? 'saturada' : 'sin_respuesta' };
+    console.error(`Claude (${donde}):`, e.status || '', e.message);
+  } else console.error(`Error en ${donde}:`, e);
+  return { code, cuerpo: Object.assign({}, extra, { error: msg }) };
 }
 
 /* ---------- Cuenta de demostración (presentaciones comerciales) ----------
