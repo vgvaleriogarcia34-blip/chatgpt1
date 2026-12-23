@@ -26,13 +26,15 @@
        societario. Su precio no se publica («consultar»): se da de alta con la prueba de 14 días y, para seguir, nuestro
        equipo concede el acceso con la cuota pactada. Una empresa: un grupo familiar con todas sus sociedades en el mapa. */
     mapa: { nombre: 'Mapa societario', precio: null, periodo: 'mes', empresas: 1, soloMapa: true, aMedida: true, consultar: true, para: 'Para ordenar la estructura societaria de un grupo familiar', incluye: ['Mapa societario: quién es dueño de qué, sacado de las escrituras', 'Riesgos con la página exacta de la escritura, supuestos y documentación que falta', 'Cuentas, inmuebles, movimientos e inspección tributaria', 'Informes para la asesoría y actas con firma digital', 'Lectura de escrituras y cuentas con IA, con contador de uso', 'Un grupo familiar con todas sus sociedades'] },
-    esencial: { nombre: 'Esencial', precio: 49, periodo: 'mes', empresas: 1, para: 'Para estudiar una inversión', incluye: ['Simulador de inversión y crecimiento', 'Horizonte 3D y cinco escenarios', 'Semáforos con horquillas y plan de corrección', 'Informe de decisión', '1 empresa'] },
-    profesional: { nombre: 'Profesional', precio: 129, periodo: 'mes', empresas: 1, destacado: true, para: 'Para diagnosticar su empresa y decidir', incluye: ['Todo lo de Esencial', 'Sistema estratégico completo: 22 módulos en cinco áreas, zona de origen de datos e informes 360', 'Análisis de cuentas de varios años', 'Asistente con voz', '1 empresa'] },
+    /* Esencial ya no se ofrece (ni en las páginas de planes, ni en el alta, ni en «Mi plan», ni en los códigos de prueba).
+       Se conserva para las cuentas que lo tienen, que siguen igual; la administración lo ve como «Esencial (antiguo, no se ofrece)». */
+    esencial: { nombre: 'Esencial', retirado: true, precio: 49, periodo: 'mes', empresas: 1, para: 'Para estudiar una inversión', incluye: ['Simulador de inversión y crecimiento', 'Horizonte 3D y cinco escenarios', 'Semáforos con horquillas y plan de corrección', 'Informe de decisión', '1 empresa'] },
+    profesional: { nombre: 'Profesional', precio: 129, periodo: 'mes', empresas: 1, destacado: true, para: 'Para diagnosticar su empresa y decidir', incluye: ['Simulador de inversión y crecimiento: horizonte 3D, cinco escenarios, semáforos e informe de decisión', 'Sistema estratégico completo: 22 módulos en cinco áreas, zona de origen de datos e informes 360', 'Análisis de cuentas de varios años', 'Asistente con voz', '1 empresa'] },
     // Consultora cobra por tramos de empresas cliente: la empresa principal (la del propio consultor) no cuenta ni para el límite ni para el tramo
-    consultora: { nombre: 'Consultora', precio: 349, periodo: 'mes', empresas: 15, clientes: true, para: 'Para consultores y asesorías', tramos: [{ hasta: 5, precio: 349, n: 'Hasta 5 empresas cliente' }, { hasta: 10, precio: 549, n: 'De 6 a 10 empresas cliente' }, { hasta: 15, precio: 749, n: 'De 11 a 15 empresas cliente' }], incluye: ['Todo lo de Profesional', 'Personas y equipos: DISC, aportaciones al equipo, eneagrama, encaje persona-puesto, liderazgo y tablillas de entrenamiento', 'Auditoría integral: primera sesión como un triaje, auditoría por áreas y plan de intervención con sus sesiones', 'Hasta 15 empresas cliente, cada una con su ficha y sus datos por separado; su propia empresa no cuenta', 'Mapa de empresas y vista de cartera de clientes', 'Acompañamiento en la puesta en marcha'] },
+    consultora: { nombre: 'Consultora', precio: 349, periodo: 'mes', empresas: 15, clientes: true, para: 'Para consultores y asesorías', tramos: [{ hasta: 5, precio: 349, n: 'Hasta 5 empresas cliente' }, { hasta: 10, precio: 549, n: 'De 6 a 10 empresas cliente' }, { hasta: 15, precio: 749, n: 'De 11 a 15 empresas cliente' }], incluye: ['Todo lo de Profesional', 'Mapa societario de cada empresa: socios, escrituras leídas con IA, riesgos, cuentas y actas', 'Personas y equipos: DISC, aportaciones al equipo, eneagrama, encaje persona-puesto, liderazgo y tablillas de entrenamiento', 'Auditoría integral: primera sesión como un triaje, auditoría por áreas y plan de intervención con sus sesiones', 'Hasta 15 empresas cliente, cada una con su ficha y sus datos por separado; su propia empresa no cuenta', 'Mapa de empresas y vista de cartera de clientes', 'Acompañamiento en la puesta en marcha'] },
     // Grupos se contrata a medida con el equipo: no se publica precio. Los tramos quedan como referencia interna de administración
     // Grupos lo incluye todo: lo de Consultora (personas, auditoría integral, cuaderno del consultor y cartera de clientes) y el grupo empresarial
-    grupos: { nombre: 'Grupos', precio: 690, periodo: 'mes', empresas: Infinity, grupo: true, clientesGrupo: true, aMedida: true, para: 'Para holdings y grupos familiares', tramos: [{ hasta: 5, precio: 690, n: 'De 1 a 5 sociedades' }, { hasta: 10, precio: 970, n: 'De 6 a 10 sociedades' }, { hasta: Infinity, precio: 1790, n: 'Más de 10 sociedades' }], incluye: ['Todo lo de Consultora: personas y equipos, auditoría integral con su lectura con IA, cuaderno del consultor y cartera de clientes', 'Estructuras de holding: sociedad dominante, filiales y participaciones, con su mapa', 'Grupo empresarial: consolidado con eliminaciones intragrupo, comparativa y tesorería entre sociedades', 'Informes del grupo e informe 360 de cada sociedad', 'Plan estratégico de toda la corporación: objetivos de la holding en cascada a cada sociedad', 'Sociedades y empresas cliente sin límite, con acompañamiento de nuestro equipo'] }
+    grupos: { nombre: 'Grupos', precio: 690, periodo: 'mes', empresas: Infinity, grupo: true, clientesGrupo: true, aMedida: true, para: 'Para holdings y grupos familiares', tramos: [{ hasta: 5, precio: 690, n: 'De 1 a 5 sociedades' }, { hasta: 10, precio: 970, n: 'De 6 a 10 sociedades' }, { hasta: Infinity, precio: 1790, n: 'Más de 10 sociedades' }], incluye: ['Todo lo de Consultora: mapa societario, personas y equipos, auditoría integral con su lectura con IA, cuaderno del consultor y cartera de clientes', 'Estructuras de holding: sociedad dominante, filiales y participaciones, con su mapa', 'Grupo empresarial: consolidado con eliminaciones intragrupo, comparativa y tesorería entre sociedades', 'Informes del grupo e informe 360 de cada sociedad', 'Plan estratégico de toda la corporación: objetivos de la holding en cascada a cada sociedad', 'Sociedades y empresas cliente sin límite, con acompañamiento de nuestro equipo'] }
   };
   const DTO_ANUAL = 0.30;
   const PRUEBA_DIAS = 14;
@@ -1425,17 +1427,26 @@
   const FUNCIONES = ['mundos', 'estrategia', 'varias', 'grupo', 'cartera', 'personas', 'consultor', 'intervencion'];
   /* Plan Mapa societario: la cuenta solo abre el mundo del mapa (más la cuenta, el acceso y sus empresas) */
   P.soloMapa = (u) => { u = u || P.user; return !!(u && PLANES[u.plan] && PLANES[u.plan].soloMapa); };
+  /* Mapa societario: en el plan Mapa societario, en Consultora (todos los tramos) y en Grupos, y en la demostración. Profesional
+     (y el antiguo Esencial) no lo incluyen, salvo las cuentas que ya tenían un mapa el día del cambio (u.mapaHeredado, lo marca
+     el servidor). La empresa modelo enseña su mapa ficticio en cualquier plan. Como mapaIncluido en server/server.mjs. */
+  P.PLANES_MAPA = ['mapa', 'consultora', 'grupos'];
+  P.mapaIncluido = (u) => { u = u || P.user; return !u || !!u.demo || P.PLANES_MAPA.includes(u.plan) || !!u.mapaHeredado; };
+  // Planes que se ofrecen (páginas de planes, alta y «Mi plan»): sin Esencial (retirado) ni, salvo que se pida, el plan Mapa societario
+  P.planesOfrecidos = (conMapa) => Object.keys(PLANES).filter((k) => !PLANES[k].retirado && (conMapa || !PLANES[k].soloMapa));
   // Páginas que puede abrir una cuenta del plan Mapa societario; el resto la lleva al mapa (P.guard)
   const PAGINAS_MAPA = ['mapa.html', 'manual.html'];
   // Vistas de la cuenta de demostración (como VISTAS_DEMO en server/server.mjs)
   const DEMO_VISTAS = ['consultora', 'grupos', 'mapa'];
   P.cabePlan = (pv, real) => FUNCIONES.every((f) => !P.puede(f, { plan: pv }, true) || P.puede(f, { plan: real || 'profesional' }, true));
   P.puede = (f, u, exacto) => {
+    // La empresa modelo enseña su mapa societario ficticio en cualquier plan (vive solo en el navegador: no toca el servidor)
+    if (f === 'mapa' && !exacto && (!u || u === P.user) && P.user && P.empresaId() === MID) return true;
     // La empresa modelo puede enseñarse «como» otro plan, pero nunca abre más de lo que incluye el plan de la cuenta
     if (!exacto && (!u || u === P.user) && P.empresaId() === MID && P.user) { const pv = P.modelo.cfg().plan; if (pv && PLANES[pv] && P.cabePlan(pv, P.user.plan)) u = Object.assign({}, P.user, { plan: pv }); }
     u = u || P.user; const k = (u && u.plan) || 'profesional', pl = PLANES[k] || PLANES.profesional;
-    // El mapa societario, en todos los planes; el plan Mapa societario no abre nada más
-    if (f === 'mapa') return true;
+    // El mapa societario: ver P.mapaIncluido (la empresa modelo lo enseña siempre); el plan Mapa societario no abre nada más
+    if (f === 'mapa') return P.mapaIncluido(u);
     if (pl.soloMapa) return false;
     if (f === 'mundos') return true;
     if (f === 'estrategia') return k !== 'esencial';
@@ -1452,8 +1463,8 @@
   P.PLAN_RESUMEN = {
     mapa: { mundos: 'Solo el Mapa societario', empresas: '1 grupo familiar, con todas sus sociedades', vista: '—' },
     esencial: { mundos: 'Simulador de inversión', empresas: '1 empresa', vista: '—' },
-    profesional: { mundos: 'Simulador y sistema estratégico', empresas: '1 empresa', vista: '—' },
-    consultora: { mundos: 'Simulador, sistema estratégico, personas y equipos y auditoría integral', empresas: 'Hasta 15 empresas cliente, por tramos: hasta 5, de 6 a 10 y de 11 a 15 (su propia empresa no cuenta)', vista: 'Cartera de clientes' },
+    profesional: { mundos: 'Simulador y sistema estratégico (sin el Mapa societario)', empresas: '1 empresa', vista: '—' },
+    consultora: { mundos: 'Simulador, sistema estratégico, mapa societario, personas y equipos y auditoría integral', empresas: 'Hasta 15 empresas cliente, por tramos: hasta 5, de 6 a 10 y de 11 a 15 (su propia empresa no cuenta)', vista: 'Cartera de clientes' },
     grupos: { mundos: 'Todos: simulador, sistema estratégico, personas y equipos, auditoría integral y mapa societario', empresas: 'Sociedades y empresas cliente sin límite', vista: 'Grupo empresarial con consolidado y cartera de clientes' }
   };
   P.cambiarPlan = async function (plan, periodo) {
@@ -1526,10 +1537,10 @@
         <h3 style="margin:0;font-family:var(--font-display);font-weight:500;font-size:1.6rem">Ahora tiene <em>${PLANES[u.plan] ? PLANES[u.plan].nombre : escH(u.plan)}</em> · pago ${(u.periodo || 'mensual') === 'anual' ? 'anual' : 'mensual'}</h3>
         <p class="small" style="margin:0">Su cuota: <b>${(() => { const pr = P.precio(u.plan, u.periodo, P.nPrecio(u, n), u.cuotaPactada), c = P.cuota(pr); if (c.consultar) return 'precio a consultar: nuestro equipo le prepara la propuesta'; return P.eur(c.importe) + c.unidad + (pr.tramo && !pr.pactada && PLANES[u.plan].clientes ? ' · tramo ' + escH(pr.tramo.n.toLowerCase()) : ''); })()}</b>${(() => { const pp = u.planPendiente; return pp && pp.plan === u.plan && pp.tramo ? `<br><span style="color:var(--warn)">Pendiente de confirmar: tramo ${escH((P.tramoDe(u.plan, pp.tramo) || {}).n || '').toLowerCase()} (${P.eur(P.cuota(P.precio(u.plan, u.periodo, pp.tramo)).importe)}${P.cuota(P.precio(u.plan, u.periodo, pp.tramo)).unidad}).</span>` : ''; })()}</p>
         ${PLANES[u.plan] && PLANES[u.plan].clientes ? `<p class="small muted" style="margin:0">En Consultora la cuota va por tramos de empresas cliente: tiene ${P.nCuenta(u.plan, n)} (su propia empresa, la principal, no cuenta; tampoco la empresa modelo). Al pasar de tramo se le avisa antes de crear la empresa; si borra empresas y baja de tramo, la cuota baja en la siguiente renovación, sin devoluciones.</p>` : ''}
-        <p class="small muted" style="margin:0">${acc.motivo === 'prueba' ? `Está en la prueba gratuita (quedan ${acc.diasPrueba} días). Puede cambiar de plan cuando quiera sin coste: ${acc.codigo && acc.finPrueba ? `la prueba sigue hasta el ${new Date(acc.finPrueba).toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}` : 'la prueba sigue contando desde su alta'}.${acc.conTarjeta ? ' El cobro de su tarjeta al final de la prueba sigue al plan que tenga ese día.' : ''}` : acc.motivo === 'pagado' ? 'Su acceso está activado. El cambio se aplica al momento y la diferencia de cuota se ajusta en su siguiente cobro; se lo confirmaremos por correo.' : 'Elija el plan que quiere activar.'}${P.soloMapa(u) ? '<br>Si pasa a un plan completo de Atalaya 360°, su Mapa societario se conserva tal como está y se suman los demás mundos.' : ''}${opts.motivo ? `<br><b style="color:var(--gold-soft)">${opts.motivo}</b>` : ''}</p>
+        <p class="small muted" style="margin:0">${acc.motivo === 'prueba' ? `Está en la prueba gratuita (quedan ${acc.diasPrueba} días). Puede cambiar de plan cuando quiera sin coste: ${acc.codigo && acc.finPrueba ? `la prueba sigue hasta el ${new Date(acc.finPrueba).toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}` : 'la prueba sigue contando desde su alta'}.${acc.conTarjeta ? ' El cobro de su tarjeta al final de la prueba sigue al plan que tenga ese día.' : ''}` : acc.motivo === 'pagado' ? 'Su acceso está activado. El cambio se aplica al momento y la diferencia de cuota se ajusta en su siguiente cobro; se lo confirmaremos por correo.' : 'Elija el plan que quiere activar.'}${P.soloMapa(u) ? '<br>Si pasa a Consultora o a Grupos, su Mapa societario se conserva tal como está y se suman los demás mundos. Profesional no incluye el Mapa societario.' : ''}${opts.motivo ? `<br><b style="color:var(--gold-soft)">${opts.motivo}</b>` : ''}</p>
         <div class="seg" style="margin:0;justify-self:start"><button data-per="mensual" aria-pressed="${periodo === 'mensual'}">Pago mensual</button><button data-per="anual" aria-pressed="${periodo === 'anual'}">Pago anual · −30 %</button></div>
         ${periodo === 'anual' ? '<p class="small muted" style="margin:0">Cuota anual: se paga el año por adelantado y equivale a doce meses con un 30 % de descuento.</p>' : ''}
-        <div class="pl-grid">${Object.keys(PLANES).filter((k) => !PLANES[k].soloMapa || k === u.plan).map((k) => {
+        <div class="pl-grid">${Object.keys(PLANES).filter((k) => (!PLANES[k].soloMapa && !PLANES[k].retirado) || k === u.plan).map((k) => {
           const pl = PLANES[k], r = P.PLAN_RESUMEN[k], cur = k === u.plan, nk = P.nCuenta(k, n);
           const pr = P.precio(k, periodo, cur ? P.nPrecio(u, n) : pl.tramos ? Math.max(1, nk) : 1);
           const bloq = nk > pl.empresas;
@@ -1538,6 +1549,7 @@
             ${pl.consultar ? `<div class="pl-precio" style="font-size:1.1rem">${u.cuotaPactada > 0 && cur ? P.eur(u.cuotaPactada) + '<small>/mes · cuota pactada</small>' : 'Precio a consultar'}</div><div class="small muted">Lo acordamos con nuestro equipo; la prueba de ${PRUEBA_DIAS} días no tiene coste</div>` : pl.aMedida ? '<div class="pl-precio" style="font-size:1.1rem">Precio a medida</div><div class="small muted">Lo preparamos con nuestro equipo según sus sociedades</div>' : (() => { const c = P.cuota(pr); return `<div class="pl-precio">${pl.tramos && nk <= 1 ? '<small>desde </small>' : ''}${P.eur(c.importe)}<small>${c.unidad}</small></div>${c.detalle ? `<div class="small muted">${c.detalle}</div>` : ''}${pl.clientes ? `<ul class="small pl-tramos" aria-label="Tramos por empresas cliente">${pl.tramos.map((t) => { const ct = P.cuota(P.precio(k, periodo, t.hasta)); return `<li${pr.tramo === t ? ' class="on"' : ''}><span>${escH(t.n.replace(/ empresas cliente$/, ''))}</span><b>${P.eur(ct.importe)}${ct.unidad}</b></li>`; }).join('')}</ul>` : ''}`; })()}
             <div class="small muted">${pl.para || ''}</div>
             <ul class="small"><li>${r.mundos}</li><li>${r.empresas}</li>${r.vista !== '—' ? `<li>${r.vista}</li>` : ''}</ul>
+            ${!cur && !P.PLANES_MAPA.includes(k) && P.mapaIncluido(u) && !u.mapaHeredado && !u.demo ? '<p class="small" style="color:var(--warn);margin:0" data-sin-mapa>No incluye el Mapa societario: si tiene datos en él, se conservan guardados y vuelven a abrirse al pasar a Consultora o a Grupos.</p>' : ''}
             ${pl.aMedida && !cur ? '<button class="btn solid small" data-contacto>Contactar con nuestro equipo</button>' : cur ? (periodo !== (u.periodo || 'mensual') ? `<button class="btn solid small" data-plan="${k}">Pasar a pago ${periodo}</button>` : '<button class="btn ghost small" disabled>Es su plan</button>') : bloq ? `<p class="small" style="color:var(--warn);margin:0">Tiene ${nk} empresas (sin contar la empresa modelo) y este plan admite ${pl.empresas}. Para bajar, antes hay que borrar ${nk - pl.empresas}.</p><a class="btn ghost small" href="portal.html#empresas">Ir al mapa de empresas</a>` : `<button class="btn ${PLANES[k].precio > (PLANES[u.plan] || {}).precio ? 'solid' : 'ghost'} small" data-plan="${k}">${PLANES[k].precio > (PLANES[u.plan] || {}).precio ? 'Subir' : 'Bajar'} a ${pl.nombre}</button>`}
           </div>`;
         }).join('')}</div>
@@ -1680,7 +1692,7 @@
     const eur = (x) => P.eur(Math.round(x / 1000) * 1000).replace(/\.000 €$/, '.000 €');
     return new Promise((resolve) => {
       const back = document.createElement('div'); back.className = 'ef-back';
-      const planes = Object.keys(PLANES);
+      const planes = Object.keys(PLANES).filter((k) => !PLANES[k].retirado || k === c.plan); // Esencial ya no se ofrece
       back.innerHTML = `<form class="ef-card glass em-ficha-modelo" role="dialog" aria-modal="true" aria-label="Ficha de la empresa modelo">
         <button type="button" class="icon-btn ef-x" aria-label="Cerrar">×</button>
         <div class="eyebrow">Empresa modelo · datos ficticios</div>
@@ -1854,7 +1866,7 @@
     { k: 'per', n: 'Personas y equipos', d: 'Perfiles, puestos y equipos', href: 'personas.html', f: 'personas', plan: 'consultora', c: '#ab7bff' },
     { k: 'iv', n: 'Auditoría integral', d: 'Diagnóstico e intervención', href: 'intervencion.html', f: 'intervencion', plan: 'consultora', c: '#e86a5a' },
     { k: 'mesa', n: 'Mesa de trabajo', d: 'Hoy, prioridades y agenda', href: 'mesa.html', c: '#199e70' },
-    { k: 'mapa', n: 'Mapa societario', d: 'Socios, escrituras y actas', href: 'mapa.html', c: '#e8c547' },
+    { k: 'mapa', n: 'Mapa societario', d: 'Socios, escrituras y actas', href: 'mapa.html', f: 'mapa', plan: 'consultora', c: '#e8c547' },
     { k: 'tablero', n: 'Tablero general', d: 'Toda la empresa de un vistazo', href: 'tablero.html', c: '#9ba4ba' },
     { k: 'libro', n: 'Libro corporativo', d: 'Los informes en un libro', href: 'libro.html', c: '#ecd6a6' },
     { k: 'grupo', n: 'Grupo empresarial', d: 'Consolidado y sociedades', href: 'grupo.html', grupo: true, c: '#86b4ff' }
@@ -1862,7 +1874,8 @@
   const MOTIVO_PLAN = {
     est: 'El sistema estratégico está incluido desde el plan Profesional. Su plan incluye el simulador de inversión.',
     per: 'Personas y equipos (perfiles, equipos, liderazgo y tablillas) está incluido en los planes Consultora y Grupos.',
-    iv: 'La auditoría integral (primera sesión como un triaje, auditoría por áreas y plan de intervención) está incluida en los planes Consultora y Grupos.'
+    iv: 'La auditoría integral (primera sesión como un triaje, auditoría por áreas y plan de intervención) está incluida en los planes Consultora y Grupos.',
+    mapa: 'El Mapa societario (socios, escrituras leídas con IA, riesgos, cuentas y actas) está incluido desde el plan Consultora, también en Grupos.'
   };
   // Mundos de la cuenta: el grupo empresarial solo en planes con varias empresas (en Consultora se llama cartera de clientes)
   P.mundos = (u) => {
@@ -1883,6 +1896,7 @@
   const BLOQUEO = {
     est: { d: 'El sistema estratégico añade veintidós módulos de diagnóstico en cinco áreas (cuadro de mando, flujo del dinero, cobros, márgenes, compras, personas, valoración, evolución…), la zona de origen de datos y los informes 360.' },
     per: { d: 'Perfiles de comportamiento (DISC), mapa de aportaciones al equipo y eneagrama; puestos y encaje persona-puesto; organigrama, relevos y mapa de talento; equipos equilibrados, liderazgo a medida y tablillas de entrenamiento, con informes para presentar a la empresa.' },
+    mapa: { d: 'Quién es dueño de qué, sacado de las escrituras: socios y participaciones, administradores, riesgos con la página exacta de la escritura, cuentas, inmuebles, actas con firma digital e informes para la asesoría. Puede verlo con datos ficticios en la empresa modelo.' },
     iv: { d: 'La herramienta del consultor para entrar en una empresa: la primera sesión como un triaje (constantes, escucha y síntomas), la hoja de ruta de la auditoría integral y el plan de intervención completo con sus sesiones.' },
     grupo: { n: 'Cartera de clientes', plan: 'consultora', d: 'Con Consultora lleva hasta quince empresas cliente por separado y las ve juntas en la cartera de clientes. Con Grupos, el grupo empresarial reúne las sociedades de un grupo con su consolidado, la comparativa y los objetivos de la holding en cascada; ese plan se prepara a medida con nuestro equipo.', contacto: true }
   };
@@ -1928,8 +1942,8 @@
     back.innerHTML = `<div class="ef-card glass stack bq-card" role="dialog" aria-modal="true" aria-labelledby="smT"><button type="button" class="icon-btn ef-x" aria-label="Cerrar">×</button>
       <div class="eyebrow">${escH(nombre || 'Otro mundo de Atalaya 360°')}</div>
       <h2 id="smT">No está incluido en su plan <em>Mapa societario</em></h2>
-      <p>Su plan abre el Mapa societario de su grupo. El resto de Atalaya 360° (simulador de inversión, sistema estratégico, mesa de trabajo, tablero general, libro corporativo, personas y equipos y auditoría integral) está en los planes Esencial, Profesional, Consultora y Grupos.</p>
-      <p class="small muted">Si cambia de plan, su mapa societario se conserva tal como está.</p>
+      <p>Su plan abre el Mapa societario de su grupo. El resto de Atalaya 360° (simulador de inversión, sistema estratégico, mesa de trabajo, tablero general, libro corporativo, personas y equipos y auditoría integral) está en los planes Profesional, Consultora y Grupos (el mapa societario se conserva en Consultora y Grupos).</p>
+      <p class="small muted">Si pasa a Consultora o a Grupos, su mapa societario se conserva tal como está y se suman los demás mundos. Profesional no incluye el mapa.</p>
       <div class="row"><button type="button" class="btn solid" data-sm="planes">Ver los planes de Atalaya 360°</button><button type="button" class="btn ghost" data-sm="seguir">Seguir en el mapa</button></div></div>`;
     const cerrar = () => { back.remove(); removeEventListener('keydown', tecla); };
     const tecla = (e) => { if (e.key === 'Escape') cerrar(); };

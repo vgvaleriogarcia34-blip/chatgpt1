@@ -1,13 +1,14 @@
 // Atalaya · prueba en el navegador de la carpeta de la empresa (servidor real + IA simulada, datos inventados)
 // Una carpeta mixta ficticia (escritura PDF, balance, listado de ventas, plantilla, transcripción con hablantes, un archivo
 // desconocido y un informe dudoso) conectada desde la tarjeta de primer acceso: cada archivo va a su destino y se ve el
-// resumen. «Actualizar» sin cambios no procesa nada ni gasta IA; con un archivo modificado, solo ese. Plan Mapa societario:
+// resumen; en Profesional, las escrituras salen «No incluido en su plan» (el Mapa societario está incluido desde Consultora) y
+// pasan a la cola del mapa al subir a Consultora. «Actualizar» sin cambios no procesa nada ni gasta IA; con un archivo modificado, solo ese. Plan Mapa societario:
 // solo el mapa. Cartera: carpeta por cliente, estado en la tabla y carpetas separadas. Píldora del mapa y Origen de datos con
 // la misma carpeta. Demostración y empresa modelo: se ve, no se conecta. 390 px sin desplazamiento horizontal.
 // Uso: node pruebas/navegador/carpeta-empresa.mjs [carpeta de capturas]   (o CARPETA_CAPTURAS=<carpeta>)
 import fs from 'node:fs';
 import path from 'node:path';
-import { arrancarServidor, CLAVE_DEMO, CORREO_DEMO } from '../util/servidor.mjs';
+import { arrancarServidor, cliente, CLAVE_ADMIN, CLAVE_DEMO, CORREO_DEMO } from '../util/servidor.mjs';
 import { abrirNavegador, nuevaPagina, alta, entrar, pasos, afirmar, espera } from '../util/navegador.mjs';
 import { pdfTexto, RELLENO } from '../util/escrituras-ficticias.mjs';
 
@@ -65,24 +66,26 @@ try {
     await p.click('.pa-back [data-ini="carpeta"]');
     await p.waitForSelector('#cePanel #ceResumen', { timeout: 30000 });
     const d = await destinos(p);
-    afirmar(d.escritura && d.escritura.includes('Escritura de constitucion.pdf') && d.escritura.includes('Mapa societario'), 'escritura: ' + d.escritura);
+    // Profesional no incluye el Mapa societario: la escritura no se carga y se dice dónde está incluido
+    afirmar(!d.escritura, 'escritura en Profesional: ' + d.escritura);
+    afirmar(d.noIncluido && d.noIncluido.includes('Escritura de constitucion.pdf') && d.noIncluido.includes('incluido desde el plan Consultora'), 'escritura en Profesional: ' + d.noIncluido);
     afirmar(d.cuentas && d.cuentas.includes('Balance y cuentas 2025.csv') && d.cuentas.includes('Simulador y sistema estratégico'), 'cuentas: ' + d.cuentas);
     afirmar(d.listado && d.listado.includes('Ventas 2025.csv'), 'listado: ' + d.listado);
     afirmar(d.plantilla && d.plantilla.includes('Plantilla.csv'), 'plantilla: ' + d.plantilla);
     afirmar(d.noIncluido && d.noIncluido.includes('Reunion 2025-03-12.txt') && d.noIncluido.includes('No incluido en su plan'), 'transcripción en Profesional: ' + d.noIncluido);
     afirmar(d.desconocido && d.desconocido.includes('fotos.zip'), 'desconocido: ' + d.desconocido);
     afirmar(d.dudoso && d.dudoso.includes('Informe de mercado.txt'), 'dudoso: ' + d.dudoso);
-    afirmar(/IA prevista en total: unas 3 consultas/.test(await p.textContent('#ceIA')), 'estimación: ' + await p.textContent('#ceIA'));
+    afirmar(/IA prevista en total: una consulta/.test(await p.textContent('#ceIA')), 'estimación (solo el informe dudoso): ' + await p.textContent('#ceIA'));
     afirmar(iaN() === 0, 'se ha usado IA antes de empezar');
     await capt(p, 'resumen-por-destino-1440.png');
   });
-  await T.paso('«Empezar»: estrategia y simulador cargados con su procedencia, la escritura espera en el mapa, una sola consulta de IA', async () => {
+  await T.paso('«Empezar»: estrategia y simulador cargados con su procedencia, la escritura no se apunta (Profesional), una sola consulta de IA', async () => {
     await p.click('#ceEmpezar');
     await p.waitForSelector('#ceResultado', { timeout: 60000 });
     afirmar(iaN() === 1, 'consultas de IA: ' + iaN());
     const reg = await registro(p, 'principal');
     const e = porRuta(reg, 'Escrituras/Escritura de constitucion.pdf'), v = porRuta(reg, 'Ventas 2025.csv'), z = porRuta(reg, 'varios/fotos.zip'), inf = porRuta(reg, 'Informe de mercado.txt');
-    afirmar(e && e.estado === 'pendiente' && e.destino === 'escritura', 'escritura: ' + JSON.stringify(e));
+    afirmar(!e, 'la escritura no incluida no debe apuntarse (se carga al pasar a Consultora): ' + JSON.stringify(e));
     afirmar(v && v.estado === 'procesado' && v.mundo === 'estrategia', 'ventas: ' + JSON.stringify(v));
     afirmar(!z, 'un tipo de archivo que Atalaya no lee no se abre ni se apunta: ' + JSON.stringify(z));
     afirmar(inf && inf.estado === 'procesado' && inf.destino === 'documento', 'informe: ' + JSON.stringify(inf));
@@ -93,7 +96,7 @@ try {
     afirmar((est.origen.docs || []).some((x) => x.nombre === 'Informe de mercado.txt' && x.archivo === inf.id), 'documento de contexto sin procedencia');
     afirmar(sim && sim.historico && sim.historico.anios.some((a) => a.anio === 2025), 'el simulador no tiene las cuentas');
     const res = await p.textContent('#ceResultado');
-    afirmar(res.includes('Espera en la cola del Mapa societario') && res.includes('No incluido en su plan'), 'resultado: ' + res);
+    afirmar(!res.includes('Espera en la cola del Mapa societario') && res.includes('No incluido en su plan'), 'resultado: ' + res);
     await capt(p, 'resultado-por-destino-1440.png');
   });
   await T.paso('Origen de datos usa la misma carpeta; «Actualizar» sin cambios no procesa nada ni gasta IA', async () => {
@@ -104,7 +107,7 @@ try {
     await p.waitForSelector('#ceResumen', { timeout: 30000 });
     afirmar(await p.$('#ceAlDia'), 'debería decir que está al día: ' + await p.textContent('#ceResumen'));
     afirmar(!(await p.$('#ceEmpezar')), 'no debe ofrecer empezar');
-    afirmar(/0 nuevos · 0 modificados · 5 sin cambios · 1 no reconocido/.test(await p.textContent('#ceTexto')), 'texto: ' + await p.textContent('#ceTexto'));
+    afirmar(/0 nuevos · 0 modificados · 4 sin cambios · 1 no reconocido · 2 no incluidos en su plan/.test(await p.textContent('#ceTexto')), 'texto: ' + await p.textContent('#ceTexto'));
     afirmar(iaN() === 1, 'se ha usado IA sin cambios');
     await p.click('#ceCerrar');
   });
@@ -112,7 +115,7 @@ try {
     await p.evaluate(() => { const c = window.__carpeta; c.archivos['Ventas 2025.csv'].b64 = btoa('Cliente,Producto,Importe\nCliente Prueba A,Producto 1,150000\nCliente Prueba D,Producto 3,60000\n'); window.__carpeta = c; });
     const antes = await registro(p, 'principal');
     await p.click('#orCarpeta #ceCtlBtn'); await p.waitForSelector('#ceResumen #ceEmpezar', { timeout: 30000 });
-    afirmar(/0 nuevos · 1 modificado · 4 sin cambios/.test(await p.textContent('#ceTexto')), 'texto: ' + await p.textContent('#ceTexto'));
+    afirmar(/0 nuevos · 1 modificado · 3 sin cambios/.test(await p.textContent('#ceTexto')), 'texto: ' + await p.textContent('#ceTexto'));
     const d = await destinos(p);
     afirmar(Object.keys(d).join(',') === 'listado,noIncluido,desconocido' && d.listado.includes('(modificado)'), 'filas: ' + JSON.stringify(d));
     await p.click('#ceEmpezar'); await p.waitForSelector('#ceResultado', { timeout: 30000 });
@@ -133,9 +136,12 @@ try {
     afirmar(!porRuta(await registro(p, 'principal'), 'Ventas 2025.csv'), 'el registro sigue con el archivo deshecho');
     await p.click('#ceListo');
   });
-  await T.paso('la píldora del Mapa societario usa la misma carpeta y pone en la cola la escritura pendiente', async () => {
+  await T.paso('Profesional: el Mapa societario enseña el aviso de Consultora; al pasar a Consultora, la píldora usa la misma carpeta y pone la escritura en la cola', async () => {
+    await p.goto('/mapa.html'); await p.waitForSelector('#carga .bq-card', { timeout: 20000 });
+    afirmar(/Consultora/.test(await p.textContent('#carga')), 'aviso: ' + await p.textContent('#carga'));
+    const sube = await p.request.patch('/api/me', { data: { plan: 'consultora' } });
+    afirmar(sube.ok(), 'pasar a Consultora: ' + await sube.text());
     await p.goto('/mapa.html'); await p.waitForFunction(() => /Documentos Fictaria/.test((document.getElementById('carpetaTxt') || {}).textContent || ''), null, { timeout: 20000 });
-    afirmar((await p.textContent('#carpetaTxt')).includes('1 por leer'), 'píldora: ' + await p.textContent('#carpetaTxt'));
     await p.click('#btnCarpetaAct');
     await p.waitForSelector('#dlgCola[open] #colaLista .cola-it[data-nombre="Escritura de constitucion.pdf"]', { timeout: 30000 });
     const o = await p.textContent('#colaOrigen');
@@ -145,10 +151,12 @@ try {
   await T.paso('sin errores de consola (Profesional)', async () => { afirmar(!errores.length, errores.join('\n')); });
   await ctx.close();
 
-  /* ---------- Esencial: solo el simulador (sin sistema estratégico), y deshacer una carga hecha sin verse ---------- */
+  /* ---------- Esencial (cuenta antigua): solo el simulador (sin sistema estratégico), y deshacer una carga hecha sin verse ---------- */
   const { pagina: es, ctx: ces, errores: errE } = await nuevaPagina(nav, S.url);
   await ces.addInitScript(CARPETA_FALSA);
-  await alta(es, 'carpeta-esencial@example.com', 'esencial');
+  // Esencial ya no se ofrece: una cuenta que ya lo tenía (alta y plan asignado por la administración) sigue igual
+  await alta(es, 'carpeta-esencial@example.com', 'profesional');
+  { const adm = cliente(S.url); await adm.api('/admin/login', 'POST', { password: CLAVE_ADMIN }); const u = (await adm.api('/admin/users')).body.users.find((x) => x.email === 'carpeta-esencial@example.com'); afirmar((await adm.api('/admin/users/' + u.id, 'PATCH', { plan: 'esencial' })).status === 200, 'asignar Esencial'); }
   await T.paso('Esencial: las cuentas van al simulador; listados y plantilla, «No incluido en su plan»', async () => {
     await es.goto('/portal.html'); await es.waitForSelector('.pa-back [data-ini="carpeta"]', { timeout: 20000 });
     await poner(es, 'Documentos Esencial', { 'Contabilidad/Balance y cuentas 2025.csv': CARPETA['Contabilidad/Balance y cuentas 2025.csv'], 'Ventas 2025.csv': CARPETA['Ventas 2025.csv'] });
@@ -275,7 +283,7 @@ try {
     await cm.close();
     // La tarjeta de una empresa (Profesional), con la carpeta delante
     const { pagina: m2, ctx: cm2 } = await nuevaPagina(nav, S.url, MOVIL);
-    await entrar(m2, 'carpeta-empresa@example.com', 'contrasena-de-prueba');
+    await alta(m2, 'carpeta-empresa-390@example.com', 'profesional'); // la de arriba ya pasó a Consultora
     await m2.goto('/portal.html'); await m2.waitForSelector('#account', { timeout: 20000 });
     await m2.evaluate(() => Atalaya.platform.primerAcceso.tarjeta()); await m2.waitForSelector('.pa-back [data-ini="carpeta"]');
     await anchoOk(m2); await capt(m2, 'tarjeta-primer-acceso-390.png');

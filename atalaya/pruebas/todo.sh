@@ -5,7 +5,7 @@
 # ni datos reales. Necesita Node 22 (node:sqlite), las dependencias del servidor (cd server && npm install) y Playwright
 # con Chromium. Imprime «TODO OK» o «FALLOS» por suite y sale con 1 si alguna falla.
 # Uso: bash pruebas/todo.sh            (CAPTURAS=<carpeta> también deja las capturas del mapa en esa carpeta;
-#      PLANES_CAPTURAS=<carpeta> deja las de los planes; CREDITOS_CAPTURAS=<carpeta>, las de los créditos de IA; ROLES_CAPTURAS=<carpeta>, las de «¿Quién es quién?»)
+#      PLANES_CAPTURAS=<carpeta> deja las de los planes; OFERTA_CAPTURAS=<carpeta>, las de la página de planes (planes-1440 y planes-390); CREDITOS_CAPTURAS=<carpeta>, las de los créditos de IA; ROLES_CAPTURAS=<carpeta>, las de «¿Quién es quién?»)
 set -u
 cd "$(dirname "$0")/.."
 export LANG="${LANG:-C.UTF-8}"
@@ -30,6 +30,7 @@ suite "Escucha: quién es quién (sin navegador: lectura, papeles y lectura de C
 suite "Servidor: /api/mapa (aislamiento, tamaño, cuota, IA simulada)" node --test pruebas/servidor-mapa.test.mjs
 suite "Servidor: lectura de escrituras con fallos de la IA (streaming, reintentos sin cobrar dos veces, respuesta cortada, JSON con texto, rechazo, flujo callado, clave repetida, latido, cuota 429 intacta, registro)" node --test pruebas/servidor-mapa-lectura.test.mjs
 suite "Servidor: qué abre cada plan (Mapa societario, Grupos, Consultora, Profesional, Esencial, demostración)" node --test pruebas/servidor-planes.test.mjs
+suite "Servidor: oferta (Esencial no se ofrece y las cuentas Esencial siguen igual; Mapa societario desde Consultora, carpeta abierta, tramos 5/10/15, Grupos, demostración y mapa heredado)" node --test pruebas/servidor-oferta.test.mjs
 suite "Servidor: créditos extra de IA (solo por encima de las cuotas, devolución, demostración, administración, compra apagada, aviso de Stripe)" node --test pruebas/servidor-creditos.test.mjs
 suite "Servidor: IA cubierta por Atalaya (sin cuotas ni créditos, tope en euros, solo administración, nunca la demostración) y registro de costes de IA" node --test pruebas/servidor-ia-cubierta.test.mjs
 suite "Servidor: parada ordenada (SIGTERM en un despliegue: lo que está en curso termina, se guarda y sale; con tope de espera)" node --test pruebas/servidor-apagado.test.mjs
@@ -37,6 +38,7 @@ suite "Navegador: humo de todos los mundos y navegación" node pruebas/navegador
 suite "Navegador: Mapa societario de principio a fin" node pruebas/navegador/mapa.mjs
 suite "Navegador: página del Mapa societario" node pruebas/navegador/portada.mjs
 suite "Navegador: planes (Mapa societario suelto, cartera con mapa por cliente, Grupos con grupo y cartera, demostración)" node pruebas/navegador/planes.mjs
+suite "Navegador: oferta (Profesional, Consultora 5/10/15 y Grupos a 1440 y 390 px, sin Esencial; mapa desde Consultora con aviso y empresa modelo; cuenta Esencial antigua)" node pruebas/navegador/oferta.mjs
 suite "Navegador: escucha de la auditoría integral (quién es quién; lo que dice el consultor no se audita)" node pruebas/navegador/escucha.mjs
 suite "Navegador: objetivos SMART solo de lo que dijo la empresa (nunca del consultor)" node pruebas/navegador/objetivos.mjs
 suite "Navegador: empresa modelo en el Mapa societario (Grupo Valdenorte ficticio: no es un peine, riesgos por áreas, cuentas de la empresa modelo, aviso de datos ficticios, dibujo legible y seleccionable a 1440 y 390 px, renovación del ejemplo)" node pruebas/navegador/mapa-modelo.mjs

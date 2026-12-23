@@ -66,7 +66,7 @@ const nav = await abrirNavegador();
 try {
   const { pagina: p, ctx, errores } = await nuevaPagina(nav, S.url);
   await ctx.addInitScript(CARPETA_FALSA);
-  await alta(p, 'carpeta-prueba@example.com');
+  await alta(p, 'carpeta-prueba@example.com', 'consultora');
   const poner = (archivos) => p.evaluate((a) => { for (const [r, b] of Object.entries(a)) window.__carpeta.archivos[r] = b === null ? undefined : { b64: b, type: r.endsWith('.txt') ? 'text/plain' : 'application/pdf' }; for (const k of Object.keys(window.__carpeta.archivos)) if (!window.__carpeta.archivos[k]) delete window.__carpeta.archivos[k]; }, archivos);
 
   await T.paso('sin configuración de Google no aparece Drive; el panel de la carpeta se abre desde la barra', async () => {
@@ -163,7 +163,7 @@ try {
     if (u.includes('alt=media')) return r.fulfill({ status: 200, contentType: 'application/pdf', body: pdfTexto([pag('CONSTITUCION EN DRIVE (PRUEBA). En Madrid, a 6 de junio de 2022.')]) });
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'f1', name: 'ribera-drive-escritura.pdf', mimeType: 'application/pdf', md5Checksum: 'md5ficticio' }) });
   });
-  await alta(p, 'carpeta-drive@example.com');
+  await alta(p, 'carpeta-drive@example.com', 'consultora');
   await T.paso('con configuración: /api/health y la política de contenidos abren Google; Drive se usa con Google simulado', async () => {
     const r = await p.request.get('/api/health'), hc = await r.json();
     afirmar(hc.google && hc.google.clientId === 'cliente-ficticio.apps.example', 'health: ' + JSON.stringify(hc.google));

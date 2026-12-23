@@ -76,10 +76,11 @@
       que: 'Todo enlazado: las cuentas alimentan el simulador y el sistema estratégico; las conversaciones, la auditoría; la auditoría, la mesa; y la mesa, el libro.',
       ben: (k) => `Unos ${eur(k.cajaDso)} de caja por cobrar antes, un riesgo de cliente medido, una línea que vendía por debajo de su coste, un relevo en marcha y una inversión de ${meur(k.inversion)} decidida con números. Puede seguir probando con la empresa modelo o salir y volver a su empresa.`, fin: true }
   ];
-  // Solo las paradas de los mundos que incluye el plan de la cuenta (el paseo no abre mundos de otros planes)
+  // Solo las paradas de los mundos que incluye el plan de la cuenta (el paseo no abre mundos de otros planes). El mapa societario
+  // sí, en cualquier plan: el paseo va por la empresa modelo, cuyo mapa ficticio se enseña siempre (P.puede('mapa'))
   const pasos = () => {
     const Pl = A.platform, u = Pl && Pl.user; if (!u || !Pl.MUNDOS) return TODOS;
-    return TODOS.filter((s) => { const m = Pl.MUNDOS.find((x) => x.href === s.p); return !m || (!m.f || Pl.puede(m.f, u, true)) && (!m.grupo || Pl.esGrupo(u)); });
+    return TODOS.filter((s) => { const m = Pl.MUNDOS.find((x) => x.href === s.p); return !m || (!m.f || m.f === 'mapa' || Pl.puede(m.f, u, true)) && (!m.grupo || Pl.esGrupo(u)); });
   };
   const aqui = (s) => { const f = location.pathname.split('/').pop() || 'portal.html'; return f === s.p; };
   const url = (s) => s.p + (s.h ? '#' + s.h : '');

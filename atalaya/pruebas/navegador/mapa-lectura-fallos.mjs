@@ -68,7 +68,7 @@ const estado = (p, n) => p.evaluate((x) => (window.A360.cola().find((y) => y.nom
 try {
   const { pagina: p, errores } = await nuevaPagina(nav, S.url);
   await p.addInitScript(() => { window.A360_ESPERAS_IA = [150, 300]; window.A360_ESPERAS_RED = [60, 120]; });
-  await alta(p, 'lectura-fallos@example.com', 'profesional');
+  await alta(p, 'lectura-fallos@example.com', 'mapa');
   await p.goto('/mapa.html');
   await p.waitForSelector('#vacioPasoGrupo', { timeout: 15000 });
   await p.fill('#vacioGrupo', 'Grupo Fallos (prueba)');

@@ -139,6 +139,7 @@ const semilla = {
     consultora: plan([DESPACHO].concat(CLIENTES), true),
     grupos: Object.assign(plan(GRUPO.concat(CARTERA_GRUPO), false), CARTERA_GRUPO.reduce((o, c) => Object.assign(o, { ['intervencion--' + c.id]: intervencion(c), ['agenda--' + c.id]: agenda(c) }), {}), { grupo: { elim: { ventas: 420000, margen: 35000, prestamos: 250000 }, objetivos: [], tes: { prestamos: [{ de: 'principal', a: 'dg3', importe: 250000, interes: 3, contrato: true }], resp: {} } } }),
     profesional: plan([CLIENTES[0]].map((c) => Object.assign({}, c, { id: 'principal' })), false),
+    // Esencial ya no se ofrece: su semilla queda por si DEMO_PLAN=esencial. La cuenta de demostración ve el mapa en cualquier plan
     esencial: plan([CLIENTES[0]].map((c) => Object.assign({}, c, { id: 'principal' })), false),
     // Mapa societario suelto: una empresa (el grupo familiar) y su mapa; sin datos de los demás mundos, que el plan no abre
     mapa: (() => { const d = plan([GRUPO[0]], false); delete d.simulador; d.empresas.lista[0].rol = 'holding'; return d; })()

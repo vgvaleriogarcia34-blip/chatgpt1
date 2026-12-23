@@ -73,7 +73,7 @@ const a390 = async (p, n, donde) => { await p.setViewportSize({ width: 390, heig
 
 try {
   const { pagina: p, errores } = await nuevaPagina(nav, S.url);
-  await alta(p, 'bloque-alba@example.com');
+  await alta(p, 'bloque-alba@example.com', 'mapa');
   await p.goto('/mapa.html');
   await p.waitForSelector('#vacioPasoGrupo', { timeout: 15000 });
   await p.fill('#vacioGrupo', 'Grupo Alba (prueba)');
@@ -253,7 +253,7 @@ const S2 = await arrancarServidor({ ANTHROPIC_BASE_URL: IA.url, IA_DIARIA_PRUEBA
 const nav2 = await abrirNavegador();
 try {
   const { pagina: p, errores } = await nuevaPagina(nav2, S2.url);
-  await alta(p, 'bloque-espacio@example.com');
+  await alta(p, 'bloque-espacio@example.com', 'mapa');
   await T.paso('límite de espacio: el borrador dice cuántas páginas caben y «Páginas guardadas: X de Y» explica el resto', async () => {
     await p.goto('/mapa.html'); await p.waitForSelector('#vacio:not([hidden])', { timeout: 15000 });
     const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('#vacioSubir')]);

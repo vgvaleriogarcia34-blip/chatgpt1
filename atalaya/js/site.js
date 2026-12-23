@@ -181,16 +181,19 @@
   const drawPlans = () => {
     // Con la sesión abierta, los botones de los planes llevan a cambiar de plan dentro de la aplicación
     const conSesion = (() => { try { const ss = JSON.parse(localStorage.getItem('atalaya.session')); const us = JSON.parse(localStorage.getItem('atalaya.users') || '[]'); const x = ss && us.find((y) => y.id === ss.id); return x ? x.plan : (A.platform.user && A.platform.user.plan) || null; } catch (e) { return null; } })();
-    $('#plans').innerHTML = Object.keys(P).filter((k) => !P[k].soloMapa).map((k) => {
+    // Se ofrecen, por este orden: Profesional, Consultora (tramos de 5, 10 y 15 empresas cliente) y Grupos (a medida). Esencial
+    // ya no se ofrece y el plan Mapa societario tiene su propia página (mapa-societario.html)
+    $('#plans').innerHTML = A.platform.planesOfrecidos().map((k) => {
       const p = P[k], pr = A.platform.precio(k, periodo, 1);
       return `<article class="glass plan tilt ${p.destacado ? 'top' : ''} ${p.grupo ? 'grp' : ''}" data-tilt>
         ${p.destacado ? '<span class="tag">Recomendado</span>' : p.grupo ? '<span class="tag">Holdings y grupos</span>' : ''}
         <h3>${p.nombre}</h3><p class="small muted plan-para">${p.para || ''}</p>
+        <p class="small plan-mapa" data-plan-mapa="${A.platform.PLANES_MAPA.includes(k) ? 'si' : 'no'}">${A.platform.PLANES_MAPA.includes(k) ? '✓ Incluye el Mapa societario' : 'Sin Mapa societario: incluido desde el plan Consultora'}</p>
         ${p.aMedida ? '<div class="price"><b style="font-size:1.9rem;font-family:var(--font-display);font-weight:500">A medida</b></div><p class="small plan-bill">El precio se prepara con nuestro equipo según sus sociedades y su estructura.</p>' : `${p.tramos ? '<p class="small muted" style="margin:0 0 -10px">Desde</p>' : ''}<div class="price"><b>${A.platform.eur(A.platform.cuota(pr).importe)}</b><span>${A.platform.cuota(pr).unidad}</span></div>
         <p class="small plan-bill">${periodo === 'anual' ? A.platform.cuota(pr).detalle : '&nbsp;'}</p>`}
         ${p.tramos && !p.aMedida ? `<ul class="tramos" aria-label="Precio por tramos de empresas cliente">${p.tramos.map((t) => { const c = A.platform.cuota(A.platform.precio(k, periodo, t.hasta)); return `<li><span>${t.n.replace(/ empresas cliente$/, '')}</span><b>${A.platform.eur(c.importe)}${c.unidad}</b></li>`; }).join('')}</ul><p class="small muted" style="margin:-4px 0 0">Por número de empresas cliente; su propia empresa no cuenta.</p>` : ''}
         <ul>${p.incluye.map((x) => `<li>${x}</li>`).join('')}</ul>
-        ${p.aMedida && conSesion !== k ? '<button class="btn solid" data-contacto>Contactar con nuestro equipo</button>' : `<a class="btn ${p.destacado ? 'solid' : ''}" href="acceso.html#alta-${k}${periodo === 'anual' ? '-anual' : ''}">${conSesion ? (conSesion === k ? 'Es su plan · entrar' : `Cambiar a ${p.nombre}`) : `Probar ${p.nombre}`}</a>`}</article>`;
+        ${p.aMedida && conSesion !== k ? '<button class="btn solid" data-contacto>Hablemos</button>' : `<a class="btn ${p.destacado ? 'solid' : ''}" href="acceso.html#alta-${k}${periodo === 'anual' ? '-anual' : ''}">${conSesion ? (conSesion === k ? 'Es su plan · entrar' : `Cambiar a ${p.nombre}`) : `Probar ${p.nombre}`}</a>`}</article>`;
     }).join('');
     $$('#perSeg button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.per === periodo));
     $$('#plans [data-contacto]').forEach((b) => b.onclick = () => conAviso({ plan: 'grupos', origen: 'pagina-planes' }));

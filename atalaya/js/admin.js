@@ -10,6 +10,8 @@
   const fhora = (d) => (d ? new Date(d).toLocaleString('es-ES', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
   const numEs = (x) => (Math.round((+x || 0) * 100) / 100).toLocaleString('es-ES');
   const planN = (k) => (P.PLANES[k] || {}).nombre || k || '—';
+  // En las listas de planes de la administración, Esencial se ve marcado: se puede asignar, pero ya no se ofrece
+  const planOp = (k) => esc(P.PLANES[k].nombre) + (P.PLANES[k].retirado ? ' (antiguo, no se ofrece)' : '');
   // Con el servidor hay registro de actividad, segundo factor y operaciones (crear, ampliar prueba, corregir pagos, cerrar solicitudes)
   const SRV = () => P.mode === 'server';
   const api = (ruta, metodo, datos) => P.api(ruta, metodo ? { method: metodo, body: JSON.stringify(datos || {}) } : undefined);
@@ -110,7 +112,7 @@
     const rows = est.filter((x) => (!q || `${x.u.nombre} ${x.u.email} ${x.u.empresa}`.toLowerCase().includes(q)) && (!fe || x.e.k === fe));
     $('#utable').innerHTML = rows.length ? `<table><thead><tr><th>Usuario</th><th>Empresa</th><th>Plan</th><th>Pago</th><th>Empresas</th><th>Cuota</th><th>Estado</th><th>Vence</th><th>Alta</th><th>Último acceso</th><th>Uso 7 d</th><th>Uso 30 d</th><th>Uso total</th><th>Sesiones</th><th></th></tr></thead><tbody>` +
       rows.map(({ u, e }) => `<tr data-id="${u.id}"><td><b>${esc(u.nombre || '—')}</b>${u.demo ? ' <span class="state st-info" title="Cuenta para presentaciones comerciales: no cuenta en las cifras y se restablece cada noche">Demostración</span>' : ''}<br><span class="muted">${esc(u.email)}</span>${badgeCodigo(u)}${u.dosPasos ? ' <span class="muted" title="Segundo factor activado">· 2FA</span>' : ''}</td><td>${esc(u.empresa || '—')}</td>
-        <td><select data-plan aria-label="Plan" ${u.demo ? 'disabled title="Lo fija DEMO_PLAN en el servidor"' : ''}>${Object.keys(P.PLANES).map((k) => `<option value="${k}" ${k === u.plan ? 'selected' : ''}>${P.PLANES[k].nombre}</option>`).join('')}</select>${u.planPendiente ? `<br><span class="muted">${u.planPendiente.tramo && u.planPendiente.plan === u.plan ? 'tramo pendiente: ' + esc(((P.tramoDe(u.plan, u.planPendiente.tramo) || {}).n || '').toLowerCase()) : 'pide ' + esc(planN(u.planPendiente.plan))}</span>` : ''}</td>
+        <td><select data-plan aria-label="Plan" ${u.demo ? 'disabled title="Lo fija DEMO_PLAN en el servidor"' : ''}>${Object.keys(P.PLANES).map((k) => `<option value="${k}" ${k === u.plan ? 'selected' : ''}>${planOp(k)}</option>`).join('')}</select>${u.mapaHeredado ? '<br><span class="muted" title="Tenía un mapa con contenido cuando el Mapa societario pasó a estar incluido desde Consultora: conserva el acceso a su mapa">mapa heredado</span>' : ''}${u.planPendiente ? `<br><span class="muted">${u.planPendiente.tramo && u.planPendiente.plan === u.plan ? 'tramo pendiente: ' + esc(((P.tramoDe(u.plan, u.planPendiente.tramo) || {}).n || '').toLowerCase()) : 'pide ' + esc(planN(u.planPendiente.plan))}</span>` : ''}</td>
         <td><select data-per aria-label="Periodo de pago" ${u.demo ? 'disabled' : ''}><option value="mensual" ${u.periodo !== 'anual' ? 'selected' : ''}>Mensual</option><option value="anual" ${u.periodo === 'anual' ? 'selected' : ''}>Anual −30 %</option></select></td>
         <td>${(P.PLANES[u.plan] || {}).clientes ? `${P.nCuenta(u.plan, u.empresas || 1)} / ${P.PLANES[u.plan].empresas}<br><span class="muted">clientes y la suya</span>` : `${u.empresas || 1}${isFinite((P.PLANES[u.plan] || {}).empresas) ? ' / ' + P.PLANES[u.plan].empresas : ''}`}</td>
         <td>${u.demo ? '<span class="muted">sin cuota</span>' : (() => { const pr = P.precio(u.plan, u.periodo, P.nPrecio(u, u.empresas), u.cuotaPactada); return pr.pactada ? `${P.eur(pr.mes)}/mes<br><span class="muted">pactada${pr.periodo === 'anual' ? ' · anual' : ''}</span>` : pr.consultar ? '<span class="muted">a consultar<br>sin cuota pactada</span>' : pr.periodo === 'anual' ? `${P.eur(pr.total)}/año<br><span class="muted">anual, −30 %</span>` : `${P.eur(pr.mes)}/mes`; })()}</td>
@@ -358,7 +360,7 @@
       <form class="stack mt" id="nuF">
         <div class="row" style="flex-wrap:wrap"><label class="small">Nombre<input class="input" name="nombre" maxlength="120"></label><label class="small">Correo<input class="input" name="email" type="email" required maxlength="160"></label></div>
         <div class="row" style="flex-wrap:wrap"><label class="small">Empresa<input class="input" name="empresa" maxlength="160"></label><label class="small">Teléfono<input class="input" name="telefono" maxlength="40"></label></div>
-        <div class="row" style="flex-wrap:wrap"><label class="small">Plan<select class="input" name="plan">${Object.keys(P.PLANES).map((k) => `<option value="${k}" ${k === 'profesional' ? 'selected' : ''}>${P.PLANES[k].nombre}</option>`).join('')}</select></label>
+        <div class="row" style="flex-wrap:wrap"><label class="small">Plan<select class="input" name="plan">${Object.keys(P.PLANES).map((k) => `<option value="${k}" ${k === 'profesional' ? 'selected' : ''}>${planOp(k)}</option>`).join('')}</select></label>
           <label class="small">Pago<select class="input" name="periodo"><option value="mensual">Mensual</option><option value="anual">Anual</option></select></label>
           <label class="small">Acceso<select class="input" name="acceso"><option value="prueba">Prueba de ${P.PRUEBA_DIAS} días</option><option value="prueba30">Prueba de 30 días</option><option value="activo1">Activo 1 mes (ya ha pagado)</option><option value="activo12">Activo 12 meses (ya ha pagado)</option></select></label></div>
         <label class="small">Nota interna (opcional)<input class="input" name="nota" maxlength="500"></label>
@@ -598,7 +600,7 @@
   let codigos = [], codSugerido = '';
   const isoDia = (ms) => new Date(ms).toISOString().slice(0, 10);
   function prepararCodigos() {
-    $('#codPlan').innerHTML = Object.keys(P.PLANES).filter((k) => !P.PLANES[k].aMedida && k !== 'grupos').map((k) => `<option value="${k}" ${k === 'profesional' ? 'selected' : ''}>${esc(P.PLANES[k].nombre)}</option>`).join('');
+    $('#codPlan').innerHTML = Object.keys(P.PLANES).filter((k) => !P.PLANES[k].aMedida && !P.PLANES[k].retirado && k !== 'grupos').map((k) => `<option value="${k}" ${k === 'profesional' ? 'selected' : ''}>${esc(P.PLANES[k].nombre)}</option>`).join('');
     $('#codCad').value = isoDia(Date.now() + 30 * 864e5); $('#codCad').min = isoDia(Date.now()); $('#codCad').max = isoDia(Date.now() + 365 * 864e5);
     $('#codGen').onclick = async () => { try { const r = await api('/admin/codigos'); codSugerido = r.sugerido; $('#codC').value = r.sugerido; } catch (x) { msgEn($('#codMsg'), x.message); } };
     $('#codF').onsubmit = async (e) => {

@@ -2,6 +2,7 @@
 // Antes, el servidor salía en el acto: una lectura con IA o una escritura del mapa en curso se cortaba sin respuesta y el
 // navegador decía «Failed to fetch». Ahora termina lo que está en curso (hasta APAGADO_MS), guarda y sale.
 // Uso: node --test pruebas/servidor-apagado.test.mjs
+// La cuenta es del plan Mapa societario (Profesional ya no incluye el mapa).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { arrancarServidor, cliente } from './util/servidor.mjs';
@@ -11,7 +12,7 @@ async function preparar(espera, extra) {
   const IA = await arrancarIAEscrituras({ __espera: espera });
   const S = await arrancarServidor(Object.assign({ ANTHROPIC_BASE_URL: IA.url }, extra || {}));
   const c = cliente(S.url);
-  assert.equal((await c.alta('apagado-' + Math.random().toString(36).slice(2, 8) + '@example.com')).status, 200);
+  assert.equal((await c.alta('apagado-' + Math.random().toString(36).slice(2, 8) + '@example.com', 'mapa')).status, 200);
   return { IA, S, c };
 }
 
