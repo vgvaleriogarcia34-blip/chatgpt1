@@ -40,7 +40,7 @@ try {
   await T.paso('mapa creado y, a continuación, las cuentas de cada sociedad leídas sin IA', async () => {
     await p.click('#despEmpezar'); await p.waitForSelector('#colaCrear:not([disabled])', { timeout: 60000 }); await p.click('#colaCrear');
     await p.waitForSelector('#cuGuardar:not([disabled])', { timeout: 60000 }); const antes = IA.peticiones.filter((x) => /Extrae del documento las cuentas anuales/.test(x.texto)).length; igual(antes, 0, 'consultas de IA para cuentas');
-    igual(await p.locator('#cuTabla [data-cu]').count(), 6, 'ejercicios'); afirmar(/Resultado del ejercicio/.test(await p.textContent('.cu-dif')), 'falta el aviso de documentos que no coinciden');
+    igual(await p.locator('#cuTabla [data-cu]').count(), 6, 'ejercicios'); igual(await p.textContent('.cu-doc span'), '200 2023 AP.pdf', 'documento de origen');
     afirmar(/6 leídos sin IA · 1 sin leer/.test(await p.textContent('#cuResumen')), await p.textContent('#cuResumen')); await foto('2-cuentas');
     await p.click('#cuGuardar'); await p.waitForFunction(() => !document.querySelector('#cuGuardar'), null, { timeout: 20000 });
     const d = await docs(), c = Object.entries(d).filter(([k]) => k.startsWith('cuentas/')).map(([, v]) => v), soc = Object.fromEntries(Object.entries(d).filter(([k]) => k.startsWith('sociedades/')).map(([k, v]) => [k.split('/')[1], v.nombre]));

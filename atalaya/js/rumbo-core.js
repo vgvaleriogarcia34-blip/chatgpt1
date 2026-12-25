@@ -207,7 +207,8 @@
     const series = R.SERIES.map((s) => {
       const p = an.map((a) => ({ x: +a.anio, y: s.de(a) })).filter((q) => q.y != null && isFinite(q.y));
       if (p.length < 3 || p[p.length - 1].x !== +ult.anio) return null;
-      const f = ajuste(p), bt = atras(p), w0 = Math.max(f.res, bt ? bt.error : 0), u = p[p.length - 1], span = u.x - p[0].x;
+      // Margen de al menos el 5 %: tres años que casan en línea recta no son una certeza
+      const f = ajuste(p), bt = atras(p), u = p[p.length - 1], w0 = Math.max(f.res, bt ? bt.error : 0, Math.abs(u.y) * 0.05), span = u.x - p[0].x;
       const prev = Array.from({ length: N }, (_, i) => { const d = i + 1, y = u.y + f.m * d, w = w0 * (1 + d / span); return { x: u.x + d, y, min: y - w, max: y + w }; });
       // Una cifra que salta mucho de un año a otro no se puede prever: con un margen de más de la mitad del valor, se dice
       const fiable = (prev[0].max - prev[0].min) / 2 <= Math.abs(prev[0].y) * 0.5 && !(s.k !== 'caja' && s.k !== 'ebitda' && prev.some((q) => q.y < 0));
