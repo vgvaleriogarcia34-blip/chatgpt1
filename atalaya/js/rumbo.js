@@ -23,15 +23,26 @@
   const varias = () => { const l = (P.empresas && P.empresas.reales && P.empresas.reales()) || []; return l.length > 1; };
   const mods = () => MODS.filter(([k]) => k !== 'cartera' || varias());
   const esMod = (k) => mods().some((m) => m[0] === k);
-  let mod = 'etapa', arch = null, D = null, marcadas = new Set(), abierta = '', cartera = null;
+  let mod = 'etapa', arch = null, D = null, deQuien = '', marcadas = new Set(), abierta = '', cartera = null;
 
   /* ---------- Todo lo que se enseña, calculado una vez ---------- */
-  const preparar = (nt, prio) => {
+  // Cuentas por sociedad del Mapa societario de la empresa (si el plan lo incluye); la empresa modelo no tiene servidor
+  const cuentasMapa = async (id) => {
+    id = id || P.empresaId(); if (id === 'modelo' || P.mode !== 'server' || !P.puede || !P.puede('mapa')) return null;
+    try { const [c, s] = await Promise.all([P.api(`/mapa/${encodeURIComponent(id)}/c/cuentas`), P.api(`/mapa/${encodeURIComponent(id)}/c/sociedades`)]), L = (r) => Object.entries((r && r.docs) || {}).map(([k, v]) => Object.assign({ id: k.split('/').pop() }, v)); const cu = L(c); return cu.length ? R.deMapa(cu, L(s)) : null; } catch (e) { console.warn(e); return null; }
+  };
+  // De quién son las cuentas que se pueden enseñar: la empresa (simulador), la suma del grupo y cada sociedad
+  const fuentesDe = (historico, m) => {
+    const l = []; const e = R.cuentas(historico); if (e.ok || !m) l.push({ id: '_emp', n: 'La empresa (simulador)', ce: e });
+    if (m) { if (m.suma) l.push({ id: '_suma', n: m.suma.n, socs: m.suma.socs, ce: R.cuentas(m.suma.historico) }); m.sociedades.forEach((g) => l.push({ id: g.id, n: g.n, ce: R.cuentas(g.historico), anios: g.anios, fuera: g.fuera })); }
+    return l;
+  };
+  const preparar = (nt, prio, mapa) => {
     const r = nt.rumbo; if (!r) return null;
     const h = r.hoy, checks = r.checks, a = r.autonomia.n100, metas = R.metasDe(r.agenda, checks, h);
-    const palancas = a == null ? [] : R.palancas(checks, puntuar), ce = R.cuentas(r.historico);
+    const palancas = a == null ? [] : R.palancas(checks, puntuar), fuentes = fuentesDe(r.historico, mapa), ce = (fuentes.find((f) => f.ce.ok) || fuentes[0] || { ce: R.cuentas(null) }).ce;
     const pen = prio ? prio.pend.filter((x) => x.mundo !== 'mesa' || x.st === 'stop').slice(0, 5) : [];
-    return { nt, r, h, checks, a, e: r.excelencia, etapa: r.etapa, metas, palancas, ce, pen, inA: R.inercia(r.serie, 'a', h), inE: R.inercia(r.serie, 'e', h), com: a == null ? null : R.comprometido(checks, metas, r.cumplimiento, puntuar, h) };
+    return { nt, r, h, checks, a, e: r.excelencia, etapa: r.etapa, metas, palancas, ce, fuentes, pen, inA: R.inercia(r.serie, 'a', h), inE: R.inercia(r.serie, 'e', h), com: a == null ? null : R.comprometido(checks, metas, r.cumplimiento, puntuar, h) };
   };
 
   /* ---------- Frases: primero la conclusión, después la base ---------- */
@@ -105,14 +116,15 @@
       ${D.pen.length ? `<section class="glass pad stack"><h2 style="margin:0">Y para la excelencia</h2><p class="muted" style="margin:0">Lo primero que resta nota a la empresa hoy, en el orden del tablero general.</p><ol class="rb-falta">${D.pen.map((x) => `<li><a href="${URL[x.mundo] || 'tablero.html'}${x.zona ? '#' + esc(x.zona) : ''}">${esc(x.t)}</a></li>`).join('')}</ol></section>` : ''}`;
   };
   const vCuentas = () => {
-    const c = D.ce;
-    if (!c.ok) return `<section class="glass pad stack"><h1 class="tb-h1">Faltan años <em>de cuentas</em></h1><p style="margin:0">Para ver hacia dónde van las cuentas hacen falta tres ejercicios; hay ${esc(c.motivo)}.</p><div class="row"><a class="btn solid" href="app.html#historia">Cargar las cuentas</a></div></section>`;
+    const F = D.fuentes, f = F.find((x) => x.id === deQuien) || F.find((x) => x.ce.ok) || F[0], c = f ? f.ce : D.ce, conMapa = F.some((x) => x.id !== '_emp');
+    const sel = F.length > 1 || conMapa ? `<section class="glass pad stack"><label class="rb-quien">Cuentas de<select class="input" id="rbQuien">${F.map((x) => `<option value="${esc(x.id)}"${x === f ? ' selected' : ''}>${esc(x.n)}${x.ce.ok ? ` · ${x.ce.n} ejercicios` : ` · ${x.ce.n || 0} de 3 ejercicios`}</option>`).join('')}</select></label>${f && f.id === '_suma' ? `<p class="small muted" style="margin:0">Suma simple de ${esc(f.socs.join(', '))}, sin quitar lo que se facturan o se prestan entre ellas. Sirve para ver el rumbo, no es un consolidado.</p>` : ''}${f && f.fuera && f.fuera.length ? `<p class="small muted" style="margin:0">No cuentan en la tendencia, porque no son un año entero y cerrado: ${esc(f.fuera.join(', '))}.</p>` : ''}</section>` : '';
+    if (!c.ok) return `${sel}<section class="glass pad stack"><h1 class="tb-h1">Faltan años <em>de cuentas</em></h1><p style="margin:0">Para ver hacia dónde van las cuentas hacen falta tres ejercicios cerrados; hay ${esc(c.motivo)}.</p><div class="row"><a class="btn solid" href="${conMapa ? 'mapa.html#cta' : 'app.html#historia'}">Cargar las cuentas</a></div></section>`;
     const av = c.avisos, prox = av.find((x) => !x.ya);
-    return `<section class="glass pad stack"><h1 class="tb-h1">${av.length ? 'Si nada cambia, <em>hay límites cerca</em>' : 'Ningún límite <em>a la vista</em>'}</h1>
-      ${av.length ? `<ul class="rb-avisos">${av.map((x) => `<li><i class="pr-luz ${x.ya || (prox && x.anio === prox.anio) ? 'stop' : 'warn'}"></i><span><b>${esc(x.n)}: ${esc(x.t)}</b> ${x.ya ? 'ya hoy' : `hacia ${x.anio}`}.${x.antes ? `<small>Con el margen de error, podría ser ya en ${x.antes}.</small>` : ''}</span></li>`).join('')}</ul>` : `<p style="margin:0">Con la tendencia de ${c.desde} a ${c.hasta}, ninguna cifra cruza un límite en ${pl(c.series[0].prev.length, 'el próximo año', 'años')}.</p>`.replace(/1 el próximo/, 'el próximo')}
+    return `${sel}<section class="glass pad stack"><h1 class="tb-h1">${av.length ? 'Si nada cambia, <em>hay límites cerca</em>' : 'Ningún límite <em>a la vista</em>'}</h1>
+      ${av.length ? `<ul class="rb-avisos">${av.map((x) => `<li><i class="pr-luz ${x.ya || (prox && x.anio === prox.anio) ? 'stop' : 'warn'}"></i><span><b>${esc(x.n)}: ${esc(x.t)}</b> ${x.ya ? 'ya hoy' : `hacia ${x.anio}`}.${x.antes ? `<small>Con el margen de error, podría ser ya en ${x.antes}.</small>` : ''}</span></li>`).join('')}</ul>` : `<p style="margin:0">Con la tendencia de ${c.desde} a ${c.hasta}, ninguna cifra que se pueda prever cruza un límite en ${pl(c.series[0].prev.length, 'el próximo año', 'años')}.</p>`.replace(/1 el próximo/, 'el próximo')}
       <p class="small muted" style="margin:0">Es la tendencia de ${pl(c.n, 'ejercicio', 'ejercicios')} (${c.desde}–${c.hasta}), sin contar decisiones que aún no se han tomado. Para probar una decisión, use el <a href="app.html#escenarios">simulador</a>.</p></section>
-      <section class="glass pad stack"><h2 style="margin:0">Cifra a cifra</h2><div class="rb-scroll"><table><thead><tr><th>Cifra</th><th class="n">${c.hasta}</th>${c.series[0].prev.map((q) => `<th class="n">${q.x}</th>`).join('')}</tr></thead><tbody>${c.series.map((s) => `<tr><td><b>${esc(s.n)}</b></td><td class="n">${val(s.p[s.p.length - 1].y, s.u)}</td>${s.prev.map((q) => `<td class="n">${val(q.y, s.u)}<br><span class="small muted">de ${val(q.min, s.u).replace(' ' + s.u, '').replace(/\s€$/, '')} a ${val(q.max, s.u)}</span></td>`).join('')}</tr>`).join('')}</tbody></table></div></section>
-      <section class="glass pad stack"><h2 style="margin:0">Acierto comprobado</h2>${c.series.some((x) => x.atras) ? `<p class="muted" style="margin:0">Lo que se habría previsto para ${c.hasta} sin conocer ese año, y lo que fue.</p><ul class="rb-falta">${c.series.filter((x) => x.atras).map((x) => `<li>${esc(x.n)}: habría dicho ${val(x.atras.previsto, x.u)}; ${x.u === '€' ? 'fueron' : 'fue de'} ${val(x.atras.real, x.u)}${x.atras.real ? ` <span class="muted">(${n0((x.atras.error / Math.abs(x.atras.real)) * 100)} % de diferencia)</span>` : ''}.</li>`).join('')}</ul>` : '<p style="margin:0">Con cuatro ejercicios cargados se podrá comprobar.</p>'}</section>`;
+      <section class="glass pad stack"><h2 style="margin:0">Cifra a cifra</h2><div class="rb-scroll"><table><thead><tr><th>Cifra</th><th class="n">${c.hasta}</th>${c.series[0].prev.map((q) => `<th class="n">${q.x}</th>`).join('')}</tr></thead><tbody>${c.series.map((s) => `<tr><td><b>${esc(s.n)}</b></td><td class="n">${val(s.p[s.p.length - 1].y, s.u)}</td>${!s.fiable ? `<td class="small muted" colspan="${s.prev.length}">Cambia demasiado de un año a otro para preverla</td>` : s.prev.map((q) => `<td class="n">${val(q.y, s.u)}<br><span class="small muted">de ${val(q.min, s.u).replace(' ' + s.u, '').replace(/\s€$/, '')} a ${val(q.max, s.u)}</span></td>`).join('')}</tr>`).join('')}</tbody></table></div></section>
+      <section class="glass pad stack"><h2 style="margin:0">Acierto comprobado</h2>${c.series.some((x) => x.atras) ? `<p class="muted" style="margin:0">Lo que se habría previsto para ${c.hasta} sin conocer ese año, y lo que fue.</p><ul class="rb-falta">${c.series.filter((x) => x.atras && x.fiable).map((x) => `<li>${esc(x.n)}: habría dicho ${val(x.atras.previsto, x.u)}; ${x.u === '€' ? 'fueron' : 'fue de'} ${val(x.atras.real, x.u)}${x.atras.real ? ` <span class="muted">(${n0((x.atras.error / Math.abs(x.atras.real)) * 100)} % de diferencia)</span>` : ''}.</li>`).join('')}</ul>` : '<p style="margin:0">Con cuatro ejercicios cargados se podrá comprobar.</p>'}</section>`;
   };
   const vDetalle = () => {
     const libres = ((D.r.agenda && D.r.agenda.metas) || []).filter((m) => m && m.id && m.estado !== 'cumplida' && (m.especifica || m.objetivo) && !m.ejemplo);
@@ -132,9 +144,10 @@
     for (let i = 0; i < emps.length; i++) {
       const e = emps[i]; if (b) b.textContent = `Calculando ${i + 1} de ${emps.length}…`;
       try {
-        const nt = await A.nota.calcularDe(e.id), d = preparar(nt, null); if (!d) throw new Error('sin rumbo');
-        const av = d.ce.avisos[0], ya = av && av.ya;
-        out.push({ id: e.id, n: e.nombre, et: d.etapa.n, a: d.a, e: d.e, tend: d.inA.ok ? (d.inA.porMes > 0.3 ? 'Mejora' : d.inA.porMes < -0.3 ? 'Empeora' : 'Estable') : 'Sin serie todavía', av: av ? `${av.n}: ${ya ? 'ya hoy' : av.anio}` : d.ce.ok ? 'Ninguno' : 'Faltan cuentas', paso: d.a == null ? 'Completar datos: ' + d.r.autonomia.motivo : d.palancas[0] ? d.palancas[0].hacer : 'Nada pendiente',
+        const nt = await A.nota.calcularDe(e.id), d = preparar(nt, null, await cuentasMapa(e.id)); if (!d) throw new Error('sin rumbo');
+        // El primer aviso, el de la sociedad que antes cruza un límite
+        const avs = d.fuentes.filter((f) => f.id !== '_suma').flatMap((f) => f.ce.avisos.map((x) => Object.assign({ de: f.id === '_emp' ? '' : f.n }, x))).sort((x, y) => (y.ya - x.ya) || x.anio - y.anio), av = avs[0], ya = av && av.ya;
+        out.push({ id: e.id, n: e.nombre, et: d.etapa.n, a: d.a, e: d.e, tend: d.inA.ok ? (d.inA.porMes > 0.3 ? 'Mejora' : d.inA.porMes < -0.3 ? 'Empeora' : 'Estable') : 'Sin serie todavía', av: av ? `${av.de ? av.de + ' · ' : ''}${av.n}: ${ya ? 'ya hoy' : av.anio}` : d.ce.ok ? 'Ninguno' : 'Faltan cuentas', paso: d.a == null ? 'Completar datos: ' + d.r.autonomia.motivo : d.palancas[0] ? d.palancas[0].hacer : 'Nada pendiente',
           orden: (av ? (ya ? 0 : av.anio - 2000) : 60) + (d.inA.ok && d.inA.porMes < -0.3 ? -5 : 0) + (d.a == null ? 5 : d.a / 20) });
       } catch (err) { console.error(err); out.push({ id: e.id, n: e.nombre, et: 'No se ha podido calcular', a: null, e: null, tend: '—', av: '—', paso: '—', orden: 99 }); }
     }
@@ -145,7 +158,7 @@
   const V = { etapa: vEtapa, pasos: vPasos, cuentas: vCuentas, detalle: vDetalle, cartera: vCartera };
   const pintar = () => { $('#rbMain').innerHTML = `<div class="ar-mod tb-mod" data-mod="${mod}">${V[mod]()}</div>`; conectar(); if (arch) arch.refrescar(); };
   const mostrar = (k, sinHist) => { if (!esMod(k)) return; const otro = k !== mod; mod = k; pintar(); if (location.hash !== '#' + k) { try { history[sinHist ? 'replaceState' : 'pushState'](null, '', '#' + k); } catch (e) { /* sin historial */ } } if (otro) scrollTo({ top: 0 }); };
-  const recalcular = async () => { const nt = await A.nota.calcular(); let prio = null; try { prio = await A.prioridad.calcular(); } catch (e) { console.error(e); } D = preparar(nt, prio); };
+  const recalcular = async () => { const nt = await A.nota.calcular(); let prio = null; try { prio = await A.prioridad.calcular(); } catch (e) { console.error(e); } D = preparar(nt, prio, await cuentasMapa()); };
   // Cambia la mesa con lo último guardado (nunca con una copia vieja de esta página) y vuelve a calcular
   const enMesa = async (fn) => { const st = await M.cargar(); if (fn(st) === false) return; await M.guardarYa(st); await recalcular(); pintar(); };
   const conectar = () => {
@@ -164,6 +177,7 @@
     const fa = $('#rbAusF'); if (fa) fa.onsubmit = async (ev) => { ev.preventDefault(); const x = { id: M.uid(), fecha: fa.fecha.value, dias: Math.round(+fa.dias.value), esperaron: Math.round(+fa.esperaron.value) }; if (!x.fecha || x.fecha > D.h || !(x.dias > 0) || !(x.esperaron >= 0)) return; await enMesa((st) => { st.ausencias = (Array.isArray(st.ausencias) ? st.ausencias : []).concat([x]).slice(-60); }); P.toast('Prueba anotada.'); };
     $$('[data-quita]', h).forEach((b) => (b.onclick = () => enMesa((st) => { st.ausencias = (st.ausencias || []).filter((x) => x.id !== b.dataset.quita); })));
     $$('[data-vin]', h).forEach((s) => (s.onchange = () => enMesa((st) => { const m = st.metas.find((x) => x.id === s.dataset.vin); if (!m) return false; if (s.value) m.palanca = s.value; else delete m.palanca; })));
+    const sq = $('#rbQuien'); if (sq) sq.onchange = () => { deQuien = sq.value; pintar(); };
     const bc = $('#rbCart'); if (bc) bc.onclick = async () => { bc.disabled = true; await calcularCartera(bc); if (mod === 'cartera') pintar(); };
     $$('[data-emp]', h).forEach((b) => (b.onclick = () => { P.ponerEmpresa(b.dataset.emp); location.hash = '#etapa'; location.reload(); }));
   };

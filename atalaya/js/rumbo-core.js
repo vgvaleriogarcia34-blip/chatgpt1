@@ -190,7 +190,7 @@
   };
 
   /* ---------- Cuentas ---------- */
-  const ebitdaDe = (a) => { const v = num(a.ventas), cv = num(a.costeVentas) != null ? num(a.costeVentas) : num(a.margen) != null && v != null ? v * (1 - num(a.margen) / 100) : null; return v == null || cv == null ? null : v - cv - (num(a.personal) || 0) - (num(a.otrosGastos) || 0); };
+  const ebitdaDe = (a) => { if (num(a.ebitda) != null) return num(a.ebitda); const v = num(a.ventas), cv = num(a.costeVentas) != null ? num(a.costeVentas) : num(a.margen) != null && v != null ? v * (1 - num(a.margen) / 100) : null; return v == null || cv == null ? null : v - cv - (num(a.personal) || 0) - (num(a.otrosGastos) || 0); };
   const deudaDe = (a) => (num(a.deudaLP) == null && num(a.deudaCP) == null ? null : (num(a.deudaLP) || 0) + (num(a.deudaCP) || 0));
   const estructura = (a) => (num(a.personal) == null && num(a.otrosGastos) == null ? null : ((num(a.personal) || 0) + (num(a.otrosGastos) || 0)) / 12);
   R.SERIES = [
@@ -209,18 +209,40 @@
       if (p.length < 3 || p[p.length - 1].x !== +ult.anio) return null;
       const f = ajuste(p), bt = atras(p), w0 = Math.max(f.res, bt ? bt.error : 0), u = p[p.length - 1], span = u.x - p[0].x;
       const prev = Array.from({ length: N }, (_, i) => { const d = i + 1, y = u.y + f.m * d, w = w0 * (1 + d / span); return { x: u.x + d, y, min: y - w, max: y + w }; });
+      // Una cifra que salta mucho de un año a otro no se puede prever: con un margen de más de la mitad del valor, se dice
+      const fiable = (prev[0].max - prev[0].min) / 2 <= Math.abs(prev[0].y) * 0.5 && !(s.k !== 'caja' && s.k !== 'ebitda' && prev.some((q) => q.y < 0));
       const L = s.limite ? s.limite(ult) : null; let cruce = null;
       if (L) {
         const mal = (y) => (L.mal === 'menos' ? y < L.v : y > L.v);
         if (mal(u.y)) cruce = { ya: true, x: u.x, L };
-        else { const c = prev.find((q) => mal(q.y)), pr = prev.find((q) => mal(L.mal === 'menos' ? q.min : q.max)); if (c) cruce = { ya: false, x: c.x, antes: pr && pr.x < c.x ? pr.x : null, L }; }
+        else if (fiable) { const c = prev.find((q) => mal(q.y)), pr = prev.find((q) => mal(L.mal === 'menos' ? q.min : q.max)); if (c) cruce = { ya: false, x: c.x, antes: pr && pr.x < c.x ? pr.x : null, L }; }
       }
-      const o = { k: s.k, n: s.n, u: s.u, p, prev, porAnio: f.m, atras: bt, cruce };
+      const o = { k: s.k, n: s.n, u: s.u, p, prev, fiable, porAnio: f.m, atras: bt, cruce };
       if (cruce) avisos.push({ k: s.k, n: s.n, ya: cruce.ya, anio: cruce.x, antes: cruce.antes, t: L.t });
       return o;
     }).filter(Boolean);
     avisos.sort((a, b) => (b.ya - a.ya) || a.anio - b.anio);
     return { ok: series.length > 0, n: an.length, desde: an[0].anio, hasta: ult.anio, series, avisos, motivo: series.length ? '' : 'las cuentas no traen las mismas cifras cada año' };
+  };
+
+  /* Cuentas de cada sociedad del Mapa societario (modelos 200, cuentas del Registro, asesoría) como históricos de R.cuentas.
+     Solo ejercicios cerrados y de once meses o más: un balance a septiembre o el primer medio año de una sociedad no se comparan
+     con un año entero. Devuelve [{ id, n, historico, anios, fuera }], y además la suma del grupo si varias comparten años. */
+  R.deMapa = (cuentas, sociedades) => {
+    const pos = (v) => (v == null ? null : Math.abs(v)), deudor = (v) => (v == null || v < 0 ? null : v), nom = (id) => { const s = (sociedades || []).find((x) => x.id === id); return (s && (s.corto || s.nombre)) || id; };
+    const completo = (c) => { if (c.estado === 'provisional') return false; if (!c.desde || !c.hasta) return !(c.hasta && !/-12-31$/.test(c.hasta) && !c.desde); return dias(c.desde, c.hasta) >= 330; };
+    const fila = (c) => { const o = { anio: +c.ejercicio, ventas: num(c.cifra_negocios), costeVentas: pos(num(c.aprovisionamientos)), personal: pos(num(c.gastos_personal)), otrosGastos: pos(num(c.otros_gastos)), tesoreria: num(c.tesoreria), deudaLP: deudor(num(c.deudas_lp)), deudaCP: deudor(num(c.deudas_cp)), clientes: deudor(num(c.deudores)), beneficio: num(c.resultado_neto) != null ? num(c.resultado_neto) : num(c.resultado) };
+      if (num(c.resultado_explotacion) != null) o.ebitda = num(c.resultado_explotacion) + (pos(num(c.amortizacion)) || 0); return o; };
+    const por = {}; (cuentas || []).filter((c) => c && c.soc && +c.ejercicio > 1900).forEach((c) => { const g = (por[c.soc] = por[c.soc] || { id: c.soc, n: nom(c.soc), a: [], fuera: [] }); if (completo(c)) g.a.push(fila(c)); else g.fuera.push(+c.ejercicio); });
+    const L = Object.values(por).map((g) => ({ id: g.id, n: g.n, anios: g.a.map((x) => x.anio).sort(), fuera: g.fuera.sort(), historico: { ejemplo: false, anios: g.a.sort((x, y) => x.anio - y.anio) } })).sort((a, b) => b.anios.length - a.anios.length || a.n.localeCompare(b.n));
+    // Suma: las mismas sociedades todos los años (si no, la suma crecería solo por añadir sociedades)
+    const con = L.filter((g) => g.anios.length >= 3); let mejor = null;
+    if (con.length > 1) {
+      const comunes = con[0].anios.filter((y) => con.every((g) => g.anios.includes(y)));
+      if (comunes.length >= 3) { const S = (k, y) => { const v = con.map((g) => g.historico.anios.find((x) => x.anio === y)[k]); return v.every((x) => x != null) ? v.reduce((a, b) => a + b, 0) : null; };
+        mejor = { id: '_suma', n: `Suma de ${con.length} sociedades`, socs: con.map((g) => g.n), anios: comunes, fuera: [], historico: { ejemplo: false, anios: comunes.map((y) => { const o = { anio: y }; ['ventas', 'costeVentas', 'personal', 'otrosGastos', 'tesoreria', 'deudaLP', 'deudaCP', 'clientes', 'beneficio', 'ebitda'].forEach((k) => { const v = S(k, y); if (v != null) o[k] = v; }); return o; }) } }; }
+    }
+    return { sociedades: L, suma: mejor };
   };
 
   /* Serie de ejemplo para la empresa modelo: seis meses de mediciones ficticias que llegan a la de hoy. No se guarda */

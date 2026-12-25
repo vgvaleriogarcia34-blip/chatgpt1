@@ -469,3 +469,4 @@
 /* Nombres y papeles de las personas legibles aunque una línea pase por debajo */
 .mp .persona text{paint-order:stroke;stroke:#181c25;stroke-width:3px;stroke-linejoin:round}
 .mp .persona .rol{stroke:#10131a;stroke-width:4px}
+.cu-dif{color:var(--ambar,#e0a84b);margin-top:4px}

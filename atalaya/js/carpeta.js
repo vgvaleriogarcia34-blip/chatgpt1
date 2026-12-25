@@ -210,7 +210,7 @@
     });
   }
   async function gfetch(url, t) { const r = await fetch(url, { headers: { Authorization: 'Bearer ' + t } }); if (!r.ok) throw Object.assign(new Error('Google Drive: ' + r.status), { status: r.status }); return r; }
-  const entradaDrive = (f, ruta, t) => ({ ruta, huella: 'drive:' + (f.md5Checksum || f.modifiedTime || f.id), obtener: async () => new File([await (await gfetch(`${GAPI}/${f.id}?alt=media`, t)).blob()], f.name, { type: f.mimeType || '' }) });
+  const entradaDrive = (f, ruta, t) => ({ ruta, vacio: String(f.size) === '0', huella: 'drive:' + (f.md5Checksum || f.modifiedTime || f.id), obtener: async () => new File([await (await gfetch(`${GAPI}/${f.id}?alt=media`, t)).blob()], f.name, { type: f.mimeType || '' }) });
   const CARPETA_G = 'application/vnd.google-apps.folder', ATAJO_G = 'application/vnd.google-apps.shortcut';
   // Recorre una carpeta de Drive con todas sus subcarpetas (página a página) y los accesos directos a carpetas. Una
   // subcarpeta que falla no tira lo ya listado: queda en «errores». Los documentos de Google (Docs, Hojas…) no tienen
@@ -220,7 +220,7 @@
     const q = encodeURIComponent(`'${id}' in parents and trashed=false`); let tok = '';
     try {
       do {
-        const j = await (await gfetch(`${GAPI}?q=${q}&fields=nextPageToken,files(id,name,mimeType,md5Checksum,modifiedTime,shortcutDetails)&pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true${tok ? '&pageToken=' + encodeURIComponent(tok) : ''}`, t)).json();
+        const j = await (await gfetch(`${GAPI}?q=${q}&fields=nextPageToken,files(id,name,mimeType,size,md5Checksum,modifiedTime,shortcutDetails)&pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true${tok ? '&pageToken=' + encodeURIComponent(tok) : ''}`, t)).json();
         for (const f of j.files || []) {
           if (oculto(f.name)) { st.ocultos++; continue; }
           const ruta = base ? base + '/' + f.name : f.name, sc = f.mimeType === ATAJO_G ? f.shortcutDetails || {} : null;
@@ -249,7 +249,7 @@
         catch (e) { st.errores.push({ ruta: d.name + '/', motivo: 'Google Drive no ha dejado abrir la carpeta' }); }
         continue;
       }
-      let f = { id: d.id, name: d.name, mimeType: d.mimeType }; try { f = Object.assign(f, await (await gfetch(`${GAPI}/${d.id}?fields=id,name,mimeType,md5Checksum,modifiedTime&supportsAllDrives=true`, t)).json()); } catch (e) { /* sin metadatos: huella por id */ }
+      let f = { id: d.id, name: d.name, mimeType: d.mimeType }; try { f = Object.assign(f, await (await gfetch(`${GAPI}/${d.id}?fields=id,name,mimeType,size,md5Checksum,modifiedTime&supportsAllDrives=true`, t)).json()); } catch (e) { /* sin metadatos: huella por id */ }
       out.push(entradaDrive(f, d.name, t));
     }
     progreso(null);
@@ -281,6 +281,7 @@
     for (const r of rec) {
       const { x, destino, id } = r;
       i++; if (rec.length > 3) { progreso(`Comprobando qué hay de nuevo… ${i} de ${rec.length} documentos`); if (i % 20 === 0) await respiro(); }
+      if ((x.file && x.file.size === 0) || x.vacio) { res.errores.push({ ruta: x.ruta, motivo: 'el archivo está vacío (0 bytes): vuelva a guardarlo en la carpeta' }); continue; }
       let h; try { h = x.huella || await huella(x.file); } catch (e) { res.errores.push({ ruta: x.ruta, motivo: motivoLectura(e) }); continue; }
       const previo = porId.get(id) || null;
       const de = vistos.get(h) || (leidoPorHuella.has(h) && leidoPorHuella.get(h).id !== id ? leidoPorHuella.get(h).ruta : null);

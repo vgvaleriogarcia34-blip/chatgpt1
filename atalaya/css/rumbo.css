@@ -44,3 +44,4 @@
 .rb-scroll td:not(.n){white-space:normal}
 .rb-vin select{width:260px;flex:none}
 @media (max-width:760px){.rb-vin{flex-wrap:wrap}.rb-vin>span{flex:1 1 100%}.rb-vin select{width:100%}}
+.rb-quien{display:grid;gap:6px;font-size:.85rem;color:var(--muted);max-width:420px}

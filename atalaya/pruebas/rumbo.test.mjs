@@ -96,3 +96,18 @@ test('cuentas: con las de 2021–2024 de la empresa modelo se acerca a 2025, y a
 test('cuentas: con menos de tres ejercicios o de ejemplo no se prevé nada', () => {
   const an = plano(A.modelo.historico()); assert.equal(R.cuentas({ anios: an.slice(-2) }).ok, false); assert.equal(R.cuentas({ ejemplo: true, anios: an }).ok, false); assert.equal(R.cuentas(null).ok, false);
 });
+
+const cta = (soc, ejercicio, o) => Object.assign({ soc, ejercicio, estado: 'cerrado', cifra_negocios: 1000000, aprovisionamientos: -600000, gastos_personal: -200000, otros_gastos: -100000, resultado_explotacion: 90000, amortizacion: -10000, tesoreria: 200000, deudores: 100000, deudas_lp: 50000, deudas_cp: 50000, resultado_neto: 60000 }, o);
+test('cuentas del mapa: cada sociedad con las suyas, sin mezclar años ni contar medios ejercicios', () => {
+  const C = [2023, 2024, 2025].flatMap((y, i) => [cta('a', y, { cifra_negocios: 1000000 + i * 100000 }), cta('b', y, { cifra_negocios: 500000 })]).concat([cta('a', 2026, { estado: 'provisional', hasta: '2026-09-30' }), cta('c', 2025, { desde: '2025-07-17', hasta: '2025-12-31' })]);
+  const m = R.deMapa(C, [{ id: 'a', corto: 'Alfa' }, { id: 'b', corto: 'Beta' }]), s = Object.fromEntries(m.sociedades.map((x) => [x.id, x]));
+  assert.deepEqual(plano([s.a.anios, s.a.fuera, s.c.anios, s.c.fuera]), [[2023, 2024, 2025], [2026], [], [2025]]);
+  assert.equal(s.a.historico.anios[2].ventas, 1200000); assert.equal(s.a.historico.anios[0].ebitda, 100000);
+  assert.equal(m.suma.historico.anios[2].ventas, 1700000); assert.deepEqual(plano(m.suma.socs), ['Alfa', 'Beta']);
+  assert.equal(R.cuentas(s.a.historico).ok, true); assert.equal(R.cuentas(s.c.historico).ok, false);
+});
+test('cuentas: una cifra que salta de un año a otro no se prevé', () => {
+  const a = (anio, ventas) => ({ anio, ventas, ebitda: 100, tesoreria: 1000 });
+  const s = R.cuentas({ anios: [a(2023, 100), a(2024, 5000), a(2025, 900)] }).series; assert.equal(s.find((x) => x.k === 'ventas').fiable, false); assert.equal(s.find((x) => x.k === 'caja').fiable, true);
+  assert.ok(R.cuentas({ anios: plano(A.modelo.historico()) }).series.every((x) => x.fiable));
+});

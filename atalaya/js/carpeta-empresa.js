@@ -73,7 +73,12 @@
   const EXT = (r) => ((String(r).match(/\.([a-z0-9]+)$/i) || [])[1] || '').toLowerCase();
   const TABLA = ['xlsx', 'xls', 'ods', 'csv', 'tsv'], TEXTO = ['txt', 'md', 'json'], SUB = ['srt', 'vtt'], DOC = ['pdf', 'docx'], IMG = ['jpg', 'jpeg', 'png', 'webp'];
   const RX = {
-    escritura: /\b(escritur\w*|constituc\w*|notari\w*|protocolo|estatutos?|poderes|apoderamiento|ampliacion|reduccion de capital|compraventa de participaciones|fusion|escision|transformacion|disolucion|nombramiento)\b/,
+    escritura: /\b(escritur\w*|escriptur\w*|constituc\w*|notari\w*|protocolo|estatutos?|poder|poderes|apoderamiento|ampliaci\w*|(aumento|reduccion)( de)? capital|compra ?venta( de)? (participaciones|acciones)|fusion|escision|transformacion|disolucion|nombramiento|cese( de| del)? administrador\w*|(cambio|traslado)( de)? (domicilio|administrador\w*)|elevacion a publico|acta( de)? man\w*taci\w*|titularidad real|subsanacion)\b/,
+    // Impuesto sobre sociedades (modelo 200): trae el balance y la cuenta de resultados del ejercicio. No es una escritura
+    // aunque esté en la carpeta de la sociedad («IS 200 FL.pdf», «200 IS 2024 PB.pdf», «200 2023 RX.pdf», «IS 2025 IM.pdf»)
+    modelo200: /\b(mod(elo)? ?200|is ?200|200 +is|is +20\d\d|200 +20\d\d|impuesto( sobre| de)? sociedades)\b/,
+    // Papeles que acompañan a las cuentas y no traen sus cifras en una tabla: contexto, no cuentas que cargar
+    soporte: /\b(memoria|certificacion|certificado|justificante|acta( de)?( la)? junta|pool bancario|informe de gestion)\b/,
     transcripcion: /\b(transcrip\w*|reunion\w*|acta de (la )?reunion|entrevista\w*|sesion\w*|llamada\w*|conversacion\w*|grabacion\w*)\b/,
     cuentas: /\b(cuentas?|balances?|pyg|p y g|perdidas y ganancias|cuenta de resultados|sumas y saldos|estados financieros|resultados)\b/,
     plantilla: /\b(plantilla|empleados|trabajadores|personal|organigrama|rrhh|recursos humanos)\b/,
@@ -98,6 +103,8 @@
     if (![...TABLA, ...TEXTO, ...SUB, ...DOC, ...IMG].includes(e)) return null;
     if (SUB.includes(e)) return 'transcripcion';
     if (IMG.includes(e)) return pistaCarpeta(ruta) === 'cuentas' ? null : 'escritura'; // una foto solo puede ser una escritura escaneada (como en el mapa), salvo en una carpeta de cuentas
+    if (DOC.includes(e) && RX.modelo200.test(n)) return 'cuentas';
+    if (DOC.includes(e) && RX.soporte.test(n) && (pistaCarpeta(ruta) === 'cuentas' || /\bccaa\b/.test(n)) && !RX.escritura.test(n)) return 'documento';
     if (DOC.includes(e) && RX.escritura.test(n)) return 'escritura';
     if (!TABLA.includes(e) && RX.transcripcion.test(n)) return 'transcripcion';
     if (RX.cuentas.test(n)) return 'cuentas';
@@ -149,10 +156,21 @@
   }
   // Lo que la píldora del mapa toma de la carpeta: escrituras (y las cuentas en el plan Mapa societario). Un PDF o una
   // imagen sin pista en el nombre se queda en el mapa como hasta ahora (se revisa en su cola antes de gastar IA).
+  /* ¿Las cuentas de esta carpeta son de varias sociedades? Entonces no pueden ir juntas al simulador de una empresa (cada
+     balance sustituiría al de otra sociedad del mismo año): van al Mapa societario, al cuadro de cada sociedad. Lo son si hay
+     dos carpetas o más con forma jurídica en el nombre («… SL»), o si el mismo año se repite en carpetas distintas. */
+  let variasSoc = false;
+  function mirarSociedades(lista) {
+    const R = (lista || []).map((x) => x.ruta || x), cu = R.filter((r) => clasificarNombre(r) === 'cuentas'), dir = (r) => r.split('/').slice(0, -1).join('/');
+    const jur = new Set(cu.concat(R.filter((r) => clasificarNombre(r) === 'escritura')).flatMap((r) => r.split('/').slice(0, -1)).filter((s) => /\bs ?\.? ?(l|a)( ?\.? ?(u|p))?\.?$/i.test(s.trim())).map(norm));
+    const anios = {}; cu.forEach((r) => { const m = r.split('/').pop().match(/20\d\d/) || r.match(/20\d\d/); if (m) (anios[m[0]] = anios[m[0]] || new Set()).add(dir(r)); });
+    variasSoc = cu.length > 1 && (jur.size > 1 || Object.values(anios).some((s) => s.size > 2));
+    return variasSoc;
+  }
   function destinoMapa(ruta) {
     const c = clasificarNombre(ruta);
     if (c === 'escritura') return 'escritura';
-    if (c === 'cuentas') return soloMapa() ? 'cuentas' : null;
+    if (c === 'cuentas') return soloMapa() || variasSoc ? 'cuentas' : null; // de varias sociedades: cada una en su cuadro del mapa
     if (c === 'dudoso' && /\.(pdf|jpe?g|png|webp)$/i.test(ruta)) return 'escritura';
     return null;
   }
@@ -302,12 +320,13 @@
   async function iaInfo(emp) { try { const r = await P().api(ruta(emp, '/ia')); const c = r && r.cuota && r.cuota.cuenta; return { ia: !!(r && r.ia), quedan: c ? Math.max(0, Math.floor(c.limite - c.usado)) : null }; } catch (e) { return { ia: false, quedan: null }; } }
   function costeDe(it) {
     if (it.destino === 'escritura') return IMG.includes(EXT(it.ruta)) ? 3 : 2;
+    if (it.porSociedad) return 2;
     if (it.destino === 'cuentas' && DOC.includes(EXT(it.ruta))) return 1;
     if (it.destino === 'dudoso') return 1;
     return 0;
   }
   async function preparar(emp, lista) {
-    const reg = await registro(emp), enLista = new Set();
+    const reg = await registro(emp), enLista = new Set(), varias = mirarSociedades(lista);
     // Un «pendiente» que se puede terminar en esta página vuelve a contar como por hacer (con su lectura anterior, si la hubo)
     const regDiff = reg.map((a) => (a.estado === 'pendiente' && aqui(a.destino, emp) ? a.antes || null : a)).filter(Boolean);
     // Una extensión que Atalaya no lee no se abre ni se le saca la huella (puede ser un vídeo o una copia enorme)
@@ -324,6 +343,7 @@
         if (it.destino !== 'dudoso' && it.destino !== null) it.porContenido = true;
       }
       if (it.destino && !incluido(it.destino)) it.noIncluido = true;
+      if (varias && it.destino === 'cuentas') { it.porSociedad = true; if (!incluido('escritura')) it.noIncluido = true; }
       items.push(it);
     }
     const pendFuera = reg.filter((a) => a.estado === 'pendiente' && !aqui(a.destino, emp) && enLista.has(a.id));
@@ -363,11 +383,12 @@
       if (o.usarIA && plan.ia.ia) { aviso(`Clasificando ${it.ruta} con IA…`); try { it.destino = await clasificarIA(emp, it); usoIA++; it.porIA = true; } catch (e) { it.destino = 'documento'; it.notaIA = 'La IA no ha respondido: se guarda como documento.'; } }
       else it.destino = 'documento';
       if (it.destino && !incluido(it.destino)) it.noIncluido = true;
+      if (it.destino === 'cuentas' && variasSoc) { it.porSociedad = true; if (!incluido('escritura')) it.noIncluido = true; }
     }
     const vivos = plan.items.filter((it) => !it.error && !it.noIncluido);
     // 2. No reconocidos: se apuntan con su huella para no volver a mirarlos mientras no cambien
     vivos.filter((it) => !it.destino).forEach((it) => { reg(it, 'no-reconocido'); filas.push({ d: null, it, txt: 'No reconocido' }); });
-    plan.items.filter((it) => it.noIncluido).forEach((it) => filas.push({ d: 'noIncluido', it, txt: it.destino === 'escritura' ? 'No incluido en su plan: el Mapa societario está incluido desde el plan Consultora' : 'No incluido en su plan' }));
+    plan.items.filter((it) => it.noIncluido).forEach((it) => filas.push({ d: 'noIncluido', it, txt: it.porSociedad ? 'Cuentas de varias sociedades: no se mezclan en una sola empresa. Cárguelas por sociedad en el Mapa societario (desde el plan Consultora)' : it.destino === 'escritura' ? 'No incluido en su plan: el Mapa societario está incluido desde el plan Consultora' : 'No incluido en su plan' }));
     (plan.ignorados || []).forEach((r) => filas.push({ d: null, it: { ruta: r }, txt: 'No reconocido: Atalaya no lee este tipo de archivo' }));
     plan.items.filter((it) => it.error).forEach((it) => filas.push({ d: 'error', it, txt: it.error }));
     (plan.errores || []).forEach((z) => filas.push({ d: 'error', it: { ruta: z.ruta }, txt: 'No se ha podido leer: ' + z.motivo }));
@@ -386,8 +407,10 @@
         L.forEach((it) => { reg(it, 'pendiente', { mundo: d === 'escritura' ? 'mapa' : 'intervencion', antes: antesDe(it) }); filas.push({ d, it, txt: d === 'escritura' ? 'Espera en la cola del Mapa societario' : 'Espera en la Escucha de la auditoría', pend: true }); });
       }
     }
+    // Cuentas de varias sociedades: esperan en el Mapa societario, donde van al cuadro de cada una
+    vivos.filter((it) => it.porSociedad).forEach((it) => { reg(it, 'pendiente', { mundo: 'mapa', antes: antesDe(it) }); filas.push({ d: 'cuentas', it, txt: 'Espera en el Mapa societario: cada sociedad tiene su cuadro de cuentas', pend: true }); });
     // 4. Sistema estratégico y simulador (Origen de datos): con su pantalla si es esta, si no sin verse
-    const E = vivos.filter((it) => ESTRATEGIA.includes(it.destino));
+    const E = vivos.filter((it) => ESTRATEGIA.includes(it.destino) && !it.porSociedad);
     if (E.length) {
       const files = E.map((it) => { try { it.file.__atalayaArchivo = it.id; } catch (e) { /* archivo de solo lectura */ } return it.file; });
       aviso(`Repartiendo ${pl(E.length, 'archivo', 'archivos')} entre ${puede('estrategia') ? 'el simulador y el sistema estratégico' : 'el simulador'}…`);
@@ -512,7 +535,7 @@
       z.innerHTML = `<section class="ce-resumen" id="ceResumen"><h4>Qué hay de nuevo en la carpeta</h4>${plan.arbol ? `<p class="small" id="ceArbol">${escH(plan.arbol.texto)}</p>` : ''}<p class="small" id="ceTexto">${escH(textoResumen(plan))}</p>
         ${proc ? '' : `<p class="ce-ok" id="ceAlDia">La carpeta está al día: no hay nada nuevo ni modificado que cargar. No se ha usado IA.</p>`}
         ${filas.length ? `<div class="ce-lista">${filas.join('')}</div>` : ''}
-        ${Object.keys(pf).length ? `<p class="small muted" id="cePendFuera">Ya repartido y a la espera en su pantalla: ${Object.keys(pf).map((d) => `${pl(pf[d], d === 'escritura' ? 'escritura en el Mapa societario' : 'transcripción en la Escucha de la auditoría', d === 'escritura' ? 'escrituras en el Mapa societario' : 'transcripciones en la Escucha de la auditoría')}`).join(' · ')}.</p>` : ''}
+        ${Object.keys(pf).length ? `<p class="small muted" id="cePendFuera">Ya repartido y a la espera en su pantalla: ${Object.keys(pf).map((d) => `${pl(pf[d], d === 'cuentas' ? 'archivo de cuentas en el Mapa societario' : d === 'escritura' ? 'escritura en el Mapa societario' : 'transcripción en la Escucha de la auditoría', d === 'cuentas' ? 'archivos de cuentas en el Mapa societario' : d === 'escritura' ? 'escrituras en el Mapa societario' : 'transcripciones en la Escucha de la auditoría')}`).join(' · ')}.</p>` : ''}
         ${dud ? `<label class="small ce-ia"><input type="checkbox" id="ceUsarIA"${plan.ia.ia ? ' checked' : ' disabled'}> Clasificar con IA ${dud === 1 ? 'el archivo dudoso' : `los ${dud} archivos dudosos`} (${consultas(dud)}). ${plan.ia.ia ? 'Si no, se guardan como documentos de contexto.' : 'La IA no está disponible: se guardarán como documentos de contexto.'}</label>` : ''}
         ${proc ? `<p class="small ce-coste" id="ceIA">IA prevista en total: ${coste ? consultas(coste) : 'ninguna'}${plan.ia.quedan != null ? ` (hoy le quedan ${plan.ia.quedan})` : ''}. Lo que no ha cambiado no se vuelve a leer.</p>` : ''}
         ${hay ? `<p class="small muted">Nada se aplica sin su confirmación donde el mundo la tiene: las escrituras esperan en la cola del mapa, las transcripciones en «¿Quién es quién?» y la carga del sistema estratégico se puede deshacer.</p><div class="ce-bots"><button type="button" class="btn solid" id="ceEmpezar">Empezar</button><button type="button" class="btn ghost" id="ceCancelar">Cancelar</button></div>` : ''}</section>`;
@@ -582,5 +605,5 @@
     });
   }
 
-  A.carpetaEmpresa = { bloqueo, estado, leerConfig, registro, conectar, desconectar, listar, clasificarNombre, pistaCarpeta, resumenCarpeta, motivoSinUsar, destinoMapa, otroMundo, incluido, preparar, ejecutar, panel, control, ofrecer, manejar, enEstrategia, aPersonas, DEST };
+  A.carpetaEmpresa = { bloqueo, estado, leerConfig, registro, conectar, desconectar, listar, clasificarNombre, pistaCarpeta, resumenCarpeta, motivoSinUsar, destinoMapa, mirarSociedades, otroMundo, incluido, preparar, ejecutar, panel, control, ofrecer, manejar, enEstrategia, aPersonas, DEST };
 })();
