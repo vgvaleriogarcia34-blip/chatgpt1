@@ -1360,7 +1360,8 @@ function pintarVacio(){
     h('p',{class:'nota',text:'El mapa se dibuja solo con lo que dicen los documentos: mandan las escrituras. Puede subir todas a la vez (constituciones, compraventas, ampliaciones y nombramientos de todas las sociedades): se ordenan por fecha y «Leer todas» las lee seguidas, todas las páginas de cada una; al terminar se le enseña un solo borrador del mapa con todas y nada se escribe hasta que pulse «Crear el mapa».'}),
     h('ol',{class:'pasos-vacio'},h('li',{},h('b',{text:'Conecte la carpeta'}),' donde guarda las escrituras del grupo (PDF con texto o escaneado, o fotos de las páginas) o súbalas sueltas: puede elegir muchas a la vez, arrastrarlas aquí y añadir más mientras se leen. Al actualizar la carpeta solo se lee lo nuevo o lo modificado.'),h('li',{},h('b',{text:'Revise el borrador del mapa'}),': sociedades, socios a lo largo del tiempo, cargos, lo que no cuadra entre escrituras, la cabecera propuesta y los hallazgos con su página. Si lo prefiere, puede revisarlas una a una.'),h('li',{},h('b',{text:'Cree el mapa'}),' y siga con las líneas a corregir: riesgos, actas, movimientos y documentación, por peso y plazo.')),
     h('div',{class:'fila',style:'gap:10px;flex-wrap:wrap;margin-top:12px'},
-      carpetaBloqueada()?null:h('button',{class:'btn oro',id:'vacioCarpeta',type:'button',onclick:abrirCarpeta,'data-ayuda':'Elige la carpeta de su ordenador o de Google Drive donde están las escrituras. Sus archivos pasan a la cola; no se leen con IA hasta que pulse «Leer todas».'},'Conectar la carpeta del grupo'),
+      carpetaBloqueada()?null:h('button',{class:'btn oro btn-grande',id:'vacioDesplegar',type:'button',onclick:()=>desplegar(),'data-ayuda':'Elija la carpeta del grupo: se revisa entera, con todas sus subcarpetas, y sus escrituras pasan a la cola por fecha. Le dice cuántas consultas de IA costará y, al confirmar, las lee, prepara el borrador y crea el mapa.'},'Desplegar la estructura desde la carpeta'),
+      carpetaBloqueada()?null:h('button',{class:'btn',id:'vacioCarpeta',type:'button',onclick:abrirCarpeta,'data-ayuda':'Elige la carpeta de su ordenador o de Google Drive donde están las escrituras. Sus archivos pasan a la cola; no se leen con IA hasta que pulse «Leer todas».'},'Conectar la carpeta del grupo'),
       h('button',{class:carpetaBloqueada()?'btn oro':'btn',id:'vacioSubir',type:'button',onclick:()=>elegirFichero({}),'data-ayuda':'Elige uno o varios PDF o fotos de su ordenador. Se añaden a la cola de escrituras; no se leen con IA hasta que pulse «Leer todas».'},'Subir escrituras sueltas'),
       h('button',{class:'btn',type:'button',onclick:nuevaSociedadManual,'data-ayuda':'Crea una sociedad escribiendo sus datos, sin escritura. Queda marcada «sin escrituras» hasta que suba su constitución.'},'Crear una sociedad a mano')),
     sample?'':h('p',{class:'aviso-modo',text:SIN_IA}),
@@ -1459,7 +1460,7 @@ async function analizar(it){
       for(let i=1;i<=pdf.numPages;i++){const pg=await pdf.getPage(i),vp=pg.getViewport({scale:1}),tc=await pg.getTextContent();
         const t=tc.items.map(x=>x.str+(x.hasEOL?'\n':' ')).join('').replace(/[ \t]+/g,' ').trim();chars+=t.length;if(t.length<SIN_TEXTO)sinTexto.push(i);textos.push(`\n## Página ${i}\n\n${t}\n`);md+=textos[i-1];lineas.push(lineasDe(tc.items,vp,L))}
       it.ana={tipo:'pdf',pdf,paginas:pdf.numPages,conTexto:chars/pdf.numPages>300,md,chars,lineas,textos,sinTexto}}
-    const txt=(it.ana.md||'').slice(0,8000);it.fecha=fechaDeTexto(f.name)||fechaDeTexto(txt);it.constitucion=/constituci[oó]n/i.test(f.name+' '+txt.slice(0,3000));
+    const txt=(it.ana.md||'').slice(0,8000);it.fecha=fechaDeTexto(f.name)||fechaDeTexto(txt);it.constitucion=/constituci[oó]n/i.test(f.name+' '+txt.slice(0,3000));if(!it.anio)it.anio=anioDeRuta(it.ruta||f.name);
     it.paginas=it.ana.paginas;it.error='';
     const g=lecturaGuardada(it.lecId);
     if(it.r&&['propuesta','saltada'].includes(it.estado)){/* lectura recuperada: se le devuelve el archivo */}
@@ -1512,7 +1513,7 @@ function partesLeidas(it,tr){const a=it.ana;if(!a||!it.parcial)return new Set();
 // Consultas de IA que gastará la lectura (mismos pesos que el servidor: 2 por lectura a fondo y 1 más cada 4 páginas en imagen, por parte)
 function costeDe(it){const a=it.ana;if(!a)return 2;if(a.tipo==='imagen')return 3;const tr=tramosDe(a);
   const ya=partesLeidas(it,tr);return tr.filter((t,k)=>!ya.has(k)).reduce((s,t)=>{const n=a.conTexto?imagenesDeTramo(a,t).length:t.hasta-t.desde+1;return s+Math.min(6,2+Math.ceil(n/4))},0)}
-function claveCola(it){const r=it.r||{},f=r.fecha||it.fecha,con=/constituci/i.test(r.tipo||'')||(!r.tipo&&it.constitucion);return (f||(con?'0000':'9999'))+(con?'0':'1')+String(it.n).padStart(6,'0')}
+function claveCola(it){const r=it.r||{},f=r.fecha||it.fecha,con=/constituci/i.test(r.tipo||'')||(!r.tipo&&it.constitucion);return (f||(con?'0000':it.anio?it.anio+'-99':'9999'))+(con?'0':'1')+String(it.n).padStart(6,'0')}
 function ordenarCola(){COLA.sort((a,b)=>claveCola(a).localeCompare(claveCola(b)))}
 
 /* Imagen de una página (JPEG que cabe holgado en un documento del mapa), con caché por elemento de la cola */
@@ -1571,7 +1572,7 @@ Lee todas las páginas, también los anexos, certificaciones, diligencias y docu
 En socios_despues van quienes quedan como socios después de lo que hace esta escritura, con su porcentaje si se puede calcular. «socios_completo» es true si estas páginas dan la lista completa de socios y false si solo nombran a algunos. Cada cambio de socios que conste en estas páginas va además en «movimientos» (de quién a quién, cuántas participaciones o qué porcentaje, y la página). «pagina» es el número de página del documento donde consta el dato. En cada riesgo, «cita» es el pasaje que lo muestra copiado tal cual de esa página (de 5 a 30 palabras, sin cambiar ninguna) y, si lees la página como imagen, «caja» es el rectángulo del pasaje en la página como [x0, y0, x1, y1] en fracciones de 0 a 1 desde la esquina superior izquierda (null si no lo sabes). En «riesgos» van todos los hallazgos, cada uno con su clase según este criterio.
 ${criterioTexto()}
 Archivo: ${it.nombre}.
-${actual?`Sociedad que creemos que es: ${actual.nombre}. Socios que tenemos hoy en el mapa: ${JSON.stringify((actual.socios||[]).map(x=>({nombre:x.nombre,pct:x.pct})))}.`:`Sociedades que ya están en el mapa del grupo: ${JSON.stringify(ST.soc.map(c=>c.nombre))}. Si la escritura es de una de ellas, usa su denominación tal cual.`}${mal}${partes}${usaTexto?'\n\nTEXTO DE LA ESCRITURA (Markdown, por páginas):\n'+texto:''}`}
+${dirDe(it)?`Carpeta donde estaba: ${dirDe(it)}. Puede ayudar a saber la sociedad, pero manda lo que dice la escritura.\n`:''}${actual?`Sociedad que creemos que es: ${actual.nombre}. Socios que tenemos hoy en el mapa: ${JSON.stringify((actual.socios||[]).map(x=>({nombre:x.nombre,pct:x.pct})))}.`:`Sociedades que ya están en el mapa del grupo: ${JSON.stringify(ST.soc.map(c=>c.nombre))}. Si la escritura es de una de ellas, usa su denominación tal cual.`}${mal}${partes}${usaTexto?'\n\nTEXTO DE LA ESCRITURA (Markdown, por páginas):\n'+texto:''}`}
 // Una parte: imágenes (con su turno de dibujo), turno de IA y consulta. Si la respuesta no cabe, se lee en dos mitades.
 async function leerTramo(it,t,k,T,mitad){
   if(lotePara)throw parado();
@@ -1653,14 +1654,25 @@ function finTanda(){
     if(!lotePausa){colaArrancada=false;
       // En bloque, al terminar se abre el borrador del mapa (si no se está revisando una escritura suelta)
       if(modoLote){modoLote=false;if(COLA.some(x=>x.estado==='propuesta')&&(!colaVista||colaVista==='borrador'))colaVista='borrador'}}}
-  pintarCola(true)}
+  pintarCola(true);
+  if(DESP&&DESP.fase==='leyendo')despuesDeTanda()}
 const porLeerCola=()=>COLA.filter(x=>['pendiente','preparando','leyendo'].includes(x.estado)&&x.tipo!=='cuentas');
 // La empresa modelo es un ejemplo en el navegador: no se lee con IA
 const esModelo=()=>!!(window.A360.empresa&&window.A360.empresa.modelo);
 const iaCola=()=>!!sample&&!esModelo();
 // Consultas de IA de la revisión general («Actualizar todo»): una lectura a fondo (2) y una más si la documentación es muy larga
 function costeRevision(){try{return docsTexto().length>100000?3:2}catch(e){return 2}}
-function leerTodas(seguir){if(!iaCola())return;lotePausa=null;lotePara=null;if(!LEYENDO.size){cupoIA=null;cupoPrep=null}modoLote=true;COLA.forEach(x=>{const p=x.tipo!=='cuentas'&&['pendiente','preparando','leyendo'].includes(x.estado);if(p)x.lote=true;else if(!seguir)x.lote=false});colaArrancada=true;if(colaVista==='borrador'||colaVista==='lineas')colaVista=null;pintarCola(true);trabajarCola()}
+function leerTodas(seguir){if(!iaCola())return;if(DESP&&DESP.fase==='pausa')DESP.fase='leyendo';lotePausa=null;lotePara=null;if(!LEYENDO.size){cupoIA=null;cupoPrep=null}modoLote=true;COLA.forEach(x=>{const p=x.tipo!=='cuentas'&&['pendiente','preparando','leyendo'].includes(x.estado);if(p)x.lote=true;else if(!seguir)x.lote=false});colaArrancada=true;if(colaVista==='borrador'||colaVista==='lineas')colaVista=null;pintarCola(true);trabajarCola()}
+// Carpeta (dentro de la conectada) de un archivo de la cola, y el año que dicen su nombre o sus carpetas (para ordenar
+// lo que no trae fecha legible: «Ampliaciones/2018/escritura.pdf»)
+const dirDe=it=>{const r=(it&&(it.ruta||(it.ctx&&it.ctx.archivo&&it.ctx.archivo.ruta)))||'';return r.includes('/')?r.slice(0,r.lastIndexOf('/')):''};
+function anioDeRuta(r){const seg=String(r||'').replace(/\.[^./]+$/,'').split('/').reverse();for(const x of seg){const m=x.match(/(?:^|\D)(19[5-9]\d|20[0-4]\d)(?:\D|$)/);if(m)return m[1]}return null}
+// Varios archivos de la carpeta a la vez, cada uno con su procedencia; «abrir:false» no abre la cola (la abre quien llama)
+function encolarVarios(P,o){o=o||{};
+  const nuevos=P.filter(([f,cx])=>esEscritura(f)||((cx||{}).tipo==='cuentas'&&/\.(xlsx|xls|csv)$/i.test(f.name))).map(([file,cx])=>({id:'q'+(++colaN),n:colaN,file,nombre:file.name,ruta:((cx||{}).archivo&&cx.archivo.ruta)||'',tipo:(cx||{}).tipo==='cuentas'?'cuentas':'escritura',estado:'preparando',lote:modoLote||colaArrancada,ctx:Object.assign({},cx||{})}));
+  if(!nuevos.length)return [];
+  COLA.push(...nuevos);if(colaVista==='borrador'||colaVista==='lineas')colaVista=null;if(o.abrir!==false)abrirCola();
+  nuevos.forEach(it=>{it.anio=anioDeRuta(it.ruta);if(it.tipo==='cuentas'){it.estado='pendiente';it.fecha=null;return}cadenaAna=cadenaAna.then(()=>analizar(it))});ordenarCola();pintarCola();return nuevos}
 function encolar(files,ctx){
   const L=[...files].filter(f=>esEscritura(f)||((ctx||{}).tipo==='cuentas'&&/\.(xlsx|xls|csv)$/i.test(f.name)));
   if(!L.length){toast('Solo se pueden añadir escrituras en PDF o fotos de sus páginas (JPG o PNG).');return}
@@ -1676,13 +1688,16 @@ function dlgCola(){let d=$('#dlgCola');if(d)return d;
   const inp=h('input',{type:'file',id:'colaFichero',accept:'application/pdf,image/*',multiple:true,hidden:true,'aria-label':'Más escrituras en PDF o imagen'});
   inp.onchange=e=>{const L=[...e.target.files];e.target.value='';if(L.length)encolar(L)};
   d=h('dialog',{id:'dlgCola','aria-label':'Escrituras para leer'},h('button',{class:'btn cerrar',type:'button','aria-label':'Cerrar',onclick:()=>d.close()},'Cerrar'),inp,h('div',{id:'colaCuerpo',class:'modal-txt cola'}));
-  d.addEventListener('close',()=>{colaVista=null;pintarChipCola()});
+  d.addEventListener('close',()=>{if(DESP&&DESP.fase==='confirmar')DESP=null;colaVista=null;pintarChipCola()});
   soltarEn(d);$('#mapaApp').append(d);return d}
 function abrirCola(){const d=dlgCola();if($('#dlg').open)$('#dlg').close();if(!d.open)d.showModal();pintarCola()}
 function soltarEn(el){
   el.addEventListener('dragover',e=>{if([...(e.dataTransfer&&e.dataTransfer.types||[])].includes('Files')){e.preventDefault();e.stopPropagation();el.classList.add('soltando')}});
   el.addEventListener('dragleave',e=>{if(e.target===el)el.classList.remove('soltando')});
-  el.addEventListener('drop',e=>{const L=[...(e.dataTransfer&&e.dataTransfer.files||[])];el.classList.remove('soltando');if(!L.length)return;e.preventDefault();e.stopPropagation();encolar(L)});
+  el.addEventListener('drop',e=>{const dt=e.dataTransfer,L=[...(dt&&dt.files||[])];el.classList.remove('soltando');
+    // Una carpeta soltada se recorre entera, con sus subcarpetas, como la carpeta conectada
+    if(AC()&&AC().hayCarpeta&&AC().hayCarpeta(dt)){e.preventDefault();e.stopPropagation();soltarCarpeta(dt);return}
+    if(!L.length)return;e.preventDefault();e.stopPropagation();encolar(L)});
 }
 function pintarChipCola(){
   let c=$('#colaChip');const activos=COLA.filter(x=>['preparando','pendiente','leyendo','propuesta','error','falta_archivo'].includes(x.estado));
@@ -1730,6 +1745,7 @@ function pasoCola(it,ia){
 function pintarCola(forzar){
   pintarChipCola();const d=$('#dlgCola');if(!d||!d.open)return;const c=$('#colaCuerpo');
   if(colaVista==='creando')return;
+  if(colaVista==='desplegar'){if(forzar||c.dataset.vista!=='desplegar'||(DESP&&DESP.fase==='revisando'))pintarDesplegar();return}
   if(colaVista==='borrador'||colaVista==='lineas'){if(forzar||c.dataset.vista!==colaVista){if(colaVista==='borrador')pintarBorrador();else pintarLineas()}return}
   if(colaVista){const it=COLA.find(x=>x.id===colaVista);if(it&&(it.estado==='propuesta'||it.registrar)){if(c.dataset.vista!==it.id)revisar(it);else pintarMini();return}colaVista=null}
   c.dataset.vista='';
@@ -1765,13 +1781,14 @@ function pintarCola(forzar){
     if(it.estado==='aplicada'&&it.escId)ac.push(btn('Ver páginas',()=>verEscritura(it.escId,1),null,'Abre las páginas de esta escritura guardadas en Atalaya, con el pasaje de cada hallazgo subrayado.'));
     else if(it.ana&&it.file)ac.push(btn('Ver la escritura',()=>visorDialogo(fuenteCola(it),1),null,'Abre el documento aquí mismo, página a página, para comprobar que es el que busca. No gasta IA ni cambia nada.'));
     const info=[it.tipo==='cuentas'?'cuentas: se leen una a una con «Leer las cuentas»':'',it.sinArchivo?'leída en otra sesión: vuelva a añadir el archivo para ver y guardar sus páginas':'',it.ctx.archivo?(it.ctx.archivo.prev?'modificado en la carpeta':'nuevo en la carpeta'):'',a?`${a.paginas} ${a.paginas===1?'página':'páginas'} · ${a.tipo==='imagen'?'imagen':a.conTexto?'PDF con texto':'PDF escaneado'}`:'',(r&&r.fecha)||it.fecha?'fecha '+fechaEs((r&&r.fecha)||it.fecha):'fecha por leer',r?(r.tipo||'escritura')+' · '+(r.sociedad||'sociedad sin nombre'):(it.constitucion?'parece una constitución':''),['pendiente','preparando'].includes(it.estado)&&a&&ia?`≈ ${costeDe(it)} consultas`:''].filter(Boolean).join(' · ');
-    const li=h('li',{class:'cola-it','data-estado':it.estado,'data-nombre':it.nombre},h('div',{class:'cola-n'},h('b',{text:it.nombre}),h('span',{class:'nota',text:info}),h('span',{class:'cola-paso',text:pasoCola(it,ia)}),it.error?h('span',{class:'nota cola-err',text:it.error}):null),h('span',{class:'chip '+CHIP_COLA[it.estado],text:ESTADO_COLA[it.estado]}),h('div',{class:'cola-ac'},ac));li._it=it;return li};
+    const li=h('li',{class:'cola-it','data-estado':it.estado,'data-nombre':it.nombre},h('div',{class:'cola-n'},h('b',{text:it.nombre}),dirDe(it)?h('span',{class:'nota cola-ruta',text:'Carpeta: '+dirDe(it)}):null,h('span',{class:'nota',text:info}),h('span',{class:'cola-paso',text:pasoCola(it,ia)}),it.error?h('span',{class:'nota cola-err',text:it.error}):null),h('span',{class:'chip '+CHIP_COLA[it.estado],text:ESTADO_COLA[it.estado]}),h('div',{class:'cola-ac'},ac));li._it=it;return li};
   repintarCola(c,h('div',{class:'eyebrow',text:'Documentación · '+(GRP.nombre||'grupo')}),h('h2',{class:'cola-tit',text:'Escrituras para leer'}),
     h('ol',{class:'cola-pasos',id:'colaPasos'},
       h('li',{},h('b',{text:'Añadir. '}),'Cada archivo se abre en su navegador para contar sus páginas y sacar su texto. Todavía no se lee con IA ni se cambia nada. Puede abrirlo con «Ver la escritura».'),
       h('li',{},h('b',{text:'Leer. '}),'«Leer todas» envía a la IA todas las páginas de cada escritura, varias escrituras a la vez y por fecha (la constitución primero). Las largas se leen por partes, también a la vez; verá qué páginas se están leyendo. Si la IA está saturada o se corta la conexión, se reintenta sola. La que no se puede leer se marca con el motivo y se sigue con las demás.'),
       h('li',{},h('b',{text:'Revisar y crear. '}),'Al terminar se le enseña un borrador del mapa con todas. Nada cambia en el mapa hasta que pulse «Crear el mapa». Si lo prefiere, puede revisarlas una a una.')),
     colaOrigen?h('p',{class:'aviso-modo',id:'colaOrigen',text:colaOrigen}):null,
+    colaArbol?h('p',{class:'nota',id:'colaArbol',text:colaArbol.texto}):null,
     h('p',{class:'cola-resumen',id:'colaResumen',text:`${COLA.length} ${COLA.length===1?'escritura':'escrituras'} · ${n('pendiente')+n('preparando')} en cola · ${n('leyendo')} leyendo · ${n('propuesta')} leídas sin aplicar · ${n('aplicada')} aplicadas · ${n('saltada')} saltadas${n('error')?' · '+n('error')+' sin poder leer':''}`}),
     progreso,pausa,
     faltaArch?h('div',{class:'aviso-modo',id:'colaFaltaArchivo'},h('b',{text:`Faltan ${faltaArch} ${faltaArch===1?'escritura':'escrituras'} por leer.`}),' La lectura se paró antes de leerlas y su archivo ya no está abierto en esta página. Vuelva a añadirlas (o actualice la carpeta) y pulse «Leer todas»: lo ya leído no se vuelve a leer.'):null,
@@ -1886,10 +1903,16 @@ async function guardarPaginas(it,escId,citadas){
   return {total:plan.total,ok,motivo:ok.length<plan.total?motivo||'espacio':null}}
 function textoPaginas(P){if(!P)return '';return P.ok.length===P.total?`${P.total} ${P.total===1?'página guardada':'páginas guardadas'}`:`${P.ok.length} de ${P.total} páginas guardadas`}
 async function nuevaEscritura(it,soc,r){
-  const nEsc=it.nombre.replace(/\.(pdf|jpe?g|png|webp)$/i,''),ar=it.ctx.archivo,prev=(ar&&ar.prev&&ar.prev.esc&&ST.esc.find(e=>e.id===ar.prev.esc))||ST.esc.find(e=>e.soc===soc&&e.nombre===nEsc);
+  // La escritura anterior que esta sustituye: la que salió de este mismo archivo de la carpeta (por su registro o su ruta), la
+  // del mismo contenido o, para un archivo suelto, la del mismo nombre que tampoco venga de la carpeta. Dos archivos que se
+  // llaman igual en subcarpetas distintas («2020/escritura.pdf» y «2021/escritura.pdf») son dos escrituras.
+  const ar=it.ctx.archivo,base=it.nombre.replace(/\.(pdf|jpe?g|png|webp)$/i,'');
+  const prev=(ar&&ar.prev&&ar.prev.esc&&ST.esc.find(e=>e.id===ar.prev.esc))||(ar&&ST.esc.find(e=>e.soc===soc&&(e.archivo===ar.id||(e.ruta&&e.ruta===ar.ruta))))||(it.lecId&&ST.esc.find(e=>e.soc===soc&&e.huella===it.lecId))||(!ar&&ST.esc.find(e=>e.soc===soc&&e.nombre===base&&!e.ruta))||null;
   const escId=prev?prev.id:(it._escId||uid('e'));
+  // Nombre a la vista: si otra escritura de la sociedad ya se llama así, se le añade su carpeta
+  const dir=dirDe(it),nEsc=prev?prev.nombre:(dir&&ST.esc.some(e=>e.soc===soc&&e.id!==escId&&e.nombre===base)?`${base} (${dir.split('/').slice(-2).join('/')})`:base);
   const P=await guardarPaginas(it,escId,citadasDe(r||{}));
-  await db.doc('escrituras/'+escId).set(Object.assign({},prev||{},{soc,nombre:nEsc,archivo:it.nombre,bytes:it.file?it.file.size:(it.bytes||null),fecha:(r&&r.fecha)||(prev&&prev.fecha)||it.fecha||null,protocolo:(r&&r.protocolo)||(prev&&prev.protocolo)||'',notario:(r&&r.notario)||'',tipo:(r&&r.tipo)||(prev&&prev.tipo)||'',paginas:P,nueva:!r,archivo:ar?ar.id:null,ruta:ar?ar.ruta:null}));
+  await db.doc('escrituras/'+escId).set(Object.assign({},prev||{},{soc,nombre:nEsc,archivo:it.nombre,bytes:it.file?it.file.size:(it.bytes||null),fecha:(r&&r.fecha)||(prev&&prev.fecha)||it.fecha||null,protocolo:(r&&r.protocolo)||(prev&&prev.protocolo)||'',notario:(r&&r.notario)||'',tipo:(r&&r.tipo)||(prev&&prev.tipo)||'',paginas:P,nueva:!r,archivo:ar?ar.id:null,ruta:ar?ar.ruta:null,huella:it.lecId||null}));
   await limpiarProcedencia(it,escId);
   if(it.ctx.faltante)await db.doc('faltantes/'+it.ctx.faltante.id).update({estado:'recibido',archivo:it.nombre,esc:escId,fecha:new Date().toISOString()});
   return {escId,P}}
@@ -1950,13 +1973,25 @@ function dbMemoria(base){
   return {doc,collection,refrescar}}
 // Sociedad a la que va una lectura: la elegida a mano o la que digan el CIF y la denominación (como en la revisión una a una)
 const sidLote=it=>(it.sid&&it.sid!=='nueva'&&socById(it.sid))?it.sid:socDeLectura(it.r||{},it.ctx||{});
+// Propuesta por la carpeta para una escritura que no dice de qué sociedad es: si las demás escrituras leídas de su misma
+// carpeta (o, si no hay, de la carpeta de encima) son todas de una sola sociedad, esa. Mandan las escrituras: solo se
+// propone (con un botón en el borrador), nunca se aplica sola.
+function socPorCarpeta(it,L){let d=dirDe(it);
+  while(d){const otras=L.filter(x=>x!==it&&identificable(x)&&(dirDe(x)===d||dirDe(x).startsWith(d+'/'))),noms=[...new Set(otras.map(x=>nrmSoc(String((x.r||{}).sociedad||''))).filter(Boolean))];
+    if(noms.length===1)return String(otras.find(x=>nrmSoc(String((x.r||{}).sociedad||''))===noms[0]).r.sociedad);if(noms.length>1)return null;
+    d=d.includes('/')?d.slice(0,d.lastIndexOf('/')):''}
+  return null}
 // Sin denominación ni CIF no se sabe de qué sociedad es: no se crea una sociedad con el nombre del archivo
 const identificable=it=>{const r=it.r||{},cx=it.ctx||{};return !!(String(r.sociedad||'').trim()||String(r.cif||'').trim()||(it.sid&&it.sid!=='nueva')||(cx.soc&&cx.soc!=='nueva'&&socById(cx.soc)))};
 // La lectura con los hallazgos que se han desmarcado quitados
 function copiaLote(it){const r=it.r||{},q=it.quitar||new Set();return Object.assign({},it,{r:Object.assign({},r,{riesgos:(r.riesgos||[]).filter((x,i)=>!q.has(i))})})}
 const leidasLote=()=>COLA.filter(x=>x.estado==='propuesta'&&x.tipo!=='cuentas');
 const incluidasLote=()=>leidasLote().filter(x=>identificable(x)&&!x.excluir);
-async function simular(L){
+// Una simulación cada vez: cambia «ST» y «db» mientras dura, así que dos a la vez (dos borradores pintándose seguidos) se
+// devolverían mal el uno al otro y la segunda podría escribir en el mapa de verdad
+let simCadena=Promise.resolve();
+function simular(L){const p=simCadena.then(()=>simular1(L));simCadena=p.catch(()=>{});return p}
+async function simular1(L){
   const real=ST,realDb=db,mem=dbMemoria(db&&db._datos?db._datos():{});
   ST=Object.assign({},real);db=mem;SIMULANDO=true;
   try{
@@ -2012,7 +2047,7 @@ async function pintarBorrador(){
       h('div',{class:'tabla-wrap'},h('table',{},h('thead',{},h('tr',{},h('th',{text:'Socio hoy'}),h('th',{class:'num',text:'%'}))),h('tbody',{},(x.socios||[]).length?(x.socios||[]).map(so=>h('tr',{},h('td',{text:so.nombre+(so.ref&&grupoIds.has(so.ref)?' (del grupo)':'')}),h('td',{class:'num',text:so.pct==null?'—':pc(+so.pct)}))):h('tr',{},h('td',{colspan:2,text:'Sin socios leídos.'}))))),
       h('p',{class:'nota'},h('b',{text:'Administración: '}),x.admin||'sin leer',(x.admin_hist||[]).length>1?` (antes: ${(x.admin_hist||[]).slice(0,-1).map(a=>`${a.admin}, ${fechaEs(a.fecha)}`).join('; ')})`:''),
       hist.length?h('details',{class:'bor-hist'},h('summary',{text:`Socios a lo largo del tiempo (${hist.length+1} momentos)`}),h('ul',{},(x.socios_hist||[]).map((e,i,A)=>h('li',{class:i===A.length-1?'bor-hoy':''},`${fechaEs(e.fecha)} · ${e.tipo||'escritura'} · `,h('i',{text:e.fuente}),': '+(e.socios||[]).map(so=>`${so.nombre} ${so.pct==null?'—':pc(so.pct)}`).join(', ')+(i===A.length-1?' (manda esta)':''))))):null,
-      T.length?h('div',{class:'bor-esc'},T.map(t=>h('label',{class:'bor-chk'},h('input',{type:'checkbox',checked:true,'data-esc':t.it.nombre,onchange:e=>{t.it.excluir=!e.target.checked;repinta()}}),` ${fechaEs(t.fecha)} · ${t.tipo||'escritura'} · ${t.it.nombre}`))):null)};
+      T.length?h('div',{class:'bor-esc'},T.map(t=>h('label',{class:'bor-chk'},h('input',{type:'checkbox',checked:true,'data-esc':t.it.nombre,onchange:e=>{t.it.excluir=!e.target.checked;repinta()}}),` ${fechaEs(t.fecha)} · ${t.tipo||'escritura'} · ${t.it.nombre}${dirDe(t.it)?' ('+dirDe(t.it)+')':''}${t.it.socPorCarpeta?' · sociedad por su carpeta':''}`))):null)};
   const excl=leidas.filter(x=>identificable(x)&&x.excluir);
   // Hallazgos por clase, con su página
   const grupoH=(k,tit)=>{const L=hall.filter(z=>z.k.clase===k&&!z.it.excluir);if(!L.length)return null;
@@ -2027,12 +2062,14 @@ async function pintarBorrador(){
   const bCrear=h('button',{class:'btn oro',type:'button',id:'colaCrear',disabled:!incl.length||!db,onclick:()=>crearMapa(),'data-ayuda':'Escribe en el mapa lo marcado en este borrador, por orden de fecha, y guarda las páginas de cada escritura. Lo desmarcado no entra.'},`Crear el mapa (${pl(incl.length,'escritura','escrituras')})`);
   hijos(c,h('div',{class:'fila',style:'justify-content:space-between'},h('button',{class:'btn',type:'button',id:'colaVolver',onclick:()=>{colaVista=null;pintarCola(true)}},'‹ Volver a la cola'),h('span',{class:'nota',id:'colaMini'})),
     h('div',{class:'eyebrow',text:'Borrador · '+(GRP.nombre||'grupo')}),h('h2',{class:'cola-tit',text:'Borrador del mapa corporativo'}),
+    DESP&&DESP.fase==='borrador'?h('p',{class:'aviso-modo',id:'despBorrador',text:DESP.motivo||'Último paso: revise el borrador y pulse «Crear el mapa». Al terminar se abre el mapa.'}):null,
     h('p',{class:'bor-resumen',id:'colaBorResumen',text:resumen}),
     h('p',{class:'nota',text:'Todas las escrituras leídas, aplicadas por orden de fecha sobre un borrador: manda la última y se guarda la historia. Nada se ha escrito todavía en el mapa. Desmarque lo que no quiera incluir y pulse «Crear el mapa». A validar con la asesoría.'}),
     conf.length?h('div',{class:'bor-caja bor-conf',id:'colaConflictos'},h('h3',{text:`Lo que no cuadra entre escrituras · ${conf.length}`}),h('ul',{},conf.map(x=>h('li',{'data-tipo':x.tipo},h('b',{text:x.titulo}),` · ${nomS(x.sid)}: ${x.texto}`)))):h('p',{class:'nota',id:'colaConflictos'},'Las escrituras cuadran entre sí: no hay porcentajes distintos para un mismo momento, transmisiones sin la compra anterior ni cargos renovados sin nombramiento.'),
     ileg.length||sinSoc.length?h('div',{class:'bor-caja bor-ileg',id:'colaIlegibles'},h('h3',{text:`Escrituras que no se han podido leer · ${ileg.length+sinSoc.length}`}),h('p',{class:'nota',text:'No entran en el mapa. Puede reintentarlas, registrarlas sin leer o asignarlas a mano una a una.'}),h('ul',{},
       [...ileg.map(it=>h('li',{'data-nombre':it.nombre},h('b',{text:it.nombre}),' · '+(it.error||'No se ha podido leer.')+' ',it.ana&&iaCola()?h('button',{class:'btn',type:'button',onclick:()=>{it.estado='pendiente';it.error='';colaVista=null;leerTodas(true)}},'Reintentar'):null,it.ana?h('button',{class:'btn',type:'button',onclick:()=>{it.registrar=true;revisar(it)}},'Registrar sin leer'):null)),
-       ...sinSoc.map(it=>h('li',{'data-nombre':it.nombre},h('b',{text:it.nombre}),' · La lectura no dice de qué sociedad es (ni denominación ni CIF). ',h('button',{class:'btn',type:'button',onclick:()=>revisar(it)},'Asignarla a mano')))])):null,
+       ...sinSoc.map(it=>{const k=socPorCarpeta(it,leidas);return h('li',{'data-nombre':it.nombre},h('b',{text:it.nombre}),dirDe(it)?h('span',{class:'nota',text:' ('+dirDe(it)+')'}):null,' · La lectura no dice de qué sociedad es (ni denominación ni CIF). ',
+         k?h('button',{class:'btn oro',type:'button','data-carpeta-soc':k,'data-ayuda':'Las demás escrituras de esta carpeta son de esa sociedad. La escritura no lo dice: compruébelo antes de crear el mapa.',onclick:()=>{it.r=Object.assign({},it.r||{},{sociedad:k});it.socPorCarpeta=dirDe(it);repinta()}},`Es de ${k} (por su carpeta)`):null,' ',h('button',{class:'btn',type:'button',onclick:()=>revisar(it)},'Asignarla a mano'))})])):null,
     sinLeer.length?h('div',{class:'bor-caja bor-ileg',id:'colaSinLeer'},h('h3',{text:`Escrituras sin leer · ${sinLeer.length}`}),h('p',{class:'nota',text:'La lectura se paró antes de leerlas y su archivo no está abierto: no entran en este borrador. Vuelva a añadirlas y pulse «Leer todas».'}),h('ul',{},sinLeer.map(it=>h('li',{'data-nombre':it.nombre,text:it.nombre})))):null,
     h('h3',{text:'Vista previa del mapa'}),h('div',{class:'bor-socs',id:'colaPrevia'},ord.map(tarjeta)),
     excl.length?h('div',{class:'bor-caja'},h('h4',{text:'Escrituras desmarcadas (no entran)'}),excl.map(it=>h('label',{class:'bor-chk'},h('input',{type:'checkbox','data-esc':it.nombre,onchange:e=>{it.excluir=!e.target.checked;repinta()}}),' '+it.nombre))):null,
@@ -2050,7 +2087,10 @@ async function crearMapa(){
   if(colaCreando)return;if(!db){toast('La base de datos no está disponible.');return}
   const L=incluidasLote();if(!L.length){toast('No hay escrituras marcadas para crear el mapa.');return}
   const antes=loteRes&&loteRes.fallo?loteRes:null;
-  colaCreando=true;colaVista='creando';const c=$('#colaCuerpo');c.dataset.vista='creando';
+  colaCreando=true;colaVista='creando';
+  // Si se está pintando un borrador (una simulación cambia «ST» y «db» mientras dura), se espera a que termine
+  await simCadena;
+  const c=$('#colaCuerpo');c.dataset.vista='creando';
   const t=h('p',{class:'lote-prog-t',id:'creandoTxt'}),barra=h('i',{style:'width:0%'}),pg=h('p',{class:'nota',id:'creandoPaginas',text:'Páginas guardadas: 0'}),red=h('p',{class:'aviso-modo',id:'creandoRed',hidden:true});
   hijos(c,h('div',{class:'eyebrow',text:'Borrador · '+(GRP.nombre||'grupo')}),h('h2',{class:'cola-tit',text:antes?'Siguiendo con el mapa':'Creando el mapa'}),t,h('div',{class:'progreso'},barra),pg,red,h('p',{class:'nota',text:'No cierre la página hasta que termine: se guardan los datos de cada escritura y las imágenes de sus páginas.'}));
   const tot=antes&&antes.pag?Object.assign({},antes.pag):{ok:0,total:0,largo:0,espacio:0,sin_archivo:0},hechas=[];let fallo=null,cab=null;
@@ -2079,7 +2119,7 @@ async function crearMapa(){
   toast(fallo?'El mapa no se ha terminado de crear: '+fallo.msg:`Mapa creado con ${loteRes.hechas} ${loteRes.hechas===1?'escritura':'escrituras'}`);
   colaVista='lineas';pintarCola(true);
   // Con el mapa creado, las pestañas de gestión interna se rellenan solas (sin IA y sin esperar a que se mire)
-  if(!fallo)crearGestion()}
+  if(!fallo){const g=crearGestion();if(DESP)finDespliegue(g)}else if(DESP)DESP.fase='pausa'}
 /* Pestañas de gestión interna tras crear el mapa, sin IA: datos al día, lo que falta según el mapa (se añade a «Lo que
    falta», como pendiente de pedir; se puede borrar), foto de las estrategias y líneas a corregir por regla. La revisión
    con IA queda aparte y es opcional. */
@@ -2258,7 +2298,7 @@ function abrirNota(id){const nt=(ST.not||[]).find(x=>x.id===id);if(!nt)return;co
    subcarpetas, saca la huella de cada archivo (SHA-256; en Drive, md5Checksum o fecha de modificación) y la compara con el
    registro de la empresa (colección «archivos»): solo lo nuevo o modificado pasa a la cola. Lo que sale de cada archivo
    lleva su «archivo» (procedencia), para sustituirlo si el archivo cambia. */
-let colaOrigen='';
+let colaOrigen='',colaArbol=null;
 const AC=()=>window.AtalayaCarpeta;
 // Clasificador del mapa: escrituras (PDF e imágenes) y cuentas (Excel o PDF con nombre de cuentas); lo demás, no reconocido
 const TIPO_ARCH0=n=>/\.(pdf|jpe?g|png|webp)$/i.test(n)?(/cuentas|balance|pyg|p[eé]rdidas|ganancias/i.test(n.split('/').pop())?'cuentas':'escritura'):/\.(xlsx|xls|csv)$/i.test(n)?'cuentas':null;
@@ -2273,16 +2313,26 @@ const GCFG=()=>AC()?AC().google():null;
 // La conexión de la carpeta es de la empresa (no del mundo): «config/carpeta» del mapa de la empresa (/api/mapa/<empresa>)
 function carpetaBloqueada(){if(!AC())return 'La carpeta conectada no está disponible en esta página.';if(window.A360.empresa&&window.A360.empresa.modelo)return 'En la empresa modelo no se conectan carpetas: el mapa es un ejemplo guardado en este navegador.';return AC().bloqueo(empCarpeta())||(window.A360.modo!=='atalaya'?'Sin el servidor de Atalaya no se puede llevar el registro de la carpeta.':null)}
 async function cfgCarpetaGuardar(o){await db.doc('config/carpeta').set(o,{merge:true})}
-async function conectarCon(fn){let r;try{r=await fn()}catch(e){toast(e.message||String(e));return}if(!r)return;
-  await cfgCarpetaGuardar(Object.assign({id:null},r.conexion,{conectada:new Date().toISOString()}));if(r.lista)return procesarCarpeta(r.lista)}
-const conectarLocal=()=>conectarCon(()=>AC().conectarLocal(empCarpeta()));
+async function conectarCon(fn,o){let r;try{r=await fn()}catch(e){toast(e.message||String(e));return}if(!r)return;
+  try{await cfgCarpetaGuardar(Object.assign({id:null},r.conexion,{conectada:new Date().toISOString()}));if(r.lista)return await procesarCarpeta(r.lista,o)}
+  catch(e){console.warn(e);toast('No se ha podido revisar la carpeta: '+(e.message||e));return null}}
+const conectarLocal=o=>conectarCon(()=>AC().conectarLocal(empCarpeta()),o);
+// Carpeta arrastrada a la página: queda conectada (si el navegador deja recordarla) y se revisa entera
+// Con una carpeta ya conectada, lo soltado no la cambia: se revisa con su nombre delante de cada ruta (así una subcarpeta de la
+// conectada coincide con lo ya leído y otra carpeta no se confunde con lo de la conectada)
+function soltarCarpeta(dt){const motivo=carpetaBloqueada();if(motivo){toast(motivo);return}
+  const ya=!!cfgCarpeta().tipo,pr=AC().soltado(dt,empCarpeta(),{conectar:!ya});
+  if(!ya)return conectarCon(()=>pr);
+  return (async()=>{let r;try{r=await pr}catch(e){toast(e.message||String(e));return null}if(!r)return null;
+    toast(`Se revisa «${r.conexion.nombre}» sin cambiar la carpeta conectada.`);
+    try{return await procesarCarpeta(r.lista)}catch(e){console.warn(e);toast('No se ha podido revisar la carpeta: '+(e.message||e));return null}})()}
 const conectarDrive=()=>conectarCon(()=>AC().conectarDrive(toast));
-async function actualizarCarpeta(){
+async function actualizarCarpeta(o){
   const motivo=carpetaBloqueada();if(motivo){toast(motivo);return null}
   const C=cfgCarpeta();if(!C.tipo){abrirCarpeta();return null}
   let L;try{L=await AC().listar(C,empCarpeta(),toast)}catch(e){toast('No se ha podido leer la carpeta: '+(e.message||e));return null}
-  if(!L)return null;return procesarCarpeta(L)}
-async function procesarCarpeta(L){
+  if(!L)return null;try{return await procesarCarpeta(L,o)}catch(e){console.warn(e);toast('No se ha podido revisar la carpeta: '+(e.message||e));return null}}
+async function procesarCarpeta(L,o){o=o||{};
   const C=cfgCarpeta();
   // Registro común de la empresa: lo que otro mundo ya cargó no vuelve a entrar; una escritura que la carpeta de la empresa dejó
   // «pendiente» para el mapa sí (con su lectura anterior, si la hubo, para sustituir lo que salió de ella)
@@ -2291,15 +2341,23 @@ async function procesarCarpeta(L){
   let txt=res.texto,noRec=res.noReconocidos,otros=[];
   // Lo que es de otros mundos no es «no reconocido»: se dice adónde va (o que el plan no lo incluye)
   if(CE()){otros=noRec.filter(r=>CE().otroMundo(r));noRec=noRec.filter(r=>!otros.includes(r));
-    if(otros.length){const k=noRec.length;txt=`${res.nuevos.length} ${res.nuevos.length===1?'nuevo':'nuevos'} · ${res.modificados.length} ${res.modificados.length===1?'modificado':'modificados'} · ${res.iguales} sin cambios${k?` · ${k} ${k===1?'no reconocido':'no reconocidos'}`:''} · ${otros.length} ${soloMapaPlan()?(otros.length===1?'no incluido en su plan':'no incluidos en su plan'):(otros.length===1?'para otro mundo':'para otros mundos')}`}}
+    if(otros.length){const k=noRec.length;txt=`${res.nuevos.length} ${res.nuevos.length===1?'nuevo':'nuevos'} · ${res.modificados.length} ${res.modificados.length===1?'modificado':'modificados'} · ${res.iguales} sin cambios${k?` · ${k} ${k===1?'no reconocido':'no reconocidos'}`:''} · ${otros.length} ${soloMapaPlan()?(otros.length===1?'no incluido en su plan':'no incluidos en su plan'):(otros.length===1?'para otro mundo':'para otros mundos')}`+((res.copias||[]).length?` · ${res.copias.length} ${res.copias.length===1?'copia repetida':'copias repetidas'}`:'')+((res.errores||[]).length?` · ${res.errores.length} sin poder leer`:'')}}
   const nomOtro=r=>{const d=CE().otroMundo(r),D=CE().DEST(d);return `${r} (${D.n.toLowerCase()})`};
-  await cfgCarpetaGuardar({actualizada:new Date().toISOString(),resultado:{texto:txt,nuevos:res.nuevos.length,modificados:res.modificados.length,iguales:res.iguales,no_reconocidos:noRec.slice(0,40),otros:otros.slice(0,40).map(nomOtro),no_incluidos:soloMapaPlan(),origen:'mapa'}});
+  // Lo revisado en toda la carpeta, con sus subcarpetas (no solo lo nuevo): carpetas, archivos y qué es cada uno
+  const RA=CE()&&CE().resumenCarpeta?CE().resumenCarpeta(L,res,{destino:TIPO_ARCH}):null;colaArbol=RA;res.arbol=RA;
+  // Las copias (mismo contenido que otro archivo de la carpeta, o que uno ya leído) se apuntan como copia: no se leen
+  for(const x of res.duplicados||[]){try{await db.doc('archivos/'+x.id).set(AC().entradaRegistro({id:x.id,ruta:x.ruta,huella:x.huella,destino:x.destino},{mundo:'mapa',estado:'duplicado',de:x.de,carpeta:C.nombre||''}))}catch(e){console.warn(e)}}
+  await cfgCarpetaGuardar({actualizada:new Date().toISOString(),resultado:{texto:txt,nuevos:res.nuevos.length,modificados:res.modificados.length,iguales:res.iguales,no_reconocidos:noRec.slice(0,40),otros:otros.slice(0,40).map(nomOtro),no_incluidos:soloMapaPlan(),origen:'mapa',
+    arbol:RA?RA.texto:null,copias:(res.copias||[]).slice(0,40).map(x=>`${x.ruta} (igual que ${x.de})`),sin_leer:(res.errores||[]).slice(0,40).map(x=>`${x.ruta}: ${x.motivo}`)}});
   await log(`Carpeta «${C.nombre||'carpeta'}» actualizada: ${txt}`);
   const pasan=[...res.nuevos,...res.modificados];
   colaOrigen=`Carpeta «${C.nombre||'carpeta'}»: ${txt}.`+(noRec.length?` No reconocidos (se saltan): ${noRec.slice(0,6).join(', ')}${noRec.length>6?'…':''}.`:'')+(otros.length?(soloMapaPlan()?` No incluido en su plan (no son escrituras ni cuentas): ${otros.slice(0,6).map(nomOtro).join(', ')}${otros.length>6?'…':''}.`:` Para otros mundos (se reparten con «Actualizar desde la carpeta» de la empresa): ${otros.slice(0,6).join(', ')}${otros.length>6?'…':''}.`):'');
-  if(!pasan.length){toast(`Carpeta al día: ${txt}. No hace falta leer nada.`);pintarCarpeta();return res}
+  if(!pasan.length){if(!o.despliegue)toast(`Carpeta al día: ${txt}. No hace falta leer nada.`);pintarCarpeta();return res}
+  const sueltos=[];
   for(const p of pasan){let f;try{f=await p.archivo()}catch(e){toast('No se ha podido descargar '+p.ruta);continue}
-    encolar([f],{archivo:{id:p.id,ruta:p.ruta,huella:p.huella,destino:p.destino,prev:p.previo?{esc:p.previo.esc||null,fecha:p.previo.fecha||null}:null},tipo:p.destino})}
+    sueltos.push([f,{archivo:{id:p.id,ruta:p.ruta,huella:p.huella,destino:p.destino,prev:p.previo?{esc:p.previo.esc||null,fecha:p.previo.fecha||null}:null},tipo:p.destino}])}
+  // Todas a la vez: una sola tanda en la cola (un solo repintado y un solo aviso), ordenadas por fecha después
+  encolarVarios(sueltos,{abrir:!o.despliegue});
   return res}
 async function registrarArchivo(it,estado,escId){const a=it.ctx&&it.ctx.archivo;if(!a||!db)return;
   try{await db.doc('archivos/'+a.id).set(AC().entradaRegistro({id:a.id,ruta:a.ruta,huella:a.huella,destino:a.destino||it.tipo||'escritura'},{mundo:'mapa',estado,esc:escId||null,carpeta:cfgCarpeta().nombre||''}))}catch(e){console.warn(e)}}
@@ -2312,10 +2370,12 @@ function pintarCarpeta(){const b=$('#btnCarpeta');if(!b)return;const C=cfgCarpet
   const pend=(ST.arc||[]).filter(a=>a.estado==='pendiente'&&['escritura','cuentas'].includes(a.destino)).length;
   $('#carpetaTxt').textContent=blq?'Carpeta: no disponible':C.tipo?`Carpeta: ${C.nombre||'conectada'}${C.actualizada?' · '+fechaHora(C.actualizada):''}${pend?` · ${pend} por leer`:''}`:'Carpeta: sin conectar';
   b.title=blq||(C.tipo?`Carpeta conectada${C.tipo==='drive'?' de Google Drive':''}: ${C.nombre}. ${C.resultado?C.resultado.texto:''}`:'Conectar la carpeta con los documentos del grupo');
-  const a=$('#btnCarpetaAct');a.hidden=!C.tipo||!!blq}
+  const a=$('#btnCarpetaAct');a.hidden=!C.tipo||!!blq;
+  const dp=$('#btnDesplegar');if(dp)dp.hidden=!!blq}
 function abrirCarpeta(){
   const C=cfgCarpeta(),blq=carpetaBloqueada(),g=GCFG(),hay=!!C.tipo;
   const bAct=h('button',{class:'btn oro',type:'button',id:'carpetaActualizar',disabled:!!blq,onclick:()=>{$('#dlg').close();actualizarCarpeta()}},'Actualizar');
+  const bDesp=h('button',{class:hay?'btn':'btn oro',type:'button',id:'carpetaDesplegar',disabled:!!blq,'data-ayuda':'Revisa la carpeta entera, con todas sus subcarpetas, lee sus escrituras y crea el mapa con ellas. Antes de usar IA le dice cuánto costará.',onclick:()=>{$('#dlg').close();desplegar()}},'Desplegar la estructura desde la carpeta');
   const bLocal=h('button',{class:hay?'btn':'btn oro',type:'button',id:'carpetaLocal',disabled:!!blq,onclick:()=>{$('#dlg').close();conectarLocal()}},hay?'Cambiar por una carpeta de este ordenador':'Conectar una carpeta de este ordenador');
   const bDrive=g?h('button',{class:'btn',type:'button',id:'carpetaDrive',disabled:!!blq,onclick:()=>{$('#dlg').close();conectarDrive()}},hay&&C.tipo==='drive'?'Cambiar de carpeta de Google Drive':'Conectar una carpeta de Google Drive'):null;
   const bDes=hay?h('button',{class:'btn',type:'button',id:'carpetaDesconectar',onclick:async()=>{if(!confirm('¿Desconectar la carpeta? Lo ya leído se queda en el mapa.'))return;await AC().olvidar(empCarpeta());await db.doc('config/carpeta').set({});await log('Carpeta desconectada');$('#dlg').close();toast('Carpeta desconectada')}},'Desconectar'):null;
@@ -2324,15 +2384,93 @@ function abrirCarpeta(){
     h('p',{class:'nota',text:'Conecte la carpeta donde guarda las escrituras y las cuentas del grupo. «Actualizar» la recorre entera, con sus subcarpetas, y solo pasa a la cola de lectura lo nuevo o lo modificado: lo que no ha cambiado no gasta IA. Atalaya solo lee la carpeta; nunca escribe en ella.'}),
     blq?h('p',{class:'aviso-modo',text:blq}):(AC().soporte&&AC().soporte())?h('p',{class:'aviso-modo',text:AC().soporte()}):null,
     hay?h('dl',{class:'ficha'},h('dt',{text:'Carpeta'}),h('dd',{text:`${C.nombre}${C.tipo==='drive'?' (Google Drive)':' (este ordenador)'}`}),h('dt',{text:'Última actualización'}),h('dd',{text:C.actualizada?fechaHora(C.actualizada):'Todavía no'}),h('dt',{text:'Último resultado'}),h('dd',{id:'carpetaResultado',text:R?R.texto:'—'})):null,
+    R&&R.arbol?h('p',{class:'nota',id:'carpetaArbol',text:R.arbol}):null,
     R&&R.no_reconocidos&&R.no_reconocidos.length?h('p',{class:'nota',text:'No reconocidos (no son escrituras ni cuentas; se saltan): '+R.no_reconocidos.join(', ')}):null,
+    R&&R.copias&&R.copias.length?h('p',{class:'nota',id:'carpetaCopias',text:'Copias repetidas (mismo contenido; se leen una sola vez): '+R.copias.join(', ')}):null,
+    R&&R.sin_leer&&R.sin_leer.length?h('p',{class:'aviso-modo',id:'carpetaSinLeer',text:'No se han podido leer (compruebe que están descargados en el ordenador y vuelva a actualizar): '+R.sin_leer.join(', ')}):null,
     R&&R.otros&&R.otros.length?h('p',{class:'nota',id:'carpetaOtros',text:(soloMapaPlan()?'No incluido en su plan (su plan solo abre el Mapa societario): ':'Para otros mundos: ')+R.otros.join(', ')}):null,
     CE()&&!soloMapaPlan()?h('p',{class:'nota',text:'Es la carpeta de la empresa: la misma que alimenta los demás mundos. El mapa toma de ella las escrituras; las cuentas, los listados, la plantilla y las transcripciones se reparten con «Actualizar desde la carpeta» en la cartera, en Origen de datos o en la Documentación de la auditoría.'}):null,
-    h('div',{class:'fila'},hay?bAct:null,bLocal,bDrive,bDes),
+    h('div',{class:'fila'},hay?bAct:null,bDesp,bLocal,bDrive,bDes),
     !window.showDirectoryPicker?h('p',{class:'nota',text:'Su navegador no permite recordar una carpeta: en cada actualización tendrá que elegirla de nuevo.'}):null,
     C.tipo==='drive'?h('p',{class:'nota',text:'Con Google Drive se pide el permiso mínimo (solo los archivos que usted elige o que Atalaya abre); el acceso se queda en este navegador.'}):null,
     h('h3',{text:'Archivos sueltos'}),h('p',{class:'nota',text:'También puede añadir escrituras sin carpeta, eligiéndolas o arrastrándolas a la página.'}),
     h('div',{class:'fila'},h('button',{class:'btn',type:'button',id:'carpetaSueltos',onclick:()=>{$('#dlg').close();elegirFichero({})}},'Añadir archivos'))));
   if(!$('#dlg').open)$('#dlg').showModal()}
+
+/* ---------- Desplegar la estructura desde la carpeta (un solo botón) ----------
+   1. Conecta la carpeta (o usa la conectada) y la revisa entera, con todas sus subcarpetas: pasan a la cola todas las
+      escrituras nuevas o modificadas, por fecha (la constitución primero); las copias y lo que no es escritura se dicen.
+   2. Una sola confirmación con lo revisado y lo que costará la lectura (≈ consultas de IA).
+   3. «Leer todas» (la lectura en bloque de siempre, varias a la vez) → borrador del mapa con todas.
+   4. Por defecto se para en el borrador: se revisa y se pulsa una vez «Crear el mapa» (así se ve antes lo que no cuadra o
+      lo que no se ha podido leer; nada se escribe en el mapa sin ese clic). Sin la casilla «Revisar el borrador antes de
+      crear el mapa», se crea solo, salvo que el borrador tenga algo que pida una persona (escrituras sin sociedad, sin poder
+      leer o que no cuadran entre sí): entonces se para igual en el borrador y dice por qué.
+   5. Con el mapa creado se preparan las pestañas de gestión interna y se abre «Ver el mapa».
+   Se puede parar y seguir: sin IA disponible o sin conexión, la lectura queda en pausa; pulsar otra vez el botón (o
+   «Seguir leyendo») sigue donde se quedó, también tras cerrar la página: lo ya leído no se vuelve a leer y lo ya escrito
+   en el mapa no se duplica. */
+let DESP=null;
+const enDespliegue=()=>!!DESP;
+async function esperarPreparacion(){for(let i=0;i<2000&&COLA.some(x=>x.estado==='preparando');i++){await cadenaAna;await new Promise(r=>setTimeout(r,30))}}
+async function desplegar(){
+  const motivo=carpetaBloqueada();if(motivo){toast(motivo);return}
+  if(!iaCola()){toast(esModelo()?'En la empresa modelo no se lee con IA: es un ejemplo guardado en este navegador.':SIN_IA);return}
+  if(colaCreando||(DESP&&DESP.fase==='revisando'))return;
+  // Un «Crear el mapa» que se cortó sigue donde se paró (sin duplicar nada)
+  if(loteRes&&loteRes.fallo&&incluidasLote().length){DESP={fase:'creando',revisar:false};abrirCola();crearMapa();return}
+  // La lectura está en marcha: solo se enseña
+  if(colaArrancada&&DESP){abrirCola();return}
+  DESP={fase:'revisando',revisar:DESP?DESP.revisar:true};
+  // El selector de carpetas tiene que abrirse con el clic (antes de cualquier espera)
+  const C=cfgCarpeta();
+  const res=C.tipo?await actualizarCarpeta({despliegue:true}):await conectarLocal({despliegue:true});
+  if(!res){DESP=null;return}
+  colaVista='desplegar';abrirCola();
+  await esperarPreparacion();
+  if(!DESP)return;
+  DESP.fase='confirmar';DESP.res=res;pintarCola(true)}
+function pintarDesplegar(){
+  const c=$('#colaCuerpo');c.dataset.vista='desplegar';const D=DESP||{fase:'confirmar'};
+  const pl=(n,a,b)=>`${n} ${n===1?a:b}`;
+  const esc=COLA.filter(x=>x.tipo!=='cuentas'),prep=esc.filter(x=>x.estado==='preparando'),porLeer=esc.filter(x=>x.estado==='pendiente'),leidas=esc.filter(x=>x.estado==='propuesta'),sinArch=esc.filter(x=>x.estado==='falta_archivo'),err=esc.filter(x=>x.estado==='error'),cuentas=COLA.filter(x=>x.tipo==='cuentas'&&x.estado==='pendiente');
+  const coste=porLeer.reduce((a,x)=>a+costeDe(x),0),disp=iaDisponible();
+  const RA=colaArbol;
+  const cab=[h('div',{class:'eyebrow',text:'Carpeta · '+(cfgCarpeta().nombre||'carpeta')}),h('h2',{class:'cola-tit',text:'Desplegar la estructura desde la carpeta'}),
+    RA?h('p',{class:'aviso-modo',id:'despArbol',text:RA.texto+'.'}):null];
+  if(D.fase==='revisando'||prep.length){hijos(c,...cab,h('p',{class:'lote-prog-t',id:'despPreparando',text:`Abriendo las escrituras en su navegador: ${esc.length-prep.length} de ${esc.length}. Todavía no se usa IA.`}));return}
+  const lista=h('details',{class:'bor-hist',id:'despLista'},h('summary',{text:`Orden de lectura (${esc.length})`}),h('ol',{},esc.map(it=>h('li',{'data-nombre':it.nombre},`${(it.r&&it.r.fecha)||it.fecha?fechaEs((it.r&&it.r.fecha)||it.fecha):it.anio||'sin fecha'} · ${it.nombre}`,dirDe(it)?h('span',{class:'nota',text:' · '+dirDe(it)}):null,it.estado==='propuesta'?h('span',{class:'nota',text:' · ya leída'}):null))));
+  const chk=h('input',{type:'checkbox',id:'despRevisar',checked:D.revisar!==false?true:null,onchange:e=>{if(DESP)DESP.revisar=e.target.checked}});
+  const hay=porLeer.length+leidas.length;
+  const bOk=h('button',{class:'btn oro btn-grande',type:'button',id:'despEmpezar',disabled:!hay,'data-ayuda':'Lee con IA todas las escrituras de la cola, varias a la vez y por fecha, y prepara el borrador del mapa. Con la casilla marcada, el mapa se crea cuando usted pulse «Crear el mapa» en el borrador.',onclick:()=>empezarDespliegue()},porLeer.length?`Leer ${pl(porLeer.length,'escritura','escrituras')} y preparar el mapa (≈ ${coste} consultas)`:`Preparar el mapa con ${pl(leidas.length,'escritura ya leída','escrituras ya leídas')}`);
+  hijos(c,...cab,
+    h('p',{class:'bor-resumen',id:'despResumen',text:[pl(porLeer.length,'escritura por leer','escrituras por leer'),leidas.length?pl(leidas.length,'ya leída','ya leídas'):'',sinArch.length?`${sinArch.length} sin su archivo`:'',err.length?`${err.length} sin poder abrir`:'',cuentas.length?pl(cuentas.length,'archivo de cuentas','archivos de cuentas')+' (se leen aparte)':''].filter(Boolean).join(' · ')}),
+    hay?h('p',{class:'nota',id:'despCoste',text:porLeer.length?`Leerlas costará unas ${coste} consultas de IA${disp!=null?` (le quedan ${disp})`:''}.${iaCubierta()?' Atalaya cubre el uso de IA de su cuenta.':''} Lo que ya se leyó no se vuelve a leer. Si la IA se acaba o se corta la conexión, la lectura se pone en pausa y sigue donde se quedó.`:'No hace falta IA: ya están leídas.'}):h('p',{class:'aviso-modo',id:'despNada',text:'No hay escrituras nuevas ni modificadas en la carpeta: el mapa ya tiene todo lo que hay en ella.'}),
+    sinArch.length?h('p',{class:'aviso-modo',text:`${pl(sinArch.length,'escritura leída a medias en otra sesión no está','escrituras leídas a medias en otra sesión no están')} en esta carpeta: no se leen.`}):null,
+    hay?lista:null,
+    hay?h('label',{class:'bor-chk',id:'despRevisarCaja'},chk,' Revisar el borrador antes de crear el mapa (recomendado). Sin marcar, el mapa se crea solo si el borrador no tiene nada que revisar.'):null,
+    h('div',{class:'fila cola-botones'},hay?bOk:null,!hay&&ST.soc.length?h('button',{class:'btn oro',type:'button',id:'despVerMapa',onclick:()=>{DESP=null;cerrarCola();repintar();vista('mapa')}},'Ver el mapa'):null,h('button',{class:'btn ghost',type:'button',id:'despCancelar',onclick:()=>{DESP=null;colaVista=null;pintarCola(true)}},hay?'Ahora no: ver la cola':'Ver la cola')));
+}
+function empezarDespliegue(){if(!DESP)DESP={revisar:true};const chk=$('#despRevisar');if(chk)DESP.revisar=chk.checked;DESP.fase='leyendo';colaVista=null;
+  if(COLA.some(x=>x.tipo!=='cuentas'&&x.estado==='pendiente'))leerTodas(false);else despuesDeTanda()}
+// Al terminar una tanda de lectura (o al no quedar nada por leer): borrador y, si toca, «Crear el mapa»
+async function despuesDeTanda(){
+  if(!DESP||DESP.fase!=='leyendo'||LEYENDO.size||colaArrancada)return;
+  if(lotePausa){DESP.fase='pausa';return}
+  if(porLeerCola().length)return;
+  DESP.fase='borrador';DESP.motivo=null;
+  const incl=incluidasLote();
+  if(!incl.length){colaVista='borrador';pintarCola(true);return}
+  if(!DESP.revisar){
+    const sinSoc=leidasLote().filter(x=>!identificable(x)).length,ileg=COLA.filter(x=>x.estado==='error'&&x.tipo!=='cuentas').length;let conf=0;
+    try{conf=conflictosDe((await simular(incl)).traza).filter(x=>x.tipo!=='fecha').length}catch(e){conf=1}
+    const m=[sinSoc?`${sinSoc} sin sociedad`:'',ileg?`${ileg} sin poder leer`:'',conf?`${conf} ${conf===1?'cosa que no cuadra':'cosas que no cuadran'} entre escrituras`:''].filter(Boolean);
+    if(m.length)DESP.motivo='Se ha parado antes de crear el mapa: '+m.join(', ')+'. Revíselo y pulse «Crear el mapa».';
+    else{DESP.fase='creando';return crearMapa()}}
+  colaVista='borrador';if(DESP.motivo||$('#colaCuerpo').dataset.vista!=='borrador')pintarCola(true)}
+// Con el mapa creado (y las pestañas de gestión preparadas), se abre el mapa
+async function finDespliegue(g){if(!DESP)return;DESP.fase='hecho';try{await g}catch(e){/* lo que falte se ve en su pestaña */}
+  if(!DESP)return;DESP=null;cerrarCola();repintar();vista('mapa');toast('Estructura desplegada: el mapa está creado con las escrituras de la carpeta.')}
 
 /* ---------- grupo y cabecera ---------- */
 async function cfgGuardar(o){await db.doc('config/general').set(o,{merge:true})}
@@ -2387,7 +2525,7 @@ window.addEventListener('resize',()=>{if(ST.soc.length)ajustarAncho(anchoMapa())
 ['#fNivel','#fEstado','#fSoc'].forEach(s=>$(s).onchange=pintarRiesgos);
 $('#sTipo').onchange=camposSupuesto;$('#sSoc').onchange=camposSupuesto;$('#sAnadir').onclick=anadirAccion;$('#sGuardar').onclick=guardarSupuesto;$('#sLimpiar').onclick=()=>{supuesto=[];pintarSupuesto()};
 $('#dlgCerrar').onclick=()=>$('#dlg').close();
-$('#subirNueva').onclick=()=>elegirFichero({});$('#btnCarpeta').onclick=abrirCarpeta;$('#btnCarpetaAct').onclick=actualizarCarpeta;soltarEn($('#mapaApp'));
+$('#subirNueva').onclick=()=>elegirFichero({});$('#btnCarpeta').onclick=abrirCarpeta;$('#btnCarpetaAct').onclick=()=>actualizarCarpeta();if($('#btnDesplegar'))$('#btnDesplegar').onclick=()=>desplegar();soltarEn($('#mapaApp'));
 $('#falActualizar').onclick=actualizarFaltantes;$('#estActualizar').onclick=actualizarEstrategias;$('#estActualizar2').onclick=actualizarEstrategias;$('#falDocumento').onclick=documentoFaltantes;
 $('#inmNuevo').onclick=()=>nuevoInmueble(sel);
 $('#ctaSoc').onchange=e=>{ctaSoc=e.target.value;pintarCuentas()};$('#ctaSubir').onclick=()=>subirCuentas(ctaSoc==='__todas'?'':ctaSoc);
@@ -2426,6 +2564,7 @@ async function arrancar(){
 }
 window.A360.vista=v=>vista(v);
 window.A360.estado=()=>ST;
-window.A360.cola=()=>COLA.map(x=>({nombre:x.nombre,estado:x.estado,lote:!!x.lote,sinArchivo:!!x.sinArchivo,error:x.error||''}));
+window.A360.cola=()=>COLA.map(x=>({nombre:x.nombre,fecha:(x.r&&x.r.fecha)||x.fecha||null,anio:x.anio||null,constitucion:!!x.constitucion,ruta:x.ruta||(x.ctx&&x.ctx.archivo&&x.ctx.archivo.ruta)||'',tipo:x.tipo,estado:x.estado,lote:!!x.lote,sinArchivo:!!x.sinArchivo,error:x.error||''}));
+window.A360.despliegue=()=>DESP?{fase:DESP.fase,revisar:DESP.revisar,motivo:DESP.motivo||null}:null;
 arrancar();
 })();

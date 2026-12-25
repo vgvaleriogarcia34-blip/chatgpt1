@@ -384,6 +384,15 @@
 .mp .a360-grupo-carpeta #btnCarpeta{max-width:min(46vw,420px)}
 .mp .a360-mini{padding:6px 10px}
 .mp .a360-mini[hidden]{display:none}
+.mp .a360-desplegar{background:#c9f24d;color:#11140c;border-color:#c9f24d;font-weight:600}
+.mp .a360-desplegar:hover{border-color:#e3ff8a}
+.mp .a360-desplegar[hidden]{display:none}
+.mp .cola-ruta{overflow-wrap:anywhere}
+.mp #despLista ol{margin:6px 0 0;padding-left:22px;max-height:260px;overflow:auto}
+.mp #despLista li{overflow-wrap:anywhere}
+.mp .a360-desplegar .dl-corta{display:none}
+@media (max-width:600px){.mp #despEmpezar{flex:1 1 100%}}
+@media (max-width:600px){.mp .a360-desplegar .dl-larga{display:none}.mp .a360-desplegar .dl-corta{display:inline}}
 @media (max-width:600px){.mp .a360-grupo-carpeta #btnCarpeta{max-width:52vw}}
 .mp .cab-bar .chip{white-space:normal;max-width:100%}
 /* Lectura en bloque: progreso, pausa por falta de IA, borrador del mapa y líneas a corregir */

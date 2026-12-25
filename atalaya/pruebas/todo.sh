@@ -5,7 +5,7 @@
 # ni datos reales. Necesita Node 22 (node:sqlite), las dependencias del servidor (cd server && npm install) y Playwright
 # con Chromium. Imprime «TODO OK» o «FALLOS» por suite y sale con 1 si alguna falla.
 # Uso: bash pruebas/todo.sh            (CAPTURAS=<carpeta> también deja las capturas del mapa en esa carpeta;
-#      PLANES_CAPTURAS=<carpeta> deja las de los planes; OFERTA_CAPTURAS=<carpeta>, las de la página de planes (planes-1440 y planes-390); CREDITOS_CAPTURAS=<carpeta>, las de los créditos de IA; ROLES_CAPTURAS=<carpeta>, las de «¿Quién es quién?»)
+#      PLANES_CAPTURAS=<carpeta> deja las de los planes; OFERTA_CAPTURAS=<carpeta>, las de la página de planes (planes-1440 y planes-390); CREDITOS_CAPTURAS=<carpeta>, las de los créditos de IA; ROLES_CAPTURAS=<carpeta>, las de «¿Quién es quién?»; CARPETAS_CAPTURAS=<carpeta>, las de la carpeta con subcarpetas y el despliegue en un botón)
 set -u
 cd "$(dirname "$0")/.."
 export LANG="${LANG:-C.UTF-8}"
@@ -44,6 +44,7 @@ suite "Navegador: objetivos SMART solo de lo que dijo la empresa (nunca del cons
 suite "Navegador: empresa modelo en el Mapa societario (Grupo Valdenorte ficticio: no es un peine, riesgos por áreas, cuentas de la empresa modelo, aviso de datos ficticios, dibujo legible y seleccionable a 1440 y 390 px, renovación del ejemplo)" node pruebas/navegador/mapa-modelo.mjs
 suite "Navegador: escrituras del Mapa societario (cola, páginas guardadas, visor con subrayado, criterio de los tres textos, cabecera)" node pruebas/navegador/mapa-escrituras.mjs
 suite "Navegador: carpeta conectada del Mapa societario (local y Google Drive simulado)" node pruebas/navegador/mapa-carpeta.mjs
+suite "Navegador: carpetas dentro de carpetas (File System Access, webkitdirectory y soltar; reparto por la ruta, copias por contenido, mismo nombre en carpetas distintas, archivo nuevo a cuatro niveles, archivo ilegible, «Desplegar la estructura desde la carpeta» de principio a fin, pausa por cuota sin duplicar)" node pruebas/navegador/mapa-carpetas-anidadas.mjs
 suite "Navegador: lectura en bloque del Mapa societario (Leer todas, pausa sin IA, borrador único, Crear el mapa, líneas a corregir, 390 px)" node pruebas/navegador/mapa-bloque.mjs
 suite "Navegador: lectura completa de escrituras largas (por partes, sin perder nada, pausa sin releer), estado de cada escritura, ayuda «?» y costes de IA" node pruebas/navegador/mapa-lectura-completa.mjs
 suite "Navegador: crear el mapa sin cortes (sin conexión: reintento, mensaje llano, seguir sin duplicar), «Ver el mapa», gestión interna automática y lectura por partes" node pruebas/navegador/mapa-crear.mjs
