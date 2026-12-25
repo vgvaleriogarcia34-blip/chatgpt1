@@ -34,6 +34,7 @@ suite "Servidor: oferta (Esencial no se ofrece y las cuentas Esencial siguen igu
 suite "Servidor: créditos extra de IA (solo por encima de las cuotas, devolución, demostración, administración, compra apagada, aviso de Stripe)" node --test pruebas/servidor-creditos.test.mjs
 suite "Servidor: IA cubierta por Atalaya (sin cuotas ni créditos, tope en euros, solo administración, nunca la demostración) y registro de costes de IA" node --test pruebas/servidor-ia-cubierta.test.mjs
 suite "Servidor: parada ordenada (SIGTERM en un despliegue: lo que está en curso termina, se guarda y sale; con tope de espera)" node --test pruebas/servidor-apagado.test.mjs
+suite "Rumbo: motor de previsión (sin previsión con pocos datos, margen, comprobación hacia atrás con las cuentas de la empresa modelo, metas, etapas)" node --test pruebas/rumbo.test.mjs
 suite "Navegador: humo de todos los mundos y navegación" node pruebas/navegador/humo.mjs
 suite "Navegador: Mapa societario de principio a fin" node pruebas/navegador/mapa.mjs
 suite "Navegador: página del Mapa societario" node pruebas/navegador/portada.mjs
@@ -51,6 +52,7 @@ suite "Navegador: lectura rápida (8 escrituras, 3 escaneadas largas: varias a l
 suite "Navegador: lectura con fallos (IA saturada, corte del proxy sin cobrar dos veces, respuesta cortada, parte rechazada que se reintenta sola, cesión en un anexo, cuota exacta, registro)" node pruebas/navegador/mapa-lectura-fallos.mjs
 suite "Navegador: carpeta de la empresa (primer acceso, reparto por destino, cartera, plan Mapa, demostración, 390 px)" node pruebas/navegador/carpeta-empresa.mjs
 suite "Navegador: créditos extra de IA (saldo, historial, aviso de límite con y sin compra, contador del mapa, administración)" node pruebas/navegador/creditos.mjs
+suite "Navegador: Rumbo (etapa, previsión, metas en la mesa, prueba de ausencia, cuentas, cartera, puesto de mando, planes, 390 px)" node pruebas/navegador/rumbo.mjs
 if [ -n "${CAPTURAS:-}" ]; then suite "Capturas en $CAPTURAS" node pruebas/navegador/capturas.mjs "$CAPTURAS"; fi
 echo
 if [ "$fallos" -eq 0 ]; then echo "TODO OK"; else echo "FALLOS: $fallos suite(s)"; exit 1; fi

@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=Libre+Franklin:ital,wght@0,300;0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="css/atalaya.css">
 <link rel="stylesheet" href="css/portal.css">
+<link rel="stylesheet" href="css/rumbo.css">
 </head>
 <body class="portal">
 <div class="pt-warp" id="warp" aria-hidden="true"></div>
@@ -74,6 +75,8 @@
      portal.js lo rellena desde el registro «Abiertos» (atalaya.abiertos, el mismo del archivador) y el catálogo (js/catalogo.js) -->
 <main class="pt-entrada" id="entrada" aria-label="Archivador de entrada">
   <button type="button" class="pt-bsc" id="ptBuscar" aria-label="Buscar un módulo, un mundo o una empresa (Ctrl K)"><span class="pt-bsc-i" aria-hidden="true">⌕</span><span class="pt-bsc-t">Buscar un módulo, un mundo o una empresa</span><kbd id="ptBuscarK">Ctrl K</kbd></button>
+  <!-- Rumbo de la empresa: etapa, autonomía y excelencia de la última medición (js/rumbo-tarjeta.js) -->
+  <section class="pt-sec" id="ptRumbo" aria-label="Rumbo de la empresa" hidden></section>
   <section class="pt-sec" id="continuar" aria-labelledby="ptContT" tabindex="-1">
     <h2 class="pt-h" id="ptContT">Continuar donde lo dejó</h2>
     <div id="ptCont"><p class="pt-vacio">Cargando…</p></div>
@@ -97,5 +100,6 @@
 <script src="js/manual-lateral.js"></script>
 <script src="js/assistant.js"></script>
 <script src="js/portal.js"></script>
+<script src="js/rumbo-tarjeta.js"></script>
 </body>
 </html>

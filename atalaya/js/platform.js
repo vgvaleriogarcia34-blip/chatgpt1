@@ -1868,6 +1868,7 @@
     { k: 'mesa', n: 'Mesa de trabajo', d: 'Hoy, prioridades y agenda', href: 'mesa.html', c: '#199e70' },
     { k: 'mapa', n: 'Mapa societario', d: 'Socios, escrituras y actas', href: 'mapa.html', f: 'mapa', plan: 'consultora', c: '#e8c547' },
     { k: 'tablero', n: 'Tablero general', d: 'Toda la empresa de un vistazo', href: 'tablero.html', c: '#9ba4ba' },
+    { k: 'rumbo', n: 'Rumbo', d: 'Hacia dónde va la empresa', href: 'rumbo.html', c: '#5fd3bc' },
     { k: 'libro', n: 'Libro corporativo', d: 'Los informes en un libro', href: 'libro.html', c: '#ecd6a6' },
     { k: 'grupo', n: 'Grupo empresarial', d: 'Consolidado y sociedades', href: 'grupo.html', grupo: true, c: '#86b4ff' }
   ];

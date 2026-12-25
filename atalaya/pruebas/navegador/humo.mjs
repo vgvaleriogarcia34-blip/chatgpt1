@@ -33,7 +33,7 @@ try {
     await Promise.all([p.waitForURL(/mapa\.html/, { timeout: 20000 }), p.click('#fIn button[type=submit]')]);
   });
   await entrar(p, CORREO_DEMO, CLAVE_DEMO);
-  const mundos = [['/portal.html', '#account .acc-btn'], ['/app.html', '#account .acc-btn'], ['/estrategia.html', '#stTabs button'], ['/grupo.html', '#account .acc-btn'], ['/mesa.html', '#msTabs button'], ['/mapa.html', '#tabs button']];
+  const mundos = [['/portal.html', '#account .acc-btn'], ['/app.html', '#account .acc-btn'], ['/estrategia.html', '#stTabs button'], ['/grupo.html', '#account .acc-btn'], ['/mesa.html', '#msTabs button'], ['/rumbo.html', '#rbMain h1'], ['/mapa.html', '#tabs button']];
   for (const [ruta, sel] of mundos) {
     await T.paso(`carga ${ruta} con sesión y sin errores`, async () => {
       errores.length = 0;

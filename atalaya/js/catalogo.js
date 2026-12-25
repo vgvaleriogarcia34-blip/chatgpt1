@@ -63,6 +63,10 @@
     tablero: { href: 'tablero.html', areas: [
       ['tablero', 'Tablero', [['vistazo', 'La empresa, de un vistazo', '¿Cómo está la empresa: nota, equilibrio, cifras clave y capas?'], ['prioridades', 'Prioridades', '¿Qué toca tratar primero en toda la empresa?'], ['objetivos', 'Objetivos', '¿Cómo van los objetivos del empresario?'], ['mundos', 'Mundos', '¿Qué nota tiene cada mundo y qué toca primero en él?']]]
     ] },
+    // Secciones de js/rumbo.js (MODS): autonomía, excelencia y previsión
+    rumbo: { href: 'rumbo.html', areas: [
+      ['rumbo', 'Rumbo', [['etapa', 'Dónde está y adónde va', '¿En qué etapa está la empresa y dónde estará si nada cambia?'], ['pasos', 'Qué hacer ahora', '¿Qué cambio acerca más a una empresa que funciona sola?'], ['cuentas', 'Lo que dicen las cuentas', '¿Cuándo se cruza un límite si las cuentas siguen igual?'], ['detalle', 'Detalle y método', '¿De dónde sale cada dato y cuánto se puede fiar uno?'], ['cartera', 'Todas las empresas', '¿Qué empresa necesita atención antes?', 'C']]]
+    ] },
     // Módulos de js/grupo.js (MODS): cuarto dato «G» = solo en el plan Grupos (grupo empresarial); «C» = solo en la cartera
     grupo: { href: 'grupo.html', areas: [
       ['cartera', 'Cartera', [['empresas', 'Empresas', '¿Cómo están todas las empresas, una a una?'], ['consolidado', 'Consolidado', '¿Cómo está el grupo en conjunto, con las eliminaciones?', 'G'], ['operativa', 'Cartera operativa', '¿En qué etapa está cada cliente y qué tiene pendiente?', 'C'], ['operaciones', 'Operaciones dentro del grupo', '¿Qué se venden o se prestan las sociedades entre sí?', 'G'], ['tesoreria', 'Tesorería del grupo', '¿Quién financia a quién dentro del grupo?', 'G'], ['comparativa', 'Comparativa', '¿Cómo se comparan entre sí?'], ['riesgos', 'Riesgos en conjunto', '¿Qué riesgos solo se ven al mirarlas juntas?'], ['objetivos', 'Objetivos del grupo', '¿Cómo bajan los objetivos de la holding a cada sociedad?', 'G']]]

@@ -37,6 +37,7 @@
       if (p === 'intervencion.html') return ({ guion: 'iv-guion', constantes: 'iv-primera', escucha: 'iv-escucha', sintomas: 'iv-escucha', triaje: 'iv-primera', propuesta: 'iv-propuesta', auditoria: 'iv-auditoria', ecosistema: 'iv-auditoria', plan: 'iv-plan', sesiones: 'iv-plan', informes: 'iv-plan' })[location.hash.slice(1)] || 'intervencion';
       if (p === 'grupo.html') return 'grupo';
       if (p === 'tablero.html') return 'tablero';
+      if (p === 'rumbo.html') return 'rumbo';
       if (p === 'libro.html') return 'libro';
       if (p === 'portal.html') return 'puesto';
     } catch (e) { /* sin contexto */ }

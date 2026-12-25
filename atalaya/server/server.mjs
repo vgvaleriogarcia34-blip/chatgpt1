@@ -1742,7 +1742,7 @@ route('GET', /^\/api\/admin\/estado$/, async (req) => {
    GET  /api/admin/revision     comprobaciones automáticas del servidor, la base, las copias, la configuración y las cuentas.
    POST /api/admin/revision/ia  la misma revisión, leída por la IA: qué corregir primero y cómo.
    A la IA solo se le envían recuentos y estados, nunca correos, nombres ni datos de las empresas. */
-const ARCHIVOS_WEB = ['index.html', 'acceso.html', 'portal.html', 'app.html', 'estrategia.html', 'mesa.html', 'tablero.html', 'libro.html', 'mapa.html', 'mapa-societario.html', 'admin.html', 'manual.html', 'privacidad.html', 'js/platform.js', 'css/atalaya.css'];
+const ARCHIVOS_WEB = ['index.html', 'acceso.html', 'portal.html', 'app.html', 'estrategia.html', 'mesa.html', 'tablero.html', 'rumbo.html', 'libro.html', 'mapa.html', 'mapa-societario.html', 'admin.html', 'manual.html', 'privacidad.html', 'js/platform.js', 'css/atalaya.css'];
 const diasDesde = (f) => (f ? Math.floor((Date.now() - Date.parse(f)) / 864e5) : null);
 function revisionSistema() {
   const c = []; // { nivel: 'grave' | 'aviso' | 'ok', area, texto, como }

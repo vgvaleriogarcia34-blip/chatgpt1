@@ -193,7 +193,7 @@
     if (memoCache[id]) return memoCache[id];
     let c = lsGet(lsDe('atalaya.nota.v1', id)) || {};
     const Pl = P();
-    if (Pl && (Pl.loadDataOf || Pl.loadData)) { try { const r = id === actId() ? await Pl.loadData('nota') : await Pl.loadDataOf('nota', id); if (r && typeof r === 'object') { Object.keys(r).forEach((k) => { if (!c[k] || (r[k] && r[k].fecha > c[k].fecha)) c[k] = r[k]; }); } } catch (e) { /* local */ } }
+    if (Pl && (Pl.loadDataOf || Pl.loadData)) { try { const r = id === actId() ? await Pl.loadData('nota') : await Pl.loadDataOf('nota', id); if (r && typeof r === 'object') { const series = [c._rumbo, r._rumbo].filter((x) => x && Array.isArray(x.serie)).sort((x, y) => (x.fecha < y.fecha ? -1 : 1)); Object.keys(r).forEach((k) => { if (!c[k] || (r[k] && r[k].fecha > c[k].fecha)) c[k] = r[k]; }); if (series.length > 1) c._rumbo = { fecha: series[1].fecha, serie: series[0].serie.concat(series[1].serie) }; } } catch (e) { /* local */ } } // las mediciones de dos equipos se suman (rumbo-core deja una por semana)
     memoCache[id] = c; return c;
   };
   const guardarCache = (id, c) => {
@@ -215,6 +215,22 @@
   }));
   /* Nota de una empresa: la activa (por defecto) o cualquier otra de la cuenta (la cartera las calcula todas).
      Devuelve { global, mundos, fecha } y deja guardado el resumen en la clave «nota» (_global) de esa empresa. */
+  /* Autonomía de la empresa (js/rumbo-core.js): mismo criterio de esta nota sobre las comprobaciones que dicen si la empresa
+     funciona sin una persona, un cliente o un banco. Con ella se guarda una medición por semana en la clave «nota» (_rumbo):
+     es la serie con la que Atalaya puede prever. La empresa modelo y los datos de ejemplo no guardan mediciones. */
+  const rumboDe = async (C, cache, o) => {
+    if (!A.rumbo || !A.rumbo.comprobar) await C.script('js/rumbo-core.js');
+    if (!A.cifras) await C.script('js/cifras.js');
+    const R = A.rumbo, sim = o.sim && !o.sim.sinDatos && o.sim.ejemplo === false ? o.sim : null;
+    const cifras = sim ? A.cifras.desdeSim(sim, o.ficha) : null;
+    const checks = R.comprobar({ sim, est: o.est, per: o.per, agenda: o.agenda, cifras, semaforos: cifras ? A.cifras.semaforos(cifras) : [], hoy: hoy() });
+    const au = R.autonomia(checks.checks, puntuar), e = o.global == null ? null : Math.round(o.global * 10);
+    const m = R.medicion(hoy(), au.n100, e, checks.checks, Object.keys(o.mundos).filter((k) => o.mundos[k].nota != null), VER);
+    const antes = R.unir((cache._rumbo && cache._rumbo.serie) || []), propia = !o.modelo && o.real !== false;
+    const serie = o.modelo ? R.serieEjemplo(m) : propia ? R.anotar(antes, m) : antes;
+    if (propia) cache._rumbo = { fecha: new Date().toISOString(), serie };
+    return { autonomia: au, excelencia: e, checks: checks.checks, cumplimiento: checks.cumplimiento, etapa: R.etapa(au.n100, e, checks.checks), serie, serieEjemplo: !!o.modelo, historico: sim ? sim.historico : null, agenda: o.agenda, hoy: hoy() };
+  };
   const calcularDe = async (id) => {
     const Pl = P(); const act = actId(); id = id || act; const activa = id === act;
     const ficha = (Pl && Pl.empresas && Pl.empresas.lista ? Pl.empresas.lista().find((e) => e.id === id) : null) || (activa && Pl && Pl.empresas && Pl.empresas.activa ? Pl.empresas.activa() : null) || {};
@@ -225,7 +241,7 @@
     const [sim, est] = await Promise.all([datos('simulador', 'atalaya.v1', id), MUNDOS.estrategia.puede() ? datos('estrategia', 'atalaya.estrategia.v1', id) : null]);
     const h = hoy();
     const firma = { simulador: C.firma([VER, h, real, enApp ? A.appApi.getState() : sim]), estrategia: C.firma([VER, h, real, modelo, sim, est]) };
-    const mundos = {};
+    const mundos = {}; let per = null, agenda = null;
     for (const k of Object.keys(MUNDOS)) {
       if (!MUNDOS[k].puede()) continue;
       let puntos = null, motivo = '', fecha = null, vivo = false;
@@ -240,8 +256,8 @@
           else { const r = await C.estrategia(sim, est, { ficha, real, modelo }, (S) => ({ puntos: propiosDe(S, real), propios: S.datosPropios ? S.datosPropios() : true })); puntos = r.puntos; if (!r.propios) motivo = real ? 'faltan los datos de la empresa' : 'datos de ejemplo'; }
           if (puntos && !fecha) { fecha = new Date().toISOString(); cache[k] = { puntos, fecha, motivo, firma: firma[k] }; }
         }
-        if (k === 'personas') { puntos = evalPersonas((activa && A.personas && A.personas.state) || (await datos('personas', 'atalaya.personas.v1', id))); vivo = true; }
-        if (k === 'mesa') { puntos = evalMesa(await datos('agenda', 'atalaya.agenda.v1', id)); vivo = true; }
+        if (k === 'personas') { per = (activa && A.personas && A.personas.state) || (await datos('personas', 'atalaya.personas.v1', id)); puntos = evalPersonas(per); vivo = true; }
+        if (k === 'mesa') { agenda = await datos('agenda', 'atalaya.agenda.v1', id); puntos = evalMesa(agenda); vivo = true; }
       } catch (e) { console.error(e); puntos = null; }
       if (!puntos && cache[k] && cache[k].puntos) { puntos = cache[k].puntos; motivo = cache[k].motivo || ''; fecha = cache[k].fecha; }
       if (vivo || (puntos && !fecha)) fecha = new Date().toISOString();
@@ -255,6 +271,8 @@
     const r = { global: ns.length ? Math.round((ns.reduce((a, b) => a + b, 0) / ns.length) * 10) / 10 : null, mundos, actual: activa ? mundoDePagina() : null, fecha: new Date().toISOString(), id };
     // Resumen con fecha para quien solo lee la clave «nota»: la nota de la empresa y la de cada mundo
     cache._global = { nota: r.global, fecha: r.fecha, mundos: Object.fromEntries(Object.entries(mundos).map(([k, m]) => [k, { nota: m.nota, fecha: m.fecha, rojos: m.puntos.filter((x) => x.st === 'stop').length }])) };
+    // Hacia dónde va: autonomía, etapa y serie de mediciones. Si falla, la nota no se pierde
+    try { r.rumbo = await rumboDe(C, cache, { sim, est, per, agenda, ficha, global: r.global, mundos, modelo, real: !!(sim && sim.ejemplo === false && !sim.sinDatos) }); if (r.rumbo.autonomia) cache._global.rumbo = { a: r.rumbo.autonomia.n100, e: r.rumbo.excelencia, etapa: r.rumbo.etapa.n, i: r.rumbo.etapa.i }; } catch (e) { console.error(e); r.rumbo = null; }
     guardarCache(id, cache);
     return r;
   };
