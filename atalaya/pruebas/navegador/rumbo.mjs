@@ -48,6 +48,8 @@ try {
     const est = await p.evaluate(() => { const e = JSON.parse(JSON.stringify(Atalaya.strat.state)); const d = Atalaya.strat.defaults; e.plan = JSON.parse(JSON.stringify(d.plan)); e.comercial = JSON.parse(JSON.stringify(d.comercial)); return e; });
     afirmar((est.plan.acciones || []).length && (est.comercial.clientes || []).length >= 3, 'el caso no lleva ejemplos: la prueba no comprobaría nada'); await poner('estrategia--cli2', est);
     await p.goto('/personas.html'); await espera(1500);
+    // Cuatro tareas propias: con las tres acciones del plan de ejemplo pasarían de cinco y se puntuaría trabajo que no existe
+    const ag = JSON.parse(JSON.stringify(g.agenda)); Object.assign(ag, { metas: [], tareas: [1, 2, 3, 4].map((i) => ({ id: 't' + i, t: 'Tarea ficticia ' + i, estado: 'pendiente', resp: 'Persona Ficticia', fecha: '2099-01-01' })) }); await poner('agenda--cli2', ag);
     await abrir('cli2'); const v = await ver(); for (const k of ['reparto', 'compromiso', 'cumplimiento', 'criticos', 'cliente']) igual(v.st[k], 'nd', k);
     await espera(1200); const va = (await dato('nota--cli2'))._rumbo.serie.map((x) => x.va).join(); afirmar(!/reparto|compromiso|cumplimiento|criticos|cliente/.test(va), va);
   });
