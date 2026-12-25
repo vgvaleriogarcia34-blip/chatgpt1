@@ -2535,7 +2535,7 @@ function pintarDesplegar(){
   const hay=porLeer.length+leidas.length;
   const bOk=h('button',{class:'btn oro btn-grande',type:'button',id:'despEmpezar',disabled:!hay,'data-ayuda':'Lee con IA todas las escrituras de la cola, varias a la vez y por fecha, y prepara el borrador del mapa. Con la casilla marcada, el mapa se crea cuando usted pulse «Crear el mapa» en el borrador.',onclick:()=>empezarDespliegue()},porLeer.length?`Leer ${pl(porLeer.length,'escritura','escrituras')} y preparar el mapa (≈ ${coste} consultas)`:`Preparar el mapa con ${pl(leidas.length,'escritura ya leída','escrituras ya leídas')}`);
   hijos(c,...cab,
-    h('p',{class:'bor-resumen',id:'despResumen',text:[pl(porLeer.length,'escritura por leer','escrituras por leer'),leidas.length?pl(leidas.length,'ya leída','ya leídas'):'',sinArch.length?`${sinArch.length} sin su archivo`:'',err.length?`${err.length} sin poder abrir`:'',cuentas.length?pl(cuentas.length,'archivo de cuentas','archivos de cuentas')+' (se leen al final; los modelos 200 y las cuentas del Registro, sin IA)':''].filter(Boolean).join(' · ')}),
+    h('p',{class:'bor-resumen',id:'despResumen',text:[pl(porLeer.length,'escritura por leer','escrituras por leer'),leidas.length?pl(leidas.length,'ya leída','ya leídas'):'',sinArch.length?`${sinArch.length} sin su archivo`:'',err.length?`${err.length} sin poder abrir`:'',cuentas.length?pl(cuentas.length,'archivo de cuentas','archivos de cuentas')+' (se leen aparte)':''].filter(Boolean).join(' · ')}),
     hay?h('p',{class:'nota',id:'despCoste',text:porLeer.length?`Leerlas costará unas ${coste} consultas de IA${disp!=null?` (le quedan ${disp})`:''}.${iaCubierta()?' Atalaya cubre el uso de IA de su cuenta.':''} Lo que ya se leyó no se vuelve a leer. Si la IA se acaba o se corta la conexión, la lectura se pone en pausa y sigue donde se quedó.`:'No hace falta IA: ya están leídas.'}):h('p',{class:'aviso-modo',id:'despNada',text:'No hay escrituras nuevas ni modificadas en la carpeta: el mapa ya tiene todo lo que hay en ella.'}),
     sinArch.length?h('p',{class:'aviso-modo',text:`${pl(sinArch.length,'escritura leída a medias en otra sesión no está','escrituras leídas a medias en otra sesión no están')} en esta carpeta: no se leen.`}):null,
     hay?lista:null,
@@ -2563,8 +2563,8 @@ async function despuesDeTanda(){
 async function finDespliegue(g){if(!DESP)return;DESP.fase='hecho';try{await g}catch(e){/* lo que falte se ve en su pestaña */}
   if(!DESP)return;DESP=null;repintar();vista('mapa');
   // Las cuentas de la carpeta ya tienen sociedad a la que ir: se leen y se enseñan antes de cerrar
-  if(colaCuentas().length){toast('El mapa está creado. Ahora, las cuentas de cada sociedad.');abrirCuentasCola();return}
-  cerrarCola();toast('Estructura desplegada: el mapa está creado con las escrituras de la carpeta.')}
+  const nCu=colaCuentas().length;if(nCu){await leerCuentasLibres();if(colaCuentas().some(x=>x.ct&&x.ct.r&&(x.ct.r.ejercicios||[]).length)){toast('El mapa está creado. Ahora, las cuentas de cada sociedad.');abrirCuentasCola();return}}
+  cerrarCola();toast('Estructura desplegada: el mapa está creado con las escrituras de la carpeta.'+(nCu?` Quedan ${nCu} ${nCu===1?'archivo':'archivos'} de cuentas por leer en la cola.`:''))}
 
 /* ---------- grupo y cabecera ---------- */
 async function cfgGuardar(o){await db.doc('config/general').set(o,{merge:true})}
