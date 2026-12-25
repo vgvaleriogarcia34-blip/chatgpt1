@@ -213,10 +213,7 @@
   /* ---------- Datos reales: nada de ejemplo en la mesa ---------- */
   const real = () => !!(P() && P().modoReal && P().modoReal());
   // El plan de empresa de ejemplo del sistema estratégico (misión y acciones de la empresa ficticia)
-  const PLAN_EJ = ['Fabricar soluciones fiables para nuestros clientes industriales'];
-  const ACC_EJ = ['Renegociar tarifas con Distribuciones Norte', 'Plan de mantenimiento preventivo en montaje', 'Política de crédito y reclamación de vencidos'];
-  const accEjemplo = (txt) => ACC_EJ.some((x) => String(txt || '').trim() === x);
-  const planEjemplo = (pl) => !!(pl && (pl.__vacio || PLAN_EJ.some((x) => String(pl.mision || '').includes(x))));
+  const { accEjemplo, planEjemplo } = A.nota; // una sola definición, en js/nota.js
   const limpiarEjemplos = async () => {
     // Las acciones del plan de ejemplo no son trabajo real en ningún caso
     const esPlanEst = (t) => t.oid && /^estrategia:plan:/.test(t.oid);

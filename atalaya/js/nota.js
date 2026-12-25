@@ -218,12 +218,23 @@
   /* Autonomía de la empresa (js/rumbo-core.js): mismo criterio de esta nota sobre las comprobaciones que dicen si la empresa
      funciona sin una persona, un cliente o un banco. Con ella se guarda una medición por semana en la clave «nota» (_rumbo):
      es la serie con la que Atalaya puede prever. La empresa modelo y los datos de ejemplo no guardan mediciones. */
+  // Datos de ejemplo del sistema estratégico (los usa también la mesa): plan y acciones de la empresa ficticia
+  const PLAN_EJ = ['Fabricar soluciones fiables para nuestros clientes industriales'];
+  const ACC_EJ = ['Renegociar tarifas con Distribuciones Norte', 'Plan de mantenimiento preventivo en montaje', 'Política de crédito y reclamación de vencidos'];
+  const accEjemplo = (txt) => ACC_EJ.some((x) => String(txt || '').trim() === x);
+  const planEjemplo = (pl) => !!(pl && (pl.__vacio || PLAN_EJ.some((x) => String(pl.mision || '').includes(x))));
+  // El sistema estratégico sin nada de ejemplo: ni el plan ni los clientes con los que se abre por primera vez
+  const estPropio = (est) => {
+    if (!est) return null;
+    const pl = est.plan, com = est.comercial;
+    return { plan: pl && !planEjemplo(pl) ? Object.assign({}, pl, { acciones: (pl.acciones || []).filter((a) => a && !accEjemplo(a.accion)) }) : null, comercial: com && com.ejemplo === false && !com.__vacio ? com : null };
+  };
   const rumboDe = async (C, cache, o) => {
     if (!A.rumbo || !A.rumbo.comprobar) await C.script('js/rumbo-core.js');
     if (!A.cifras) await C.script('js/cifras.js');
     const R = A.rumbo, sim = o.sim && !o.sim.sinDatos && o.sim.ejemplo === false ? o.sim : null;
     const cifras = sim ? A.cifras.desdeSim(sim, o.ficha) : null;
-    const checks = R.comprobar({ sim, est: o.est, per: o.per, agenda: o.agenda, cifras, semaforos: cifras ? A.cifras.semaforos(cifras) : [], hoy: hoy() });
+    const checks = R.comprobar({ sim, est: estPropio(o.est), per: o.per, agenda: o.agenda, cifras, semaforos: cifras ? A.cifras.semaforos(cifras) : [], hoy: hoy() });
     const au = R.autonomia(checks.checks, puntuar), e = o.global == null ? null : Math.round(o.global * 10);
     const m = R.medicion(hoy(), au.n100, e, checks.checks, Object.keys(o.mundos).filter((k) => o.mundos[k].nota != null), VER);
     const antes = R.unir((cache._rumbo && cache._rumbo.serie) || []), propia = !o.modelo && o.real !== false;
@@ -278,6 +289,7 @@
   };
   let ultima = null;
   A.nota = A.nota || {};
+  A.nota.planEjemplo = planEjemplo; A.nota.accEjemplo = accEjemplo;
   A.nota.REGLA = 'Mismo criterio en toda Atalaya: cada comprobación (indicadores con semáforo, datos pendientes, objetivos, plan, riesgos altos y madurez de la gestión) vale verde 1, ámbar 0,5 y rojo 0 según su peso; la nota es esa proporción sobre 100, o sobre 10 con la misma cifra. Lo que no tiene datos no puntúa. En el sistema estratégico la nota es la media de sus áreas: las esenciales para la empresa (sin documentación cuentan 0) y las recomendadas entregadas; las recomendadas sin entregar y las que no aplican quedan fuera. La nota de la empresa es la media de los mundos de su plan que tienen nota.';
   // La regla con la nota real del caso (en lugar de una cifra de ejemplo)
   A.nota.regla = (n100) => (n100 == null ? A.nota.REGLA : A.nota.REGLA.replace('con la misma cifra.', `con la misma cifra (aquí ${n100}/100 = ${String(n100 / 10).replace('.', ',')}/10).`));

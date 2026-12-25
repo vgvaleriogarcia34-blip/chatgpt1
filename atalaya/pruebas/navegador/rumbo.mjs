@@ -19,7 +19,7 @@ try {
   const abrir = async (id, h = 'etapa') => { await p.goto('/portal.html'); await p.evaluate((x) => Atalaya.platform.ponerEmpresa(x), id); await p.goto('/rumbo.html#' + h); await p.waitForFunction(() => document.querySelector('#rbMain h1') && window.Atalaya.rumboVista.datos, null, { timeout: 20000 }); };
   const ir = async (k) => { await p.evaluate((x) => { location.hash = x; }, k); await p.waitForSelector(`#rbMain [data-mod="${k}"]`); };
   const ver = () => p.evaluate(() => { const d = Atalaya.rumboVista.datos; return { a: d.a, e: d.e, etapa: d.etapa.n, max: d.com && d.com.max, y: d.com && d.com.y, n: d.r.serie.length, ok: d.inA.ok, primera: d.palancas[0] && d.palancas[0].id, gana: d.palancas[0] && d.palancas[0].gana, st: Object.fromEntries(d.checks.map((c) => [c.id, c.st])) }; });
-  await poner('empresas', { lista: [{ id: 'principal', nombre: 'Despacho Ficticio, S.L.', rol: 'cliente' }, { id: 'cli1', nombre: 'Cliente Ficticio Uno, S.L.', rol: 'cliente', datosReales: true }] });
+  await poner('empresas', { lista: [{ id: 'principal', nombre: 'Despacho Ficticio, S.L.', rol: 'cliente' }, { id: 'cli1', nombre: 'Cliente Ficticio Uno, S.L.', rol: 'cliente', datosReales: true }, { id: 'cli2', nombre: 'Cliente Ficticio Dos, S.L.', rol: 'cliente', datosReales: false }] });
 
   await T.paso('empresa sin datos: no inventa etapa ni cifras y dice qué falta, sin repetirse', async () => {
     await abrir('principal'); const t = await p.textContent('#rbMain'), v = await ver();
@@ -41,9 +41,19 @@ try {
     afirmar(/Aún no hay previsión de tendencia: 1 medición/.test(await p.textContent('#rbInercia')), await p.textContent('#rbInercia'));
     await espera(1500); igual((await dato('nota--cli1'))._rumbo.serie.length, 1, 'serie en el servidor');
   });
+  await T.paso('los datos de ejemplo de los otros mundos no cuentan en la autonomía', async () => {
+    await poner('simulador--cli2', Object.assign({}, g.simulador, { empresaNombre: 'Cliente Ficticio Dos, S.L.' }));
+    // Se abren los mundos y se guardan tal como salen la primera vez, con lo que traen de ejemplo
+    await p.evaluate(() => Atalaya.platform.ponerEmpresa('cli2')); await p.goto('/estrategia.html'); await p.waitForFunction(() => window.Atalaya.strat && Atalaya.strat.state && Atalaya.strat.state.plan, null, { timeout: 20000 });
+    const est = await p.evaluate(() => { const e = JSON.parse(JSON.stringify(Atalaya.strat.state)); const d = Atalaya.strat.defaults; e.plan = JSON.parse(JSON.stringify(d.plan)); e.comercial = JSON.parse(JSON.stringify(d.comercial)); return e; });
+    afirmar((est.plan.acciones || []).length && (est.comercial.clientes || []).length >= 3, 'el caso no lleva ejemplos: la prueba no comprobaría nada'); await poner('estrategia--cli2', est);
+    await p.goto('/personas.html'); await espera(1500);
+    await abrir('cli2'); const v = await ver(); for (const k of ['reparto', 'compromiso', 'cumplimiento', 'criticos', 'cliente']) igual(v.st[k], 'nd', k);
+    await espera(1200); const va = (await dato('nota--cli2'))._rumbo.serie.map((x) => x.va).join(); afirmar(!/reparto|compromiso|cumplimiento|criticos|cliente/.test(va), va);
+  });
   await T.paso('las mismas cifras en el Rumbo, en la nota guardada y en el puesto de mando', async () => {
     const n = await dato('nota--cli1'); igual(n._global.rumbo.a, base.a); igual(n._global.rumbo.e, base.e); igual(Math.round(n._global.nota * 10), base.e, 'excelencia = nota de la empresa');
-    await p.goto('/portal.html'); await p.waitForSelector('#ptRumbo:not([hidden]) .rb-tarj', { state: 'attached', timeout: 20000 }); const t = await p.textContent('#ptRumbo');
+    await p.evaluate(() => Atalaya.platform.ponerEmpresa('cli1')); await p.goto('/portal.html'); await p.waitForSelector('#ptRumbo:not([hidden]) .rb-tarj', { state: 'attached', timeout: 20000 }); const t = await p.textContent('#ptRumbo');
     afirmar(t.includes(base.etapa) && t.includes(String(base.a)) && t.includes(String(base.e)), t);
   });
   await T.paso('con cinco mediciones comparables sí predice, con margen y acierto comprobado', async () => {
@@ -73,7 +83,7 @@ try {
   });
   await T.paso('cartera: todas las empresas calculadas, la que tiene un aviso primero, y no cambia de empresa', async () => {
     await ir('cartera'); await p.click('#rbCart'); await p.waitForSelector('#rbMain [data-emp]', { timeout: 40000 }); await foto('cartera-1440');
-    const l = await p.locator('#rbMain tbody tr').allTextContents(); igual(l.length, 2, 'empresas'); afirmar(l[0].includes('Cliente Ficticio Uno') && l[0].includes('Caja'), l[0]);
+    const l = await p.locator('#rbMain tbody tr').allTextContents(); igual(l.length, 3, 'empresas'); afirmar(l[0].includes('Cliente Ficticio') && l[0].includes('Caja'), l[0]);
     igual(await p.evaluate(() => Atalaya.platform.empresaId()), 'cli1');
     await p.click('#rbMain [data-emp="principal"]'); await p.waitForFunction(() => Atalaya.platform.empresaId && Atalaya.platform.empresaId() === 'principal' && Atalaya.rumboVista && Atalaya.rumboVista.datos, null, { timeout: 20000 }); afirmar(/sin etapa/.test(await p.textContent('#rbMain')), 'no ha abierto la otra empresa');
   });
