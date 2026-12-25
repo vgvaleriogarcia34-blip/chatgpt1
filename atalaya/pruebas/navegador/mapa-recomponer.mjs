@@ -38,6 +38,7 @@ try {
   });
   const { pagina: p, errores } = await nuevaPagina(nav, S.url); await alta(p, 'rec2@example.com', 'consultora');
   const poner = async (k, v) => afirmar((await p.request.put('/api/mapa/principal/d/' + k, { data: { v } })).ok(), 'no se guarda ' + k);
+  const arriba = () => p.evaluate(() => [...document.querySelectorAll('#red .persona title')].map((t) => t.textContent.split(' · ')[0]));
   // Mapa de una versión anterior: cada escritura había sustituido a los socios
   const soc = (id, nombre, socios) => ({ id, nombre, corto: nombre.replace(/, S\.L\.$/, ''), documentada: true, socios }); const f = (nombre, pct) => ({ nombre, pct, tipo: 'familia', ref: 'p-' + nombre.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ /g, '-') });
   await poner('sociedades/a', soc('a', AL, [f(ANA2, null)])); await poner('sociedades/h', soc('h', HO, [f(ANA, 100)])); await poner('sociedades/z', soc('z', 'Ajena Ficticia, S.L.', [f('Zoe Vila Prueba', 100)]));
@@ -46,8 +47,8 @@ try {
   await poner('riesgos/r1', { id: 'r1', soc: 'a', titulo: 'Riesgo de prueba', estado: 'abierto', nivel: 'ambar' });
   const J = path.join(TMP, 'movimientos.json'); fs.writeFileSync(J, JSON.stringify({ opciones: { declarados: [{ sociedad: AL, nombre: 'Acta de junta', socios: [{ nombre: LUIS, pct: 90 }] }] }, lecturas: [...Object.entries(L).map(([n, r], i) => Object.assign({ id: 'x' + i, nombre: n }, r)), { id: 'x9', nombre: 'zoe', sociedad: 'Ajena Ficticia, S.L.', tipo: 'constitución', fecha: '2021-01-01', protocolo: '9', denominacion_nueva: 'Ajena Renombrada, S.L.', participaciones_despues: 5, socios_despues: [{ nombre: 'Zoe Vila Prueba', participaciones: 5 }] }] }));
   await T.paso('escrituras leídas con una versión anterior: lo dice (el acta de titular real no cuenta: no mueve socios) y no toca nada', async () => {
-    await p.goto('/mapa.html'); await p.waitForSelector('#btnRecomponer', { timeout: 20000 }); await p.waitForSelector('#red .nodo', { state: 'attached' }); await p.click('#btnRecomponer'); await p.waitForSelector('#recFalta');
-    afirmar(/4 escrituras se leyeron con una versión anterior/.test(await p.textContent('#recFalta')), await p.textContent('#recFalta')); afirmar(await p.locator('#recAplicar').isDisabled(), 'no debe dejar aplicar');
+    await p.goto('/mapa.html'); await p.waitForSelector('#btnRecomponer', { timeout: 20000 }); await p.waitForSelector('#red .nodo', { state: 'attached' }); igual(await arriba(), [ANA2], 'sin cabecera elegida se toma la primera sociedad: arriba, solo su socia, no las tres personas'); await p.click('#btnRecomponer'); await p.waitForSelector('#recFalta');
+    afirmar(/4 escrituras se leyeron con una versión anterior/.test(await p.textContent('#recFalta')), await p.textContent('#recFalta')); afirmar(await p.locator('#recAplicar').count() === 0 && /Falta un paso/.test(await p.textContent('#recPrimero')), 'debe decir qué falta y no dejar aplicar');
   });
   await T.paso('con los movimientos cargados: enseña el antes y el después y no escribe hasta confirmar', async () => {
     await p.setInputFiles('#recArchivo', J); await p.waitForSelector('#recTabla [data-cambia="1"]', { timeout: 15000 }); const t = await p.textContent('#recTabla'); afirmar(/Alfa.*Holding Ficticia, S\.L\. 60 %/.test(t) && /Fuera del grupo/.test(t) && /Ajena Renombrada/.test(t), t); await foto(p, 'antes-despues');
@@ -56,7 +57,9 @@ try {
   await T.paso('aplicar: reparto, familia, nombre actual y fuera del grupo; el riesgo sigue en su sociedad', async () => {
     await p.click('#recAplicar'); await p.waitForFunction(() => !document.querySelector('#dlg').open, null, { timeout: 15000 }); await espera(500); const d = await docs(p);
     igual(reparto(d, AL), { [HO]: 60, [LUIS]: 30, [ANA2]: 10 }); igual(V(d, 'personas/').map((x) => x.completo), [ANA], 'personas'); igual(d['sociedades/z'].nombre, 'Ajena Renombrada, S.L.'); igual(d['sociedades/z'].fuera_grupo, true); igual(d['riesgos/r1'].soc, 'a');
-    igual(await p.locator('#red .nodo').count(), 2, 'sociedades dibujadas'); igual(await p.locator('#fueraGrupo [data-fuera]').count(), 1, 'fuera del grupo'); await foto(p, 'mapa');
+    igual(await p.locator('#red .nodo').count(), 2, 'sociedades dibujadas'); igual(await arriba(), [ANA], 'los demás socios no se dibujan arriba');
+    const alto = await p.evaluate(() => { const y = (e) => e.getBoundingClientRect().top, n = [...document.querySelectorAll('#red .nodo')], de = (t) => y(n.find((e) => e.textContent.includes(t))); return [y(document.querySelector('#red .persona')), de('Holding'), de('Alfa')]; }); afirmar(alto[0] < alto[1] && alto[1] < alto[2], 'familia, cabecera y participada, de arriba abajo: ' + alto);
+    await p.locator('#red .nodo', { hasText: 'Alfa' }).click(); await p.waitForFunction((n) => document.body.innerText.includes(n), LUIS, { timeout: 5000 }); igual(await p.locator('#fueraGrupo [data-fuera]').count(), 1, 'fuera del grupo'); await foto(p, 'mapa');
   });
   await T.paso('repetir no cambia nada; marcar a otra persona como familia vuelve a calcular', async () => {
     await p.click('#btnRecomponer'); await p.waitForSelector('#recResumen'); afirmar(/^0 sociedades cambian/.test(await p.textContent('#recResumen')), await p.textContent('#recResumen'));

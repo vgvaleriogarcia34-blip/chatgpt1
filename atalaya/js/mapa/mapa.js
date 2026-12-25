@@ -84,7 +84,7 @@ function pintarMapa(){
   svg.style.minWidth=(ancho>1000?Math.round(ancho*0.9):760)+'px';ajustarAncho(ancho);
   const W=150,H=50, fam=participacionFamilia(ST.soc);
   const SOC=socDibujo();pintarFuera();
-  const pos=Object.fromEntries([...SOC.map(x=>[x.id,{x:x.x,y:x.y,soc:x}]),...ST.per.map(p=>[p.id,{x:p.x,y:p.y,per:p}])]);
+  const pos=Object.fromEntries([...SOC.map(x=>[x.id,{x:x.x,y:x.y,soc:x}]),...perDibujo().map(p=>[p.id,{x:p.x,y:p.y,per:p}])]);
   const gA=s('g'), gN=s('g');
   for(const c of SOC){for(const so of c.socios||[]){if(!so.ref||!pos[so.ref])continue;const a=pos[so.ref],b=pos[c.id];
     const y1=a.y+(a.per?radioPer(a.per)-2:H/2), y2=b.y-H/2, my=(y1+y2)/2;
@@ -93,13 +93,14 @@ function pintarMapa(){
     gA.append(s('path',{d:`M${a.x},${y1} C${a.x},${my} ${b.x},${my} ${b.x},${y2}`,class:'arista'+(so.tipo==='familia'?' fam':'')+(hi?' hi':''),'stroke-dasharray':peq?'3 4':null,opacity:peq&&!hi?0.55:null}));
     if(so.pct!=null){const t=a.per?(a.per.rol?(y2-y1<60?0.85:0.55):0.32):0.78,u=1-t;const lx=u*u*u*a.x+3*u*u*t*a.x+3*u*t*t*b.x+t*t*t*b.x, ly=u*u*u*y1+3*u*u*t*my+3*u*t*t*my+t*t*t*y2;
       gA.append(s('text',{x:lx,y:ly+3,'text-anchor':'middle',class:'pct',text:pc(so.pct)}))}}}
-  for(const p of ST.per){gN.append(s('g',{class:'persona'+(p.familia===false?' ext':''),transform:`translate(${p.x},${p.y})`},s('title',{text:(p.completo||p.nombre)+(p.rol?' · '+p.rol:'')}),s('circle',{r:radioPer(p)}),s('text',{y:4,'text-anchor':'middle',class:'nom',style:`font-size:${letraPer(p)}px`,text:p.nombre}),p.rol?s('text',{y:radioPer(p)+13,'text-anchor':'middle',class:'rol',text:p.rol}):null))}
+  if(sinEnlazar!=null)gA.append(s('text',{x:24,y:sinEnlazar,class:'pct',id:'sinEnlazar',text:'Sin enlazar todavía con la cabecera: falta leer o cargar los movimientos de sus escrituras'}));
+  for(const p of perDibujo()){gN.append(s('g',{class:'persona'+(p.familia===false?' ext':''),transform:`translate(${p.x},${p.y})`},s('title',{text:(p.completo||p.nombre)+(p.rol?' · '+p.rol:'')}),s('circle',{r:radioPer(p)}),s('text',{y:4,'text-anchor':'middle',class:'nom',style:`font-size:${letraPer(p)}px`,text:p.nombre}),p.rol?s('text',{y:radioPer(p)+13,'text-anchor':'middle',class:'rol',text:p.rol}):null))}
   for(const c of SOC){const ps=pesoSoc(c.id), col=!c.documentada?'var(--gris)':ps==null?'var(--t5)':colT(ps), n=riesgosAbiertos(c.id).length;
     const g=s('g',{class:'nodo'+(c.id===sel?' sel':''),transform:`translate(${c.x-W/2},${c.y-H/2})`,tabindex:'0',role:'button','aria-label':c.corto,
       onclick:()=>elegir(c.id),onkeydown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();elegir(c.id)}}});
     g.append(s('rect',{class:'caja',width:W,height:H,rx:9,stroke:col,'stroke-dasharray':c.documentada?null:'5 4'}));
     g.append(s('rect',{x:0,y:0,width:5,height:H,rx:2,fill:col}));
-    g.append(s('text',{x:13,y:21,class:'t1',text:(t=>{const n=t===t.toUpperCase()?17:22;return t.length>n?t.slice(0,n-1).trim()+'…':t})(c.corto)}));
+    g.append(s('text',{x:13,y:21,class:'t1',text:(t=>{const n=t===t.toUpperCase()?15:21;return t.length>n?t.slice(0,n-1).trim()+'…':t})(c.corto)}));
     g.append(s('text',{x:13,y:37,class:'t2',text:verFam?('Familia: '+pc(fam[c.id])):(c.documentada?(n?(ps?`${n} ${n===1?'riesgo':'riesgos'} · máx. ${ps} %`:`${n} a revisar`):'Sin riesgos abiertos'):'Sin escrituras')}));
     if(n){g.append(s('circle',{cx:W-4,cy:4,r:10,fill:col}));g.append(s('text',{x:W-4,y:8,'text-anchor':'middle',style:'font-size:11px;font-weight:700;fill:#fff',text:String(n)}))}
     gN.append(g)}
@@ -1406,30 +1407,44 @@ function actualizarGRP(){
   const E=window.A360.empresa||{};
   const cfg=ST.cfg||{},g=cfg.grupo||{};
   GRP.nombre=g.nombre||E.nombre||'Grupo';GRP.corto=g.corto||g.nombre||E.corto||GRP.nombre;GRP.contexto=cfg.contexto||E.contexto||'grupo familiar que usa el Mapa societario de Atalaya 360°';GRP.conNombre=!!g.nombre;
-  const fam=ST.per.filter(p=>p.familia!==false).map(p=>p.id);GRP.familia.splice(0,GRP.familia.length,...fam);
   const esSocioDeOtra=new Set(ST.soc.flatMap(c=>(c.socios||[]).map(s=>s.ref)).filter(Boolean));
   const cand=candidatoCabecera(),cab=(cfg.cabecera&&socById(cfg.cabecera))||(cand&&socById(cand.id))||ST.soc[0];
-  GRP.dom=cab?cab.id:'';GRP.domCorto=cab?cab.corto:'';GRP.prefijo=(GRP.corto||'').slice(0,10);
-  GRP.compradores=[[GRP.dom,'La propia sociedad cabecera'],...ST.per.filter(p=>p.familia!==false).map(p=>[p.id,p.nombre]),['inversor','Un inversor externo']];
+  GRP.dom=cab?cab.id:'';GRP.familia.splice(0,GRP.familia.length,...ST.per.filter(esFamilia).map(p=>p.id));GRP.domCorto=cab?cab.corto:'';GRP.prefijo=(GRP.corto||'').slice(0,10);
+  GRP.compradores=[[GRP.dom,'La propia sociedad cabecera'],...ST.per.filter(esFamilia).map(p=>[p.id,p.nombre]),['inversor','Un inversor externo']];
   if(!sel||(!socById(sel)&&!ST.per.find(p=>p.id===sel)))sel=GRP.dom;
   if(!SOCX.id||!socById(SOCX.id))SOCX=socxDe(socById(GRP.dom)||ST.soc.find(c=>c.documentada)||ST.soc[0]);else SOCX=socxDe(socById(SOCX.id));
   const t=$('#titMapa');if(t)t.replaceChildren('Mapa societario ',h('em',{text:GRP.corto}),' ',h('button',{class:'btn tit-editar',type:'button',id:'grupoEditar',title:'Cambiar el nombre del grupo','aria-label':'Cambiar el nombre del grupo',onclick:editarGrupo},'✎'));
   pintarCabecera();
   const sv=$('#red');if(sv)sv.setAttribute('aria-label','Mapa de '+GRP.nombre);
 }
-// Colocación automática: personas arriba, sociedades por niveles según quién es dueño de quién
+/* Quién se dibuja arriba: la familia. Es quien tiene participaciones en la cabecera o quien usted haya marcado; los demás socios
+   (compradores, terceros…) se ven al pulsar cada sociedad, en su ficha. Las personas puestas a mano (con su papel o su sitio
+   en el dibujo, como en la empresa modelo) se respetan. */
+const deLectura=p=>!!p.de_lectura||(String(p.id).startsWith('p-')&&!p.rol);
+function esFamilia(p){
+  if(p.familia===false)return false;if(!deLectura(p))return true;
+  const M=window.A360Reconstruir,marc=(ST.cfg||{}).familia;if(Array.isArray(marc)&&marc.length)return marc.some(n=>M.mismaPersona(n,p.completo||p.nombre));
+  const cab=socById(GRP.dom);return !!cab&&(cab.socios||[]).some(x=>x.ref===p.id)}
+const perDibujo=()=>ST.per.filter(p=>!deLectura(p)||esFamilia(p));
+// Colocación automática: la familia arriba, la cabecera sola debajo y el resto por escalones de propiedad, cada sociedad cerca
+// de su dueña. Lo que todavía no enlaza con la cabecera va en una última fila, con su rótulo.
+let sinEnlazar=null;
 function autoPos(){
-  const falta=socDibujo().some(c=>c.x==null||c.y==null)||ST.per.some(p=>p.x==null||p.y==null);if(!falta)return;
-  const nivel={},visit=new Set();
-  const niv=id=>{if(nivel[id]!=null)return nivel[id];if(visit.has(id))return 1;visit.add(id);const c=socById(id);const padres=(c&&c.socios||[]).map(s=>s.ref).filter(r=>socById(r));nivel[id]=padres.length?1+Math.max(...padres.map(niv)):1;return nivel[id]};
-  ST.soc.forEach(c=>niv(c.id));
-  const filas={};socDibujo().forEach(c=>{(filas[nivel[c.id]]=filas[nivel[c.id]]||[]).push(c)});
-  const colocar=(lista,y)=>{const n=lista.length,paso=Math.min(220,940/Math.max(n,1));lista.forEach((o,i)=>{if(o.x==null||o.y==null){o.x=Math.round(500+(i-(n-1)/2)*paso);o.y=y}})};
-  colocar(ST.per,60);Object.keys(filas).sort((a,b)=>a-b).forEach((k,i)=>colocar(filas[k],180+i*150));
+  const SOC=socDibujo(),PER=perDibujo();sinEnlazar=null;
+  const falta=SOC.some(c=>c.x==null||c.y==null||c._auto)||PER.some(p=>p.x==null||p.y==null||p._auto);if(!falta)return;
+  const cab=SOC.find(c=>c.id===GRP.dom),fijas=SOC.some(c=>c.x!=null&&!c._auto),esta=new Set(SOC.map(c=>c.id)),padres=c=>(c.socios||[]).map(x=>x.ref).filter(r=>esta.has(r)&&r!==c.id);
+  const dentro=new Set(cab?[cab.id]:[]);for(let mas=true;mas;){mas=false;for(const c of SOC)if(!dentro.has(c.id)&&(padres(c).some(r=>dentro.has(r))||(c.socios||[]).some(x=>PER.some(p=>p.id===x.ref)))){dentro.add(c.id);mas=true}}
+  const nivel={},niv=(c,v)=>{if(nivel[c.id]!=null)return nivel[c.id];if(v.includes(c.id))return 1;if(c===cab)return nivel[c.id]=1;const P=padres(c).filter(r=>dentro.has(r)).map(r=>niv(socById(r),v.concat(c.id)));return nivel[c.id]=Math.max(cab?2:1,...P.map(n=>n+1))};
+  const filas={};for(const c of SOC){if(cab&&!dentro.has(c.id)){(filas[99]=filas[99]||[]).push(c);continue}const n=niv(c,[]);(filas[n]=filas[n]||[]).push(c)}
+  const ks=Object.keys(filas).map(Number).sort((a,b)=>a-b),ancho=Math.max(1000,...ks.map(k=>filas[k].length*185)),x={};
+  const y0=PER.length?195:80,poner=(o,px,py)=>{if(o.x==null||o.y==null||o._auto){o.x=Math.round(px);o.y=Math.round(py);if(!fijas)o._auto=true}};
+  ks.forEach((k,i)=>{const F=filas[k],bar=c=>{const P=padres(c).filter(r=>x[r]!=null);return P.length?P.reduce((a,r)=>a+x[r],0)/P.length:ancho/2};
+    F.sort((a,b)=>bar(a)-bar(b)).forEach((c,n)=>{x[c.id]=ancho*(n+0.5)/F.length;poner(c,x[c.id],y0+i*135)});if(k===99)sinEnlazar=y0+i*135-44});
+  const cx=cab&&cab.x!=null?cab.x:ancho/2,paso=Math.min(130,(ancho-60)/Math.max(PER.length,1));PER.forEach((p,i)=>poner(p,cx+(i-(PER.length-1)/2)*paso,60));
 }
 // Ancho del dibujo: 1000 o lo que pidan las posiciones guardadas (un grupo grande no se amontona)
-function anchoMapa(){return Math.max(1000,...socDibujo().map(c=>(c.x||0)+95),...ST.per.map(p=>(p.x||0)+70))}
-function altoMapa(){const ys=[...socDibujo().map(c=>c.y||0),...ST.per.map(p=>p.y||0),600];return Math.max(...ys)+80}
+function anchoMapa(){return Math.max(1000,...socDibujo().map(c=>(c.x||0)+95),...perDibujo().map(p=>(p.x||0)+70))}
+function altoMapa(){const ys=[...socDibujo().map(c=>c.y||0),...perDibujo().map(p=>p.y||0),600];return Math.max(...ys)+80}
 // Estado vacío: la empresa recién creada se construye con sus documentos
 function pintarVacio(){
   $('#carga').hidden=true;$$('.vista').forEach(x=>x.hidden=true);$('#tabs').hidden=true;
@@ -2123,7 +2138,11 @@ async function importarReparto(f){
   let j;try{j=JSON.parse(await f.text())}catch(e){throw new Error('El archivo no es un JSON válido.')}
   const L=Array.isArray(j&&j.lecturas)?j.lecturas.filter(l=>l&&l.id&&l.sociedad):[];if(!L.length)throw new Error('El archivo no trae «lecturas» con sus movimientos.');
   const prot=x=>(String(x||'').replace(/\./g,'').match(/\d+/)||[''])[0].replace(/^0+/,''),usadas=new Set();let casan=0;
-  for(const l of L){const c=ST.esc.filter(e=>!usadas.has(e.id)&&prot(e.protocolo)&&prot(e.protocolo)===prot(l.protocolo)&&(!l.fecha||!e.fecha||e.fecha===l.fecha)),e=c.length===1?c[0]:c.find(x=>nrmSoc(nombreSoc(x.soc))===nrmSoc(l.sociedad))||null;if(e){usadas.add(e.id);casan++}
+  // Una escritura es la misma por su protocolo (el leído o el que lleva delante el nombre del archivo, «3192.- …») y su fecha o
+  // su sociedad; si no, por ser la única de esa sociedad en esa fecha
+  const nums=e=>new Set([prot(e.protocolo),prot(String(e.nombre||'').match(/^\s*0*[\d.]+/)||'')].filter(Boolean)),al=Object.assign({},(j.opciones||{}).alias||{}),mismaS=(e,l)=>{const n=nrmSoc(nombreSoc(e.soc)),c=socById(e.soc)||{},cf=x=>String(x||'').replace(/\W/g,'').toUpperCase();return n===nrmSoc(l.sociedad)||n===nrmSoc(al[l.sociedad])||(!!l.cif&&cf(c.cif)===cf(l.cif))||(!!l.denominacion_nueva&&n===nrmSoc(l.denominacion_nueva))};
+  const casar=l=>{const L2=ST.esc.filter(e=>!usadas.has(e.id)),p=prot(l.protocolo),a=p?L2.filter(e=>nums(e).has(p)&&(mismaS(e,l)||(l.fecha&&e.fecha===l.fecha))):[];if(a.length)return a.find(e=>mismaS(e,l))||a[0];const b=l.fecha&&p?L2.filter(e=>e.fecha===l.fecha&&mismaS(e,l)):[];return b.length===1?b[0]:null};
+  for(const l of L){const e=casar(l);if(e){usadas.add(e.id);casan++}
     const o={};for(const k of CAMPOS_REP)if(l[k]!=null)o[k]=l[k];const id=e?e.id:'imp-'+slug(String(l.id));await db.doc('reparto/'+id).set(Object.assign(o,{id,nombre:e?e.nombre:String(l.nombre||l.id),importada:true}))}
   const op=j.opciones||{};await cfgGuardar(Object.assign({},op.alias?{alias:Object.assign({},(ST.cfg||{}).alias||{},op.alias)}:{},Array.isArray(op.declarados)?{declarados:op.declarados}:{},op.cabecera&&ST.soc.some(c=>nrmSoc(c.nombre)===nrmSoc(op.cabecera))?{cabecera:ST.soc.find(c=>nrmSoc(c.nombre)===nrmSoc(op.cabecera)).id,cabecera_confirmada:true,cabecera_motivo:'viene en el archivo de movimientos'}:{}));
   await log(`Cargados los movimientos de ${L.length} escrituras desde «${f.name}» (${casan} ya estaban en el mapa)`);return {n:L.length,casan}}
@@ -2146,12 +2165,13 @@ function abrirRecomponer(){
     R.falta.length?h('div',{class:'aviso-modo',id:'recFalta'},h('b',{text:`${pl(R.falta.length,'escritura se leyó','escrituras se leyeron')} con una versión anterior y no ${R.falta.length===1?'guardó':'guardaron'} sus movimientos. `}),`${pl(quietas.length,'sociedad no se toca','sociedades no se tocan')} hasta tenerlos: ${quietas.map(c=>c.corto).join(', ')}.`,
       (ST.rep||[]).length?h('label',{class:'bor-chk',style:'display:block;margin-top:8px'},h('input',{type:'checkbox',id:'recTodas',checked:recTodas||null,onchange:e=>{recTodas=e.target.checked;abrirRecomponer()}}),' Incluirlas también, sabiendo que falta esa parte. Compruebe el resultado antes de aplicar.'):null,
       h('div',{class:'fila',style:'margin-top:8px'},conArch.length&&cfgCarpeta().tipo&&iaCola()?h('button',{class:'btn',type:'button',id:'recReleer',onclick:()=>{RELEER=new Set(conArch.map(e=>e.archivo));$('#dlg').close();actualizarCarpeta()}},`Volver a leer ${pl(conArch.length,'escritura','escrituras')} de la carpeta (con IA)`):null)):null,
-    h('div',{class:'fila'},h('button',{class:'btn',type:'button',id:'recImportar',onclick:()=>inp.click()},'Cargar movimientos ya comprobados (.json)'),inp,h('button',{class:'btn',type:'button',id:'recVolver',onclick:async()=>{await volverMapaAnterior();$('#dlg').close()}},'Volver al mapa anterior')),
+    !(ST.rep||[]).length&&ST.esc.length?h('p',{class:'aviso-modo',id:'recPrimero'},h('b',{text:'Falta un paso: '}),'el mapa actual se leyó con una versión anterior que no guardaba quién vendió a quién, y sin eso no se puede recomponer. Cargue el archivo de movimientos ya comprobados'+(conArch.length&&iaCola()?' o vuelva a leer las escrituras':'')+'. Después verá aquí el antes y el después, con el botón «Aplicar al mapa».'):null,
+    h('div',{class:'fila'},h('button',{class:(ST.rep||[]).length?'btn':'btn oro btn-grande',type:'button',id:'recImportar',onclick:()=>inp.click()},'Cargar movimientos ya comprobados (.json)'),inp,h('button',{class:'btn',type:'button',id:'recVolver',onclick:async()=>{await volverMapaAnterior();$('#dlg').close()}},'Volver al mapa anterior')),
     (ST.rep||[]).length?h('p',{class:'bor-resumen',id:'recResumen',text:`${pl(cambian.length,'sociedad cambia','sociedades cambian')} · ${pl(filas.filter(f=>!f.cambia&&!f.quieta).length,'queda igual','quedan igual')}${quietas.length?` · ${pl(quietas.length,'sin tocar','sin tocar')}`:''} · ${pl(R.avisos.length,'aviso','avisos')}`}):null,
     filas.length?h('div',{class:'tabla-wrap'},h('table',{id:'recTabla'},h('thead',{},h('tr',{},h('th',{text:'Sociedad'}),h('th',{text:'Hoy en el mapa'}),h('th',{text:'Recompuesto'}))),h('tbody',{},[...cambian,...filas.filter(f=>!f.cambia)].map(fila)))):null,
     pers.length?h('details',{class:'bor-hist',id:'recFamilia'},h('summary',{text:`Quién es de la familia (${pers.filter(x=>x.fam).length})`}),h('p',{class:'nota',text:'Por defecto, las personas socias de la cabecera. Marque o desmarque y se vuelve a calcular.'}),h('div',{class:'fila'},pers.map(x=>h('label',{class:'bor-chk'},h('input',{type:'checkbox',checked:x.fam||null,'data-fam':x.nombre,onchange:e=>{const L=new Set(pers.filter(y=>y.fam).map(y=>y.nombre));if(e.target.checked)L.add(x.nombre);else L.delete(x.nombre);famElegida=[...L];abrirRecomponer();const d=$('#recFamilia');if(d)d.open=true}}),' '+x.nombre)))):null,
     R.avisos.length?h('div',{id:'recAvisos'},h('h3',{text:`Lo que hay que comprobar · ${R.avisos.length}`}),h('ul',{},R.avisos.map(a=>h('li',{},h('b',{text:a.titulo}),` · ${a.sociedad}${a.escritura?' · '+a.escritura:''}: ${a.texto}`)))):null,
-    h('div',{class:'fila'},bOk)));if(!$('#dlg').open)$('#dlg').showModal()}
+    (ST.rep||[]).length?h('div',{class:'fila rec-pie'},bOk,h('span',{class:'nota',text:'Hasta que no pulse este botón, el mapa sigue como estaba.'})):null));if(!$('#dlg').open)$('#dlg').showModal()}
 // Sociedades con escrituras que no son del grupo: no se dibujan, pero siguen a mano debajo del mapa
 function pintarFuera(){const d=$('#fueraGrupo');if(!d)return;const L=ST.soc.filter(c=>c.fuera_grupo);d.hidden=!L.length;d.replaceChildren(...(L.length?[h('span',{class:'nota',text:'Fuera del grupo: '}),...L.map(c=>h('button',{class:'btn',type:'button','data-fuera':c.id,title:c.nombre,onclick:()=>elegir(c.id)},c.corto))]:[]))}
 
