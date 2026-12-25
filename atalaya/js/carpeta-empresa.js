@@ -26,7 +26,7 @@
  *
  * API (window.Atalaya.carpetaEmpresa):
  *   bloqueo(emp) · estado(emp) · conectar(emp, tipo) · desconectar(emp) · listar(emp, avisar)
- *   clasificarNombre(ruta) · destinoMapa(ruta) · incluido(destino) · preparar(emp, lista) · ejecutar(plan, o)
+ *   clasificarNombre(ruta) (nombre y, si no basta, la carpeta) · pistaCarpeta(ruta) · resumenCarpeta(lista, res, o) · destinoMapa(ruta) · incluido(destino) · preparar(emp, lista) · ejecutar(plan, o)
  *   panel(emp, o) · control(host, emp, o) · ofrecer(empresa) · manejar(destino, fn) · enEstrategia(files, emp) · aPersonas(rows, emp)
  */
 (function () {
@@ -79,18 +79,73 @@
     plantilla: /\b(plantilla|empleados|trabajadores|personal|organigrama|rrhh|recursos humanos)\b/,
     listado: /\b(ventas|compras|clientes|proveedores|stock|existencias|inventario|articulos|productos|facturas|facturacion|cobros|pagos|pedidos|extracto|banco|oportunidades|pipeline|horas|tarifas|cartera)\b/
   };
-  // Destino por el nombre: uno de ORDEN, o null (extensión que Atalaya no lee)
+  // Pistas de las carpetas: el nombre de una subcarpeta dice qué suele haber dentro («Escrituras», «Notaría», «Cuentas»,
+  // «Reuniones»…). Manda el nombre del archivo; la carpeta más cercana con pista solo decide lo que el nombre deja dudoso.
+  const PISTAS = [
+    ['escritura', /\b(escrituras?|notari\w*|protocolos?|constitucion(es)?|estatutos|poderes|apoderamientos)\b/],
+    ['cuentas', /\b(cuentas anuales|cuentas|balances?|contabilidad|estados financieros|pyg|deposito de cuentas)\b/],
+    ['transcripcion', /\b(transcripcion(es)?|reuniones|grabaciones|entrevistas)\b/]
+  ];
+  function pistaCarpeta(ruta) {
+    const seg = String(ruta).split('/').slice(0, -1).reverse();
+    for (const sg of seg) { const n = norm(sg); for (const [d, rx] of PISTAS) if (rx.test(n)) return d; }
+    return null;
+  }
+  // Destino por el nombre y, si no basta, por la carpeta: uno de ORDEN, o null (extensión que Atalaya no lee, o una foto
+  // en una carpeta que no es de escrituras)
   function clasificarNombre(ruta) {
     const e = EXT(ruta), n = norm(String(ruta).split('/').pop().replace(/\.[^.]+$/, ''));
     if (![...TABLA, ...TEXTO, ...SUB, ...DOC, ...IMG].includes(e)) return null;
     if (SUB.includes(e)) return 'transcripcion';
-    if (IMG.includes(e)) return 'escritura'; // una foto solo puede ser una escritura escaneada (como en el mapa)
+    if (IMG.includes(e)) return pistaCarpeta(ruta) === 'cuentas' ? null : 'escritura'; // una foto solo puede ser una escritura escaneada (como en el mapa), salvo en una carpeta de cuentas
     if (DOC.includes(e) && RX.escritura.test(n)) return 'escritura';
     if (!TABLA.includes(e) && RX.transcripcion.test(n)) return 'transcripcion';
     if (RX.cuentas.test(n)) return 'cuentas';
     if (TABLA.includes(e) && RX.plantilla.test(n)) return 'plantilla';
     if (TABLA.includes(e)) return 'listado'; // el sistema estratégico reconoce cada tabla por sus columnas
+    const pc = pistaCarpeta(ruta);
+    if (pc === 'escritura' && DOC.includes(e)) return 'escritura';
+    if (pc === 'cuentas' && DOC.includes(e)) return 'cuentas';
+    if (pc === 'transcripcion') return 'transcripcion';
     return 'dudoso';
+  }
+  // Por qué no se usa un archivo (para el resumen de la carpeta)
+  function motivoSinUsar(ruta) {
+    const e = EXT(ruta);
+    if (!e) return 'sin extensión';
+    if (IMG.includes(e)) return 'foto en una carpeta de cuentas: súbala en PDF';
+    if (['zip', 'rar', '7z'].includes(e)) return 'archivo comprimido: descomprímalo en la carpeta';
+    if (['doc', 'xlsm', 'ppt', 'pptx', 'odt', 'rtf', 'pages', 'numbers', 'key'].includes(e)) return `.${e}: guárdelo como PDF o Excel`;
+    if (['heic', 'tif', 'tiff', 'bmp', 'gif'].includes(e)) return `.${e}: guárdela como JPG o PDF`;
+    return `.${e}: Atalaya no lee este tipo de archivo`;
+  }
+  /* Resumen de lo revisado en la carpeta, con todas sus subcarpetas: «Revisadas 6 carpetas y 23 archivos · 14 escrituras ·
+     4 cuentas · 2 conversaciones · 3 sin usar (…)». «dest(ruta)» es lo que hace con cada archivo quien lo usa (el mapa:
+     destinoMapa); lo que va a otros mundos se dice aparte. «res» es el resultado de comparar (copias y errores). */
+  function resumenCarpeta(lista, res, o) {
+    o = o || {}; const A = (lista && lista.arbol) || {}, L = lista || [], dest = o.destino || clasificarNombre;
+    const copias = new Set(((res && res.copias) || []).map((c) => c.ruta)), errores = (res && res.errores) || A.errores || [];
+    const cu = { escritura: 0, cuentas: 0, transcripcion: 0, otros: 0 }, sinUsar = [];
+    for (const x of L) {
+      if (copias.has(x.ruta) || errores.some((z) => z.ruta === x.ruta)) continue;
+      const d = dest(x.ruta), c = clasificarNombre(x.ruta);
+      if (d === 'escritura' || d === 'cuentas') cu[d]++;
+      else if (c === 'transcripcion') cu.transcripcion++;
+      else if (c === 'cuentas') cu.cuentas++;
+      else if (c && c !== 'escritura') cu.otros++;
+      else sinUsar.push({ ruta: x.ruta, motivo: motivoSinUsar(x.ruta) });
+    }
+    (A.google || []).forEach((r) => sinUsar.push({ ruta: r, motivo: 'documento de Google: descárguelo como PDF o Excel en la carpeta' }));
+    const nC = (A.carpetas || 0) + 1, nA = L.length + (A.google || []).length + errores.filter((z) => !/\/$/.test(z.ruta) && !L.some((x) => x.ruta === z.ruta)).length;
+    const motivos = {}; sinUsar.forEach((x) => { motivos[x.motivo] = (motivos[x.motivo] || 0) + 1; });
+    const partes = [`Revisadas ${pl(nC, 'carpeta', 'carpetas')} y ${pl(nA, 'archivo', 'archivos')}`, pl(cu.escritura, 'escritura', 'escrituras'), pl(cu.cuentas, 'cuenta', 'cuentas')];
+    if (cu.transcripcion) partes.push(pl(cu.transcripcion, 'conversación', 'conversaciones'));
+    if (cu.otros) partes.push(pl(cu.otros, 'otro documento', 'otros documentos'));
+    if (copias.size) partes.push(pl(copias.size, 'copia repetida', 'copias repetidas'));
+    if (errores.length) partes.push(`${errores.length} sin poder leer`);
+    if (sinUsar.length) partes.push(`${sinUsar.length} sin usar (${Object.entries(motivos).map(([m, k]) => (k > 1 ? `${k}: ${m}` : m)).join('; ')})`);
+    if (A.ocultos) partes.push(pl(A.ocultos, 'oculto del sistema sin mirar', 'ocultos del sistema sin mirar'));
+    return { texto: partes.join(' · '), carpetas: nC, archivos: nA, por: cu, copias: ((res && res.copias) || []).map((c) => ({ ruta: c.ruta, de: c.de })), errores, sinUsar, ocultos: A.ocultos || 0 };
   }
   // Lo que la píldora del mapa toma de la carpeta: escrituras (y las cuentas en el plan Mapa societario). Un PDF o una
   // imagen sin pista en el nombre se queda en el mapa como hasta ahora (se revisa en su cola antes de gastar IA).
@@ -274,7 +329,8 @@
     const pendFuera = reg.filter((a) => a.estado === 'pendiente' && !aqui(a.destino, emp) && enLista.has(a.id));
     const info = await iaInfo(emp);
     const proc = items.filter((it) => !it.noIncluido);
-    return { emp, items, ignorados: res.noReconocidos, iguales: res.iguales, nuevos: proc.filter((it) => !it.previo).length, modificados: proc.filter((it) => it.previo).length, pendFuera, ia: info, fecha: new Date().toISOString() };
+    return { emp, items, ignorados: res.noReconocidos, iguales: res.iguales, nuevos: proc.filter((it) => !it.previo).length, modificados: proc.filter((it) => it.previo).length, pendFuera, ia: info, fecha: new Date().toISOString(),
+      duplicados: res.duplicados || [], copias: res.copias || [], errores: res.errores || [], arbol: resumenCarpeta(lista, res) };
   }
   // Grupos por destino para el resumen
   function grupos(plan) {
@@ -284,7 +340,8 @@
   }
   function textoResumen(plan) {
     const k = plan.items.filter((it) => !it.destino && !it.error).length + (plan.ignorados || []).length, ni = plan.items.filter((it) => it.noIncluido).length;
-    return `${pl(plan.nuevos, 'nuevo', 'nuevos')} · ${pl(plan.modificados, 'modificado', 'modificados')} · ${plan.iguales} sin cambios${k ? ` · ${pl(k, 'no reconocido', 'no reconocidos')}` : ''}${ni ? ` · ${ni} no ${ni === 1 ? 'incluido' : 'incluidos'} en su plan` : ''}`;
+    const c = (plan.copias || []).length, e = (plan.errores || []).length;
+    return `${pl(plan.nuevos, 'nuevo', 'nuevos')} · ${pl(plan.modificados, 'modificado', 'modificados')} · ${plan.iguales} sin cambios${k ? ` · ${pl(k, 'no reconocido', 'no reconocidos')}` : ''}${ni ? ` · ${ni} no ${ni === 1 ? 'incluido' : 'incluidos'} en su plan` : ''}${c ? ` · ${pl(c, 'copia repetida', 'copias repetidas')}` : ''}${e ? ` · ${e} sin poder leer` : ''}`;
   }
   function costePlan(plan, usarIA) { return plan.items.filter((it) => !it.noIncluido && !it.error && (usarIA || it.destino !== 'dudoso')).reduce((a, it) => a + costeDe(it), 0); }
 
@@ -313,6 +370,10 @@
     plan.items.filter((it) => it.noIncluido).forEach((it) => filas.push({ d: 'noIncluido', it, txt: it.destino === 'escritura' ? 'No incluido en su plan: el Mapa societario está incluido desde el plan Consultora' : 'No incluido en su plan' }));
     (plan.ignorados || []).forEach((r) => filas.push({ d: null, it: { ruta: r }, txt: 'No reconocido: Atalaya no lee este tipo de archivo' }));
     plan.items.filter((it) => it.error).forEach((it) => filas.push({ d: 'error', it, txt: it.error }));
+    (plan.errores || []).forEach((z) => filas.push({ d: 'error', it: { ruta: z.ruta }, txt: 'No se ha podido leer: ' + z.motivo }));
+    // Copias (mismo contenido que otro archivo): se apuntan como copia para no volver a mirarlas mientras no cambien
+    (plan.duplicados || []).forEach((x) => reg(x, 'duplicado', { de: x.de }));
+    (plan.copias || []).forEach((x) => filas.push({ d: 'copia', it: { ruta: x.ruta }, txt: 'Igual que ' + x.de + ': no se vuelve a cargar' }));
     const antesDe = (it) => (it.previo ? (it.previo.estado === 'pendiente' ? it.previo.antes || null : it.previo) : null);
     // 3. Lo que se termina en otra pantalla: escrituras (Mapa societario) y transcripciones (auditoría), si aquí no se puede
     for (const d of ['escritura', 'transcripcion']) {
@@ -376,7 +437,9 @@
     return { filas, por, texto, usoIA, deshacer };
   }
   // Sin nada nuevo: se apunta igualmente la comprobación
-  async function alDia(plan) { const texto = textoResumen(plan); await guardarConfig(plan.emp, { actualizada: new Date().toISOString(), resultado: Object.assign({}, (await leerConfig(plan.emp)).resultado || {}, { texto, iguales: plan.iguales, nuevos: 0, modificados: 0, ia: 0, origen: 'empresa', fecha: new Date().toISOString() }) }); return texto; }
+  async function alDia(plan) { const texto = textoResumen(plan);
+    const z = {}, carpeta = (await leerConfig(plan.emp)).nombre || ''; (plan.duplicados || []).forEach((x) => { z['archivos/' + x.id] = AC().entradaRegistro({ id: x.id, ruta: x.ruta, huella: x.huella, destino: x.destino }, { estado: 'duplicado', de: x.de, carpeta, origen: 'empresa' }); });
+    try { await apuntar(plan.emp, z); } catch (e) { /* se vuelve a mirar en la próxima actualización */ } await guardarConfig(plan.emp, { actualizada: new Date().toISOString(), resultado: Object.assign({}, (await leerConfig(plan.emp)).resultado || {}, { texto, iguales: plan.iguales, nuevos: 0, modificados: 0, ia: 0, origen: 'empresa', fecha: new Date().toISOString() }) }); return texto; }
 
   /* ---------- Panel «Carpeta de la empresa» ---------- */
   function panel(emp, o) {
@@ -398,7 +461,7 @@
     const g = AC() && AC().google();
     function pintarEstado() {
       const hay = !!cfg.tipo, R = cfg.resultado, por = (R && R.porDestino) || {};
-      const cuentas = Object.keys(por).filter((k) => por[k] && k !== 'error').map((k) => `${k === 'noIncluido' ? 'No incluido en su plan' : k === 'noReconocido' ? 'No reconocido' : k === 'personas' ? 'Personas y equipos' : DEST(k).n}: ${por[k]}`);
+      const cuentas = Object.keys(por).filter((k) => por[k] && k !== 'error').map((k) => `${k === 'noIncluido' ? 'No incluido en su plan' : k === 'noReconocido' ? 'No reconocido' : k === 'personas' ? 'Personas y equipos' : k === 'copia' ? 'Copias repetidas' : DEST(k).n}: ${por[k]}`);
       const sop = !blq && AC().soporte ? AC().soporte() : null;
       $('#ceEstado').innerHTML = `${blq ? `<p class="ce-aviso" id="ceBloqueo">${escH(blq)}</p>` : sop ? `<p class="ce-aviso">${escH(sop)}</p>` : ''}
         ${hay ? `<dl class="ce-ficha"><dt>Carpeta</dt><dd id="ceNombre">${escH(cfg.nombre || 'Conectada')} <span class="muted">(${cfg.tipo === 'drive' ? 'Google Drive' : 'este ordenador'})</span></dd><dt>Última actualización</dt><dd>${cfg.actualizada ? escH(fechaHora(cfg.actualizada)) : 'Todavía no'}</dd><dt>Último resultado</dt><dd id="ceUltimo">${R && R.texto ? escH(R.texto) : '—'}${cuentas.length ? `<br><span class="small muted">${escH(cuentas.join(' · '))}</span>` : ''}</dd></dl>` : `<p class="small" id="ceSin">Todavía no hay ninguna carpeta conectada para ${escH(nombre)}.</p>`}
@@ -443,7 +506,10 @@
         .concat(['noIncluido', 'desconocido', 'error'].filter((k) => G[k]).map((k) => fila(k, G[k])));
       const pf = plan.pendFuera.reduce((a, x) => { a[x.destino] = (a[x.destino] || 0) + 1; return a; }, {});
       const coste = costePlan(plan, true), hay = plan.items.some((it) => !it.noIncluido && !it.error && it.destino), proc = plan.items.some((it) => !it.noIncluido);
-      z.innerHTML = `<section class="ce-resumen" id="ceResumen"><h4>Qué hay de nuevo en la carpeta</h4><p class="small" id="ceTexto">${escH(textoResumen(plan))}</p>
+      const cop = plan.copias || [], err = plan.errores || [];
+      if (cop.length) filas.push(`<div class="ce-fila ce-no" data-destino="copia"><div><b>Copias repetidas</b> <span class="ce-n">${cop.length}</span><br><span class="small muted">${escH(cop.map((x) => `${x.ruta} (igual que ${x.de})`).join(', '))}</span></div><div class="small"><span class="ce-va">Mismo contenido que otro archivo: no se carga dos veces</span></div></div>`);
+      if (err.length) filas.push(`<div class="ce-fila ce-no" data-destino="sinLeer"><div><b>No se han podido leer</b> <span class="ce-n">${err.length}</span><br><span class="small muted">${escH(err.map((x) => `${x.ruta}: ${x.motivo}`).join(', '))}</span></div><div class="small"><span class="ce-va">Compruebe que están descargados en el ordenador y vuelva a actualizar</span></div></div>`);
+      z.innerHTML = `<section class="ce-resumen" id="ceResumen"><h4>Qué hay de nuevo en la carpeta</h4>${plan.arbol ? `<p class="small" id="ceArbol">${escH(plan.arbol.texto)}</p>` : ''}<p class="small" id="ceTexto">${escH(textoResumen(plan))}</p>
         ${proc ? '' : `<p class="ce-ok" id="ceAlDia">La carpeta está al día: no hay nada nuevo ni modificado que cargar. No se ha usado IA.</p>`}
         ${filas.length ? `<div class="ce-lista">${filas.join('')}</div>` : ''}
         ${Object.keys(pf).length ? `<p class="small muted" id="cePendFuera">Ya repartido y a la espera en su pantalla: ${Object.keys(pf).map((d) => `${pl(pf[d], d === 'escritura' ? 'escritura en el Mapa societario' : 'transcripción en la Escucha de la auditoría', d === 'escritura' ? 'escrituras en el Mapa societario' : 'transcripciones en la Escucha de la auditoría')}`).join(' · ')}.</p>` : ''}
@@ -462,9 +528,9 @@
     }
     function pintarResultado(z) {
       const G = {}; res.filas.forEach((f) => { const k = f.d || 'noReconocido'; (G[k] = G[k] || []).push(f); });
-      const orden = ORDEN.concat(['personas', 'noIncluido', 'noReconocido', 'error']);
+      const orden = ORDEN.concat(['personas', 'copia', 'noIncluido', 'noReconocido', 'error']);
       const ir = (k) => { const d = DEST(k); return d.pag && k !== 'noIncluido' ? `<button type="button" class="btn ghost small" data-ceir="${escH(d.pag)}">${k === 'escritura' ? 'Abrir el Mapa societario' : k === 'transcripcion' ? 'Ir a la Escucha' : k === 'cuentas' ? 'Ver el simulador' : 'Ver Origen de datos'}</button>` : ''; };
-      z.innerHTML = `<section class="ce-resumen" id="ceResultado"><h4>Resultado por destino</h4><p class="small" id="ceTextoRes">${escH(res.texto)}${res.usoIA ? ` · ${pl(res.usoIA, 'consulta de IA', 'consultas de IA')}` : ' · sin IA'}</p><div class="ce-lista">${orden.filter((k) => G[k]).map((k) => `<div class="ce-fila${['noIncluido', 'noReconocido', 'error'].includes(k) ? ' ce-no' : ''}" data-res="${k}"><div><b>${escH(k === 'personas' ? 'Personas y equipos' : k === 'noIncluido' ? 'No incluido en su plan' : k === 'noReconocido' ? 'No reconocido' : k === 'error' ? 'No se ha podido cargar' : DEST(k).n)}</b> <span class="ce-n">${G[k].filter((f) => f.it).length || ''}</span><br><span class="small">${escH(k === 'personas' || k === 'noIncluido' || k === 'noReconocido' ? '' : DEST(k).va)}</span></div><div class="small">${G[k].map((f) => `<div class="${f.err ? 'ce-err' : ''}">${f.it ? `<b>${escH(f.it.ruta)}</b>: ` : ''}${escH(f.txt)}</div>`).join('')}${['noIncluido', 'noReconocido', 'error', 'personas'].includes(k) ? '' : ir(k)}</div></div>`).join('')}</div>
+      z.innerHTML = `<section class="ce-resumen" id="ceResultado"><h4>Resultado por destino</h4><p class="small" id="ceTextoRes">${escH(res.texto)}${res.usoIA ? ` · ${pl(res.usoIA, 'consulta de IA', 'consultas de IA')}` : ' · sin IA'}</p><div class="ce-lista">${orden.filter((k) => G[k]).map((k) => `<div class="ce-fila${['noIncluido', 'noReconocido', 'error'].includes(k) ? ' ce-no' : ''}" data-res="${k}"><div><b>${escH(k === 'personas' ? 'Personas y equipos' : k === 'copia' ? 'Copias repetidas' : k === 'noIncluido' ? 'No incluido en su plan' : k === 'noReconocido' ? 'No reconocido' : k === 'error' ? 'No se ha podido cargar' : DEST(k).n)}</b> <span class="ce-n">${G[k].filter((f) => f.it).length || ''}</span><br><span class="small">${escH(k === 'personas' || k === 'copia' || k === 'noIncluido' || k === 'noReconocido' ? '' : DEST(k).va)}</span></div><div class="small">${G[k].map((f) => `<div class="${f.err ? 'ce-err' : ''}">${f.it ? `<b>${escH(f.it.ruta)}</b>: ` : ''}${escH(f.txt)}</div>`).join('')}${['noIncluido', 'noReconocido', 'error', 'personas', 'copia'].includes(k) ? '' : ir(k)}</div></div>`).join('')}</div>
         ${res.filas.some((f) => f.pend && f.d === 'escritura') ? '<p class="small muted">Las escrituras se leen en el Mapa societario: al abrirlo, use «Actualizar» en la píldora de la carpeta y revise cada propuesta antes de aplicarla.</p>' : ''}
         ${res.filas.some((f) => f.pend && f.d === 'transcripcion') ? '<p class="small muted">Las transcripciones se cargan en la auditoría: en su paso «Documentación», use «Actualizar desde la carpeta» y después confirme «¿Quién es quién?» en la Escucha.</p>' : ''}
         <div class="ce-bots">${res.deshacer ? '<button type="button" class="btn" id="ceDeshacer">Deshacer esta carga</button>' : ''}<button type="button" class="btn solid" id="ceListo">Cerrar</button></div></section>`;
@@ -516,5 +582,5 @@
     });
   }
 
-  A.carpetaEmpresa = { bloqueo, estado, leerConfig, registro, conectar, desconectar, listar, clasificarNombre, destinoMapa, otroMundo, incluido, preparar, ejecutar, panel, control, ofrecer, manejar, enEstrategia, aPersonas, DEST };
+  A.carpetaEmpresa = { bloqueo, estado, leerConfig, registro, conectar, desconectar, listar, clasificarNombre, pistaCarpeta, resumenCarpeta, motivoSinUsar, destinoMapa, otroMundo, incluido, preparar, ejecutar, panel, control, ofrecer, manejar, enEstrategia, aPersonas, DEST };
 })();
