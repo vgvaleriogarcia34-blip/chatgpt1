@@ -2427,7 +2427,9 @@ async function procesarCarpeta(L,o){o=o||{};
   // Registro común de la empresa: lo que otro mundo ya cargó no vuelve a entrar; una escritura que la carpeta de la empresa dejó
   // «pendiente» para el mapa sí (con su lectura anterior, si la hubo, para sustituir lo que salió de ella)
   if(CE()&&CE().mirarSociedades)CE().mirarSociedades(L); // cuentas de varias sociedades: son del mapa
-  const regMapa=(ST.arc||[]).map(a=>a.estado==='pendiente'&&['escritura','cuentas'].includes(a.destino)?(a.antes||null):a).filter(Boolean);
+  // Cuentas que una versión anterior leyó como escritura, o que se cargaron en el simulador: aquí todavía no están leídas
+  const otraCosa=a=>TIPO_ARCH(a.ruta||'')==='cuentas'&&!(a.destino==='cuentas'&&a.mundo==='mapa')&&a.estado!=='duplicado';
+  const regMapa=(ST.arc||[]).map(a=>otraCosa(a)?null:a.estado==='pendiente'&&['escritura','cuentas'].includes(a.destino)?(a.antes||null):a).filter(Boolean);
   const res=await AC().comparar(L,{clasificar:TIPO_ARCH,registro:regMapa,enCurso:(id,hh)=>COLA.some(it=>it.ctx.archivo&&it.ctx.archivo.id===id&&it.ctx.archivo.huella===hh&&it.estado!=='saltada'&&!it.sinArchivo)});
   let txt=res.texto,noRec=res.noReconocidos,otros=[];
   // Lo que es de otros mundos no es «no reconocido»: se dice adónde va (o que el plan no lo incluye)

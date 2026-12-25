@@ -51,6 +51,12 @@ try {
     await p.reload(); await p.waitForSelector('#btnCarpetaAct:not([hidden])', { timeout: 20000 }); await p.click('#btnCarpetaAct'); await p.waitForFunction(() => window.A360.cola().filter((x) => x.tipo === 'cuentas').length > 0, null, { timeout: 20000 });
     igual(await p.evaluate(() => window.A360.cola().map((x) => x.nombre)), ['Balance a 30.09.26 AP.pdf']);
   });
+  await T.paso('un modelo 200 que una versión anterior registró como escritura (o cargó en el simulador) vuelve a entrar como cuentas', async () => {
+    const L = Object.entries(await docs()).filter(([k, v]) => k.startsWith('archivos/') && /200/.test(v.ruta)); igual(L.length, 5, 'registrados');
+    for (const [i, [k, v]] of L.slice(0, 2).entries()) afirmar((await p.request.put('/api/mapa/principal/d/' + k, { data: { v: Object.assign({}, v, i ? { destino: 'cuentas', mundo: 'estrategia', origen: 'empresa' } : { destino: 'escritura' }) } })).ok(), 'registro');
+    await p.reload(); await p.waitForSelector('#btnCarpetaAct:not([hidden])', { timeout: 20000 }); await p.click('#btnCarpetaAct'); await p.waitForFunction(() => window.A360.cola().length >= 1, null, { timeout: 20000 }); await espera(500);
+    igual((await p.evaluate(() => window.A360.cola().map((x) => x.tipo + ' ' + x.nombre))).sort(), ['cuentas Balance a 30.09.26 AP.pdf', ...L.slice(0, 2).map(([, v]) => 'cuentas ' + v.ruta.split('/').pop())].sort());
+  });
   await T.paso('Rumbo: tendencia de cada sociedad y del conjunto con esas mismas cuentas', async () => {
     await p.goto('/rumbo.html#cuentas'); await p.waitForSelector('#rbQuien', { timeout: 20000 }); const op = await p.locator('#rbQuien option').allTextContents(); igual(op.length, 3, op.join('|')); afirmar(/Suma de 2 sociedades · 3 ejercicios/.test(op[0]), op[0]);
     const t = await p.textContent('#rbMain'); afirmar(/1\.740\.000/.test(t) && /no es un consolidado/.test(t), t.slice(0, 600)); await foto('3-rumbo-suma');
