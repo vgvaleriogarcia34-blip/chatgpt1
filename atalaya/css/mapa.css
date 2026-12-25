@@ -471,3 +471,6 @@
 .mp .persona .rol{stroke:#10131a;stroke-width:4px}
 .cu-dif{color:var(--ambar,#e0a84b);margin-top:4px}
 .mp #cuTabla td.cu-doc,#cuTabla td.cu-doc{white-space:normal;min-width:220px;text-align:left;font-family:inherit;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.mp .fuera-grupo{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 4px 2px}
+.mp .fuera-grupo[hidden]{display:none}
+#recTabla td{white-space:normal;vertical-align:top}#recTabla td.rec-t{min-width:210px;font-family:inherit;font-size:12.5px}

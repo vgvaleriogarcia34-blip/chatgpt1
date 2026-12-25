@@ -69,7 +69,7 @@ function pintarKpis(){
   const ab=ST.rie.filter(r=>r.estado!=='resuelto');
   const fam=participacionFamilia(ST.soc);
   const falt=ST.fal.filter(f=>f.estado!=='recibido').length;
-  const k=[['g',ST.soc.filter(x=>x.documentada).length,'sociedades con escrituras'],['r',ab.filter(r=>pesoR(r)>=85).length,'acciones inminentes (≥ 85 %)'],['a',ab.filter(r=>pesoR(r)>=50&&pesoR(r)<85).length,'riesgos a 30–90 días'],['',falt,'documentos que faltan'],['g',pc(fam[GRP.dom]),'de la cabecera'+(GRP.domCorto?' ('+GRP.domCorto+')':'')+' es de la familia'+(ST.soc.some(c=>c.id!==GRP.dom&&(c.socios||[]).some(s=>s.tipo==='tercero'||s.tipo==='sale'))?' · en otras sociedades hay socios de fuera':''),'kpiFamilia']];
+  const k=[['g',ST.soc.filter(x=>x.documentada&&!x.fuera_grupo).length,'sociedades con escrituras'],['r',ab.filter(r=>pesoR(r)>=85).length,'acciones inminentes (≥ 85 %)'],['a',ab.filter(r=>pesoR(r)>=50&&pesoR(r)<85).length,'riesgos a 30–90 días'],['',falt,'documentos que faltan'],['g',pc(fam[GRP.dom]),'de la cabecera'+(GRP.domCorto?' ('+GRP.domCorto+')':'')+' es de la familia'+(ST.soc.some(c=>c.id!==GRP.dom&&!c.fuera_grupo&&(c.socios||[]).some(s=>s.tipo==='tercero'||s.tipo==='sale'))?' · en otras sociedades hay socios de fuera':''),'kpiFamilia']];
   const c=$('#kpis');c.replaceChildren(...k.map(([cl,v,t,id])=>h('div',{class:'kpi '+cl,id:id||null},h('b',{text:String(v)}),h('span',{text:t}))));
 }
 
@@ -83,9 +83,10 @@ function pintarMapa(){
   // Letra legible: el dibujo no baja del 90 % de su tamaño (si no cabe, se desliza dentro del lienzo)
   svg.style.minWidth=(ancho>1000?Math.round(ancho*0.9):760)+'px';ajustarAncho(ancho);
   const W=150,H=50, fam=participacionFamilia(ST.soc);
-  const pos=Object.fromEntries([...ST.soc.map(x=>[x.id,{x:x.x,y:x.y,soc:x}]),...ST.per.map(p=>[p.id,{x:p.x,y:p.y,per:p}])]);
+  const SOC=socDibujo();pintarFuera();
+  const pos=Object.fromEntries([...SOC.map(x=>[x.id,{x:x.x,y:x.y,soc:x}]),...ST.per.map(p=>[p.id,{x:p.x,y:p.y,per:p}])]);
   const gA=s('g'), gN=s('g');
-  for(const c of ST.soc){for(const so of c.socios||[]){if(!so.ref||!pos[so.ref])continue;const a=pos[so.ref],b=pos[c.id];
+  for(const c of SOC){for(const so of c.socios||[]){if(!so.ref||!pos[so.ref])continue;const a=pos[so.ref],b=pos[c.id];
     const y1=a.y+(a.per?radioPer(a.per)-2:H/2), y2=b.y-H/2, my=(y1+y2)/2;
     const hi=sel&&(c.id===sel||so.ref===sel);
     const peq=so.pct!=null&&so.pct<3;
@@ -93,12 +94,12 @@ function pintarMapa(){
     if(so.pct!=null){const t=a.per?(a.per.rol?(y2-y1<60?0.85:0.55):0.32):0.78,u=1-t;const lx=u*u*u*a.x+3*u*u*t*a.x+3*u*t*t*b.x+t*t*t*b.x, ly=u*u*u*y1+3*u*u*t*my+3*u*t*t*my+t*t*t*y2;
       gA.append(s('text',{x:lx,y:ly+3,'text-anchor':'middle',class:'pct',text:pc(so.pct)}))}}}
   for(const p of ST.per){gN.append(s('g',{class:'persona'+(p.familia===false?' ext':''),transform:`translate(${p.x},${p.y})`},s('title',{text:(p.completo||p.nombre)+(p.rol?' · '+p.rol:'')}),s('circle',{r:radioPer(p)}),s('text',{y:4,'text-anchor':'middle',class:'nom',style:`font-size:${letraPer(p)}px`,text:p.nombre}),p.rol?s('text',{y:radioPer(p)+13,'text-anchor':'middle',class:'rol',text:p.rol}):null))}
-  for(const c of ST.soc){const ps=pesoSoc(c.id), col=!c.documentada?'var(--gris)':ps==null?'var(--t5)':colT(ps), n=riesgosAbiertos(c.id).length;
+  for(const c of SOC){const ps=pesoSoc(c.id), col=!c.documentada?'var(--gris)':ps==null?'var(--t5)':colT(ps), n=riesgosAbiertos(c.id).length;
     const g=s('g',{class:'nodo'+(c.id===sel?' sel':''),transform:`translate(${c.x-W/2},${c.y-H/2})`,tabindex:'0',role:'button','aria-label':c.corto,
       onclick:()=>elegir(c.id),onkeydown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();elegir(c.id)}}});
     g.append(s('rect',{class:'caja',width:W,height:H,rx:9,stroke:col,'stroke-dasharray':c.documentada?null:'5 4'}));
     g.append(s('rect',{x:0,y:0,width:5,height:H,rx:2,fill:col}));
-    g.append(s('text',{x:13,y:21,class:'t1',text:c.corto.length>22?c.corto.slice(0,21)+'…':c.corto}));
+    g.append(s('text',{x:13,y:21,class:'t1',text:(t=>{const n=t===t.toUpperCase()?17:22;return t.length>n?t.slice(0,n-1).trim()+'…':t})(c.corto)}));
     g.append(s('text',{x:13,y:37,class:'t2',text:verFam?('Familia: '+pc(fam[c.id])):(c.documentada?(n?(ps?`${n} ${n===1?'riesgo':'riesgos'} · máx. ${ps} %`:`${n} a revisar`):'Sin riesgos abiertos'):'Sin escrituras')}));
     if(n){g.append(s('circle',{cx:W-4,cy:4,r:10,fill:col}));g.append(s('text',{x:W-4,y:8,'text-anchor':'middle',style:'font-size:11px;font-weight:700;fill:#fff',text:String(n)}))}
     gN.append(g)}
@@ -127,7 +128,7 @@ function pintarPanel(){
   kids.push(h('h3',{text:'Socios'}));
   for(const so of (c.socios||[])){kids.push(h('div',{class:'socio'},h('span',{class:'n'},so.nombre,' ',h('span',{class:'chip neutro',style:'font-size:10.5px;padding:1px 7px',text:TIPO[so.tipo]||so.tipo})),h('span',{class:'p',text:so.pct==null?'—':pc(so.pct)}),h('div',{class:'barra'},h('i',{class:'tipo-'+so.tipo,style:`width:${Math.min(100,+so.pct||0)}%`})),(so.nota||so.ev)?h('small',{},so.nota||'',' ',enlaceEv(so.ev,'Ver en la escritura (p. '+((so.ev||{}).pagina||1)+')')):null))}
   // Trazabilidad: socios y administración según cada escritura, por fecha
-  const traza=[...(c.socios_hist||[]).map(e=>({f:e.fecha,t:`${e.tipo||'Escritura'} · socios: ${(e.socios||[]).map(so=>so.nombre+' '+(so.pct==null?'—':pc(so.pct))).join(', ')}`,esc:e.esc})),...(c.admin_hist||[]).map(e=>({f:e.fecha,t:`${e.tipo||'Escritura'} · administración: ${e.admin}`,esc:e.esc}))].sort((a,b)=>String(a.f||'').localeCompare(String(b.f||'')));
+  const traza=[...(c.socios_hist||[]).map(e=>({f:e.fecha,t:`${e.tipo||'Escritura'} · ${e.parcial?'solo nombra a':'socios'}: ${(e.socios||[]).map(so=>so.nombre+' '+(so.pct==null?'—':pc(so.pct))).join(', ')}`,esc:e.esc})),...(c.admin_hist||[]).map(e=>({f:e.fecha,t:`${e.tipo||'Escritura'} · administración: ${e.admin}`,esc:e.esc}))].sort((a,b)=>String(a.f||'').localeCompare(String(b.f||'')));
   if(traza.length)kids.push(h('details',{class:'hist-soc',id:'histSoc'},h('summary',{text:`Socios y administración a lo largo del tiempo (${traza.length})`}),h('ul',{},traza.map(x=>h('li',{},`${fechaEs(x.f)} · ${x.t}`,x.esc&&(ST.esc||[]).some(e=>e.id===x.esc&&e.paginas)?h('button',{class:'enlace-p',type:'button',onclick:()=>verEscritura(x.esc)},'Ver la escritura'):null)))));
   if(c.valor&&c.participaciones){kids.push(h('h3',{text:'Valor orientativo de una participación'}),h('div',{class:'valor'},h('div',{},h('b',{text:(c.valor.bajo/c.participaciones).toLocaleString('es-ES',{maximumFractionDigits:2})+' €'}),h('span',{text:'Bajo · empresa '+eur(c.valor.bajo)})),h('div',{},h('b',{text:(c.valor.alto/c.participaciones).toLocaleString('es-ES',{maximumFractionDigits:2})+' €'}),h('span',{text:'Alto · empresa '+eur(c.valor.alto)}))),h('p',{class:'nota',text:c.valor.base}))}
   if(c.documentada){const u=ultima(c.id);kids.push(h('h3',{text:'Cuentas'}),u?h('p',{class:'nota',text:`Ejercicio ${u.ejercicio}: cifra ${eur(u.cifra_negocios)} · resultado ${eur(u.resultado_neto??u.resultado)} · patrimonio neto ${eur(u.patrimonio_neto)}`}):h('p',{class:'nota',text:'Sin cuentas todavía.'}),h('button',{class:'btn',onclick:()=>{ctaSoc=c.id;vista('cta');pintarCuentas()}},u?'Ver el cuadro de cuentas':'Subir sus cuentas'),' ',h('button',{class:'btn',onclick:()=>{vista('inf');pintarInformes();$('#infAlc').value=c.id}},'Informe de esta sociedad'))}
@@ -1418,17 +1419,17 @@ function actualizarGRP(){
 }
 // Colocación automática: personas arriba, sociedades por niveles según quién es dueño de quién
 function autoPos(){
-  const falta=ST.soc.some(c=>c.x==null||c.y==null)||ST.per.some(p=>p.x==null||p.y==null);if(!falta)return;
+  const falta=socDibujo().some(c=>c.x==null||c.y==null)||ST.per.some(p=>p.x==null||p.y==null);if(!falta)return;
   const nivel={},visit=new Set();
   const niv=id=>{if(nivel[id]!=null)return nivel[id];if(visit.has(id))return 1;visit.add(id);const c=socById(id);const padres=(c&&c.socios||[]).map(s=>s.ref).filter(r=>socById(r));nivel[id]=padres.length?1+Math.max(...padres.map(niv)):1;return nivel[id]};
   ST.soc.forEach(c=>niv(c.id));
-  const filas={};ST.soc.forEach(c=>{(filas[nivel[c.id]]=filas[nivel[c.id]]||[]).push(c)});
+  const filas={};socDibujo().forEach(c=>{(filas[nivel[c.id]]=filas[nivel[c.id]]||[]).push(c)});
   const colocar=(lista,y)=>{const n=lista.length,paso=Math.min(220,940/Math.max(n,1));lista.forEach((o,i)=>{if(o.x==null||o.y==null){o.x=Math.round(500+(i-(n-1)/2)*paso);o.y=y}})};
   colocar(ST.per,60);Object.keys(filas).sort((a,b)=>a-b).forEach((k,i)=>colocar(filas[k],180+i*150));
 }
 // Ancho del dibujo: 1000 o lo que pidan las posiciones guardadas (un grupo grande no se amontona)
-function anchoMapa(){return Math.max(1000,...ST.soc.map(c=>(c.x||0)+95),...ST.per.map(p=>(p.x||0)+70))}
-function altoMapa(){const ys=[...ST.soc.map(c=>c.y||0),...ST.per.map(p=>p.y||0),600];return Math.max(...ys)+80}
+function anchoMapa(){return Math.max(1000,...socDibujo().map(c=>(c.x||0)+95),...ST.per.map(p=>(p.x||0)+70))}
+function altoMapa(){const ys=[...socDibujo().map(c=>c.y||0),...ST.per.map(p=>p.y||0),600];return Math.max(...ys)+80}
 // Estado vacío: la empresa recién creada se construye con sus documentos
 function pintarVacio(){
   $('#carga').hidden=true;$$('.vista').forEach(x=>x.hidden=true);$('#tabs').hidden=true;
@@ -1481,10 +1482,13 @@ function pintarBarraAtalaya(){
 function selSocActas(){const L=ST.soc.filter(c=>c.documentada);if(L.length<2)return null;return h('select',{'aria-label':'Sociedad del acta',style:'width:auto',onchange:e=>{SOCX=socxDe(socById(e.target.value));pintarActas()}},L.map(c=>h('option',{value:c.id,selected:c.id===SOCX.id,text:c.corto})))}
 // Cada socio leído de una escritura se enlaza con su nodo: sociedad del mapa o persona
 async function refSocio(x){const n=String(x.nombre||'').trim(),nn=slug(n);
-  const soc=ST.soc.find(c=>slug(c.nombre)===nn||slug(c.corto)===nn);if(soc)return {ref:soc.id,tipo:'grupo'};
+  const ns=nrmSoc(n),soc=ST.soc.find(c=>slug(c.nombre)===nn||slug(c.corto)===nn||(ns&&(nrmSoc(c.nombre)===ns||(c.nombres_anteriores||[]).some(a=>nrmSoc(a)===ns))));if(soc)return {ref:soc.id,tipo:'grupo'};
   if(x.es_sociedad)return {ref:null,tipo:'tercero'};
-  const id='p-'+nn;if(!ST.per.find(p=>p.id===id)){const corto=n.replace(/^(don|doña|d\.|dña\.)\s+/i,'').split(/\s+/)[0];await db.doc('personas/'+id).set({id,nombre:corto,completo:n,familia:true})}
-  return {ref:id,tipo:'familia'}}
+  // Salir en una escritura no hace a nadie de la familia: lo es quien es socio de la cabecera (o quien usted marque)
+  const ya=ST.per.find(p=>p.id==='p-'+nn||window.A360Reconstruir.mismaPersona(p.completo||'',n));
+  if(ya)return {ref:ya.id,tipo:ya.familia===false?'tercero':'familia'};
+  const id='p-'+nn,corto=n.replace(/^(don|doña|d\.|dña\.)\s+/i,'').split(/\s+/)[0];await db.doc('personas/'+id).set({id,nombre:corto,completo:n,familia:false,de_lectura:true});
+  return {ref:id,tipo:'tercero'}}
 async function sociosConRef(L,nombre){const out=[];for(const x of L){const r=await refSocio(x);out.push({nombre:x.nombre,pct:x.pct==null?null:+x.pct,part:x.participaciones??null,tipo:r.tipo,ref:r.ref,nota:'Leído de '+nombre})}return out}
 
 /* ---------- escrituras: cola de lectura, páginas guardadas y visor ----------
@@ -1653,11 +1657,11 @@ function promptLectura(it,t,k,T,im){
   const mal=im.mal.length?`\nLas páginas ${im.mal.join(', ')} no se han podido abrir y no van en esta consulta: no las supongas.${salto?` Las imágenes son, en orden, las páginas ${im.pags.join(', ')}.`:''}`:'';
   const partes=porPartes?`\n\nLECTURA POR PARTES: la escritura tiene ${N} páginas y se lee en ${Math.max(T,2)} partes a la vez, cada una por separado. Parte ${k+1} de ${Math.max(T,2)}: páginas ${t.desde} a ${t.hasta} de ${N}. Devuelve solo lo que consta en estas páginas: las demás las leen las otras partes. Los números de página son los del documento completo: úsalos tal cual en «pagina»${usaTexto?'':` (la primera imagen es la página ${t.desde}, la segunda la ${t.desde+1} y así)`}.${t.desde>1?' Estas páginas no son el principio de la escritura: deja a null sociedad, cif, domicilio, registro, nominal, tipo, fecha, protocolo y notario salvo que estas páginas los den de esta misma escritura.':''}`:'';
   return `Eres analista societario. Lee estas páginas de una escritura notarial española (pueden ser escaneos) y devuelve SOLO un objeto JSON, sin texto antes ni después y sin vallas de código, con esta forma:
-{"sociedad":"denominación","cif":"","domicilio":"","registro":"tomo, folio y hoja","nominal":null,"cargo_admin":"administrador único|administradores mancomunados|consejo…","tipo":"constitución|compraventa de participaciones|ampliación|nombramiento|poder|acta de titular real|otra","fecha":"AAAA-MM-DD","protocolo":"","notario":"","capital_despues":null,"participaciones_despues":null,"socios_despues":[{"nombre":"","participaciones":null,"pct":null,"es_sociedad":false,"pagina":null}],"socios_completo":true,"movimientos":[{"tipo":"transmisión|ampliación|reducción","de":null,"a":null,"participaciones":null,"pct":null,"pagina":null}],"administradores":[""],"pagina_administradores":null,"riesgos":[{"titulo":"","que":"","clase":"incumplimiento|revisar|nota","libro":"LSC|RRM|CCom|null","articulo":"número del artículo o null","registro_rechazaria":false,"pagina":1,"cita":"","caja":null,"nivel":"rojo|ambar","tema":"cuentas|vinculadas|retribucion|administracion|caja|gastos|libros|domicilio|transmision|otro","area":""}],"resumen":"dos frases"}
+{"sociedad":"denominación","cif":"","denominacion_nueva":null,"domicilio":"","registro":"tomo, folio y hoja","nominal":null,"cargo_admin":"administrador único|administradores mancomunados|consejo…","tipo":"constitución|compraventa de participaciones|ampliación|nombramiento|poder|acta de titular real|otra","fecha":"AAAA-MM-DD","protocolo":"","notario":"","capital_despues":null,"participaciones_despues":null,"socios_despues":[{"nombre":"","participaciones":null,"pct":null,"numeros":[[1,100]],"es_sociedad":false,"pagina":null}],"socios_completo":true,"movimientos":[{"tipo":"transmisión|ampliación|reducción","sociedad":null,"cif":null,"de":null,"de_es_sociedad":false,"a":null,"a_es_sociedad":false,"participaciones":null,"pct":null,"numeros":[[1,100]],"pagina":null}],"administradores":[""],"pagina_administradores":null,"riesgos":[{"titulo":"","que":"","clase":"incumplimiento|revisar|nota","libro":"LSC|RRM|CCom|null","articulo":"número del artículo o null","registro_rechazaria":false,"pagina":1,"cita":"","caja":null,"nivel":"rojo|ambar","tema":"cuentas|vinculadas|retribucion|administracion|caja|gastos|libros|domicilio|transmision|otro","area":""}],"resumen":"dos frases"}
 Si un dato no aparece en estas páginas, pon null (en las listas, []). No inventes nada.
 Los datos de la escritura (sociedad, cif, domicilio, registro, tipo, fecha, protocolo, notario) son los de ESTA escritura: su encabezamiento, la comparecencia y el otorgamiento. Nunca los de otra escritura que se cite o se incorpore como antecedente o anexo.
 Lee todas las páginas, también los anexos, certificaciones, diligencias y documentos unidos al final: las ampliaciones, transmisiones (compraventas, cesiones, donaciones), nombramientos y ceses que consten ahí cuentan.
-En socios_despues van quienes quedan como socios después de lo que hace esta escritura, con su porcentaje si se puede calcular. «socios_completo» es true si estas páginas dan la lista completa de socios y false si solo nombran a algunos. Cada cambio de socios que conste en estas páginas va además en «movimientos» (de quién a quién, cuántas participaciones o qué porcentaje, y la página). «pagina» es el número de página del documento donde consta el dato. En cada riesgo, «cita» es el pasaje que lo muestra copiado tal cual de esa página (de 5 a 30 palabras, sin cambiar ninguna) y, si lees la página como imagen, «caja» es el rectángulo del pasaje en la página como [x0, y0, x1, y1] en fracciones de 0 a 1 desde la esquina superior izquierda (null si no lo sabes). En «riesgos» van todos los hallazgos, cada uno con su clase según este criterio.
+En socios_despues van quienes quedan como socios después de lo que hace esta escritura, con su porcentaje si se puede calcular. «socios_completo» es true si estas páginas dan la lista completa de socios y false si solo nombran a algunos. Cada cambio de socios que conste en estas páginas va además en «movimientos» (de quién a quién, cuántas participaciones o qué porcentaje, y la página). «numeros» es la numeración exacta de las participaciones («números 1.511 al 2.230 y 2.641 al 3.000» es [[1511,2230],[2641,3000]]): cópiala siempre que conste; si no consta, []. Si con esta escritura se aportan o se transmiten participaciones de OTRA sociedad (por ejemplo, para desembolsar el capital), añade también ese movimiento con su «sociedad» y su «cif»; en los movimientos de la sociedad de la escritura déjalos a null. Si solo se nombra a compradores y vendedores, «socios_completo» es false. En un acta de titular real no hay movimientos. Si la escritura cambia la denominación, pon la nueva en «denominacion_nueva» y la anterior en «sociedad». «pagina» es el número de página del documento donde consta el dato. En cada riesgo, «cita» es el pasaje que lo muestra copiado tal cual de esa página (de 5 a 30 palabras, sin cambiar ninguna) y, si lees la página como imagen, «caja» es el rectángulo del pasaje en la página como [x0, y0, x1, y1] en fracciones de 0 a 1 desde la esquina superior izquierda (null si no lo sabes). En «riesgos» van todos los hallazgos, cada uno con su clase según este criterio.
 ${criterioTexto()}
 Archivo: ${it.nombre}.
 ${dirDe(it)?`Carpeta donde estaba: ${dirDe(it)}. Puede ayudar a saber la sociedad, pero manda lo que dice la escritura.\n`:''}${actual?`Sociedad que creemos que es: ${actual.nombre}. Socios que tenemos hoy en el mapa: ${JSON.stringify((actual.socios||[]).map(x=>({nombre:x.nombre,pct:x.pct})))}.`:`Sociedades que ya están en el mapa del grupo: ${JSON.stringify(ST.soc.map(c=>c.nombre))}. Si la escritura es de una de ellas, usa su denominación tal cual.`}${mal}${partes}${usaTexto?'\n\nTEXTO DE LA ESCRITURA (Markdown, por páginas):\n'+texto:''}`}
@@ -2011,7 +2015,7 @@ async function registrarEscritura(it,sid){
   if(it.ana&&it.ana.md)await db.collection('markdown').add({soc:sid,nombre:it.nombre,esc:escId,md:it.ana.md.slice(0,300000),fecha:new Date().toISOString()});
   await log(`Registrada «${it.nombre}» en ${nombreSoc(sid)}${it.ctx.faltante?' (cierra: '+it.ctx.faltante.documento+')':''} · ${textoPaginas(P)}`);
   return {escId,soc:sid,paginas:textoPaginas(P)}}
-async function aplicarLectura(it,sid){
+async function aplicarLectura(it,sid,ctxLote){
   const r=it.r||{},socios=(r.socios_despues||[]).filter(x=>x&&x.nombre),riesgos=(r.riesgos||[]).filter(x=>x&&x.titulo),nombre=it.nombre,esNueva=sid==='nueva';
   const admins=(r.administradores||[]).filter(Boolean);
   let id=sid;
@@ -2028,7 +2032,10 @@ async function aplicarLectura(it,sid){
   const hAdm=admins.length?[Object.assign({},foto,{admin:admins.join(', ')})]:[];
   if(esNueva){const c=(await db.doc('sociedades/'+id).get()).data();c.socios=(c.socios||[]).map((x,i)=>Object.assign(x,socios[i]&&socios[i].pagina?{ev:evDe(socios[i].pagina)}:{}));await db.doc('sociedades/'+id).set(Object.assign(c,{socios_hist:hSoc,admin_hist:hAdm},r.pagina_administradores?{admin_ev:evDe(r.pagina_administradores)}:{}));await enlazarSocios(c)}
   else{const c=socById(sid),cambio={};
-    if(socios.length){const viejos=c.socios||[];const nuevos=socios.map(x=>{const prev=viejos.find(v=>nrm(v.nombre).split(' ')[0]===nrm(x.nombre).split(' ')[0]);return {nombre:prev?prev.nombre:x.nombre,pct:x.pct==null?null:+x.pct,part:x.participaciones??null,tipo:prev?prev.tipo:null,ref:prev?prev.ref:null,_x:x,nota:'Actualizado con '+nombre,...(x.pagina?{ev:evDe(x.pagina)}:{})}});
+    // Una lista parcial (solo comprador y vendedor) o un acta de titular real nunca sustituyen a los socios que había
+    const suma=socios.every(x=>x.pct!=null&&x.pct!=='')?socios.reduce((a,x)=>a+ +x.pct,0):null,parcial=r.socios_completo===false||/titular/i.test(r.tipo||'')||(suma!=null&&suma<98.5);
+    if(socios.length&&parcial&&(c.socios||[]).length)Object.assign(cambio,{socios_hist:[...(c.socios_hist||[]).filter(x=>x.esc!==escId),...hSoc.map(x=>Object.assign(x,{parcial:true}))]});
+    else if(socios.length){const viejos=c.socios||[];const nuevos=socios.map(x=>{const prev=viejos.find(v=>window.A360Reconstruir.mismaPersona(v.nombre,x.nombre)||(nrmSoc(v.nombre)&&nrmSoc(v.nombre)===nrmSoc(x.nombre)));return {nombre:prev?prev.nombre:x.nombre,pct:x.pct==null?null:+x.pct,part:x.participaciones??null,tipo:prev?prev.tipo:null,ref:prev?prev.ref:null,_x:x,nota:'Actualizado con '+nombre,...(x.pagina?{ev:evDe(x.pagina)}:{})}});
       for(const n of nuevos){if(!n.tipo){const r2=await refSocio(n._x);n.tipo=r2.tipo;n.ref=r2.ref}delete n._x}
       Object.assign(cambio,{socios:nuevos,socios_hist:[...(c.socios_hist||[]).filter(x=>x.esc!==escId),...hSoc]},r.capital_despues?{capital:r.capital_despues}:{},r.participaciones_despues?{participaciones:r.participaciones_despues}:{})}
     // Un nombramiento o una renovación cambian la administración aunque la escritura no toque a los socios
@@ -2036,6 +2043,8 @@ async function aplicarLectura(it,sid){
     await db.doc('sociedades/'+sid).update(Object.assign({documentada:true},cambio));
     // Si esta sociedad se creó en un intento anterior que se cortó, los socios que la nombran aún no la enlazan
     await enlazarSocios({id:sid,nombre:c.nombre})}
+  // Lo que hace falta para recomponer el reparto sin volver a gastar IA
+  await guardarReparto(escId,nombre,r,it.fecha);if(!ctxLote)await repartoAuto();
   for(const [i,x] of riesgos.entries())await guardarHallazgo(x,id,it.ctx.archivo?it.ctx.archivo.id:null,{nombre,esc:escId,pagina:+x.pagina||1,cita:x.cita||'',caja:cajaValida(x.caja)?x.caja:null},nombre,i,kL);
   await db.doc('docsoc/d_'+kL).set({soc:id,fecha:fechaEs(r.fecha),tipo:r.tipo||'escritura',ref:r.protocolo||'',resumen:r.resumen||'',fuente:nombre,archivo:it.ctx.archivo?it.ctx.archivo.id:null,esc:escId});
   if(!SIMULANDO&&it.ana&&it.ana.md)await db.doc('markdown/md_'+kL).set({soc:id,nombre,esc:escId,md:it.ana.md.slice(0,300000),fecha:new Date().toISOString()});
@@ -2045,6 +2054,106 @@ async function aplicarLectura(it,sid){
 async function enlazarSocios(c){const n=nrmSoc(c.nombre);if(!n)return;
   for(const o of ST.soc){if(o.id===c.id)continue;let cambia=false;const L=(o.socios||[]).map(x=>{if(!x.ref&&nrmSoc(x.nombre)===n){cambia=true;return Object.assign({},x,{ref:c.id,tipo:'grupo'})}return x});
     if(cambia)await db.doc('sociedades/'+o.id).update({socios:L})}}
+
+/* ---------- recomponer el reparto con todas las escrituras (js/mapa/reconstruir.js) ----------
+   Una escritura no es una foto de los socios, es un movimiento: el reparto de hoy sale de la constitución y de todos los
+   movimientos por fecha. De cada escritura leída se guarda lo que hace falta («reparto/<escritura>»; la colección
+   «movimientos» es otra cosa: los movimientos recomendados), así que recomponer no gasta IA.
+   Solo se toca una sociedad si TODAS sus escrituras tienen guardado su reparto: las que se leyeron con versiones anteriores
+   se quedan como estaban hasta volver a leerlas (o cargar sus movimientos ya comprobados). */
+const CAMPOS_REP=['sociedad','cif','denominacion_nueva','tipo','fecha','protocolo','capital_despues','participaciones_despues','nominal','socios_despues','socios_completo','movimientos','administradores','cargo_admin'];
+let RELEER=new Set();
+async function guardarReparto(escId,nombre,r,fecha){const o={id:escId,nombre};for(const k of CAMPOS_REP)if(r[k]!=null)o[k]=r[k];if(!o.fecha)o.fecha=fecha||null;await db.doc('reparto/'+escId).set(o)}
+const socDibujo=()=>ST.soc.filter(c=>!c.fuera_grupo);
+// Escrituras sin su reparto guardado que pudieron cambiar a los socios. Un acta de titular real, un poder, un nombramiento o un
+// cambio de domicilio que no nombró socios al leerse no mueven participaciones: no impiden recomponer
+const sinReparto=()=>{const con=new Set((ST.rep||[]).map(m=>m.id));return ST.esc.filter(e=>{if(con.has(e.id)||e.nueva)return false;const t=nrm(e.tipo);
+  if(!t||/compraventa|transmis|ampliaci|aumento|reducci|constituci|aportaci|donaci|herencia|permuta|fusion|escisi/.test(t))return true;
+  if(/titular|manifestaci|poder|nombramiento|cese|domicilio/.test(t))return false;
+  const c=socById(e.soc);return !!(c&&(c.socios_hist||[]).some(x=>x.esc===e.id))})};
+function calcularReparto(op){
+  op=op||{};const cfg=ST.cfg||{},M=window.A360Reconstruir,cab=cfg.cabecera_confirmada&&socById(cfg.cabecera),alias=Object.assign({},cfg.alias||{});
+  for(const c of ST.soc)for(const a of c.nombres_anteriores||[])alias[a]=c.nombre;
+  // Cada escritura es de la sociedad a la que se aplicó en el mapa, se llame como se llame en su texto
+  const conEsc=[],sueltas=[];
+  for(const m of ST.rep||[]){const e=ST.esc.find(x=>x.id===m.id),c=e&&socById(e.soc);if(e&&!c||!e&&!m.importada)continue;
+    const o=Object.assign({},m,{protocolo:(String(m.protocolo||'').replace(/\./g,'').match(/\d+/)||[''])[0]});
+    if(c){o.nombre=e.nombre;if(m.sociedad&&nrmSoc(m.sociedad)!==nrmSoc(c.nombre)&&!alias[m.sociedad])alias[m.sociedad]=c.nombre;o.sociedad=c.nombre;o.cif=c.cif||m.cif||null}(c?conEsc:sueltas).push(o)}
+  const r=M.recomponer(conEsc.concat(sueltas),{cabecera:cab?cab.nombre:null,familia:op.familia||cfg.familia||null,alias,declarados:cfg.declarados||[]});
+  const cif=x=>String(x||'').replace(/[^A-Z0-9]/gi,'').toUpperCase(),usados=new Set(),ids={},todas=r.sociedades.concat(r.fuera),falta=sinReparto(),faltaDe=id=>falta.filter(e=>e.soc===id);
+  const pon=(s,v)=>{ids[s.id]=v;usados.add(v)};
+  for(const s of todas){const e=ST.esc.find(x=>s.escrituras.includes(x.id)&&!usados.has(x.soc));if(e)pon(s,e.soc)}
+  for(const s of todas)if(!ids[s.id]){const noms=[s.nombre,...s.antes].map(nrmSoc),v=ST.soc.find(c=>!usados.has(c.id)&&((s.cif&&cif(c.cif)===s.cif)||noms.includes(nrmSoc(c.nombre))));pon(s,v?v.id:uid('s'))}
+  const pid={};for(const p of r.personas){const y=ST.per.find(q=>M.mismaPersona(q.completo||'',p.completo));pid[p.id]=y?y.id:'p-'+slug(p.completo)}
+  // Las posiciones calculadas valen si el cálculo tiene todo lo que se dibuja; si no, se respetan las que había
+  const todo=!falta.length&&ST.soc.every(c=>usados.has(c.id));
+  const doc=(s,fuera)=>{const v=socById(ids[s.id]);return {id:ids[s.id],nombre:s.nombre,antes:s.antes,cif:s.cif||'',capital:s.capital,participaciones:s.participaciones,nominal:s.nominal,admin:s.admin,admin_cargo:s.admin_cargo,documentada:s.escrituras.length>0||!!(v&&v.documentada),fuera:!!fuera,completo:s.completa,x:todo?s.x:null,y:todo?s.y:null,falta:v?faltaDe(v.id):[],
+    socios:s.socios.map(x=>{const g=!x.ref&&ST.soc.find(c=>nrmSoc(c.nombre)===nrmSoc(x.nombre)),ref=x.ref?(ids[x.ref]||pid[x.ref]||null):g?g.id:null;return Object.assign({nombre:x.nombre,pct:x.pct,part:x.part,tipo:g?'grupo':x.tipo,ref,nota:x.ev?'Según '+x.ev.nombre:''},x.numeros&&x.numeros.length?{numeros:x.numeros}:{},x.ev&&x.ev.pagina?{ev:x.ev}:{})})}};
+  return {soc:r.sociedades.map(s=>doc(s,false)),fuera:r.fuera.map(s=>doc(s,true)),per:r.personas.map(p=>({id:pid[p.id],nombre:p.nombre,completo:p.completo,familia:true,x:todo?p.x:null,y:todo?p.y:null})),avisos:r.avisos,cabecera:ids[r.cabecera]||null,falta}}
+// Escribe lo que cambia. Devuelve cuántas sociedades se han tocado
+async function escribirReparto(R,incluirTodo){
+  const igual=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);let n=0;const intactas=new Set(ST.soc.map(c=>c.id));
+  for(const c of [...R.soc,...R.fuera]){
+    if(c.falta.length&&!incluirTodo)continue; // alguna escritura suya no tiene reparto guardado: no se toca
+    // Una sociedad que solo sale nombrada como participada de alguien, sin escrituras propias ni reparto, no se crea sola si queda fuera del grupo
+    const v=socById(c.id);if(!v&&c.fuera&&!c.documentada)continue;intactas.delete(c.id);
+    const o={socios:c.socios,fuera_grupo:c.fuera,reparto_completo:c.completo};
+    for(const k of ['capital','participaciones','nominal','admin','admin_cargo'])if(c[k]!=null&&c[k]!=='')o[k]=c[k];
+    if(c.cif&&!(v&&v.cif))o.cif=c.cif;if(c.x!=null){o.x=c.x;o.y=c.y}
+    if(!v||nrmSoc(v.nombre)!==nrmSoc(c.nombre)){o.nombre=c.nombre;o.corto=c.nombre.replace(/,?\s*(S\.?\s?[LA]\.?U?\.?|SOCIEDAD (LIMITADA|AN[OÓ]NIMA))$/i,'').slice(0,28);if(v)o.nombres_anteriores=[...new Set([...(v.nombres_anteriores||[]),v.nombre,...c.antes])].filter(x=>nrmSoc(x)!==nrmSoc(c.nombre))}
+    if(!v){await db.doc('sociedades/'+c.id).set(Object.assign({id:c.id,papel:c.documentada?'Añadida desde sus escrituras':'La nombra una escritura; faltan las suyas',valor:null,documentada:c.documentada,cif:c.cif||'',admin:''},o));n++;continue}
+    const cambia=Object.fromEntries(Object.entries(o).filter(([k,x])=>!igual(k==='fuera_grupo'?!!v[k]:v[k],x)));
+    if(Object.keys(cambia).length){await db.doc('sociedades/'+c.id).update(cambia);if(cambia.socios||cambia.nombre)n++}}
+  // Personas: la familia que sale del cálculo; quien solo venía de una lectura y ya no enlaza a nada se quita del dibujo
+  const quedan=new Set([...R.per.map(p=>p.id),...ST.soc.filter(c=>intactas.has(c.id)).flatMap(c=>(c.socios||[]).map(s=>s.ref)).filter(Boolean)]);
+  for(const p of ST.per.slice()){if(quedan.has(p.id)||p.rol)continue;if(p.de_lectura||(p.familia!==false&&String(p.id).startsWith('p-')))await db.doc('personas/'+p.id).delete()}
+  for(const p of R.per){const v=ST.per.find(q=>q.id===p.id),o=Object.assign({familia:true},p.x!=null?{x:p.x,y:p.y}:{});if(!v)await db.doc('personas/'+p.id).set(Object.assign({id:p.id,nombre:p.nombre,completo:p.completo,de_lectura:true},o));else if(Object.entries(o).some(([k,x])=>!igual(v[k],x)))await db.doc('personas/'+p.id).update(o)}
+  return n}
+async function copiaMapaAnterior(){if(!ST.soc.length||SIMULANDO)return;try{await db.doc('config/mapa-anterior').set({fecha:new Date().toISOString(),soc:JSON.stringify(ST.soc),per:JSON.stringify(ST.per)})}catch(e){console.warn(e)}}
+// Tras aplicar escrituras: recompone lo que se puede, sin preguntar (el borrador ya ha enseñado este mismo resultado)
+async function repartoAuto(){if(!(ST.rep||[]).length)return 0;const R=calcularReparto(),n=await escribirReparto(R);if(!SIMULANDO)await cfgGuardar({recomposicion:{fecha:new Date().toISOString(),avisos:R.avisos.slice(0,60)}});return n}
+async function volverMapaAnterior(){const s=await db.doc('config/mapa-anterior').get(),d=s.exists&&s.data();if(!d||!d.soc){toast('No hay un mapa anterior guardado.');return}
+  if(!confirm(`¿Volver a los socios y personas del mapa del ${fechaHora(d.fecha)}? Los riesgos, cuentas y documentos no cambian.`))return;
+  const soc=JSON.parse(d.soc),per=JSON.parse(d.per);await copiaMapaAnterior();
+  for(const c of soc){const v=socById(c.id);if(v)await db.doc('sociedades/'+c.id).set(c)}
+  for(const p of ST.per)if(!per.some(q=>q.id===p.id))await db.doc('personas/'+p.id).delete();for(const p of per)await db.doc('personas/'+p.id).set(p);
+  await log('Se ha vuelto al mapa anterior ('+fechaHora(d.fecha)+')');toast('Mapa anterior recuperado')}
+// Movimientos ya comprobados en un archivo (.json): evita volver a leer con IA las escrituras de versiones anteriores
+async function importarReparto(f){
+  let j;try{j=JSON.parse(await f.text())}catch(e){throw new Error('El archivo no es un JSON válido.')}
+  const L=Array.isArray(j&&j.lecturas)?j.lecturas.filter(l=>l&&l.id&&l.sociedad):[];if(!L.length)throw new Error('El archivo no trae «lecturas» con sus movimientos.');
+  const prot=x=>(String(x||'').replace(/\./g,'').match(/\d+/)||[''])[0].replace(/^0+/,''),usadas=new Set();let casan=0;
+  for(const l of L){const c=ST.esc.filter(e=>!usadas.has(e.id)&&prot(e.protocolo)&&prot(e.protocolo)===prot(l.protocolo)&&(!l.fecha||!e.fecha||e.fecha===l.fecha)),e=c.length===1?c[0]:c.find(x=>nrmSoc(nombreSoc(x.soc))===nrmSoc(l.sociedad))||null;if(e){usadas.add(e.id);casan++}
+    const o={};for(const k of CAMPOS_REP)if(l[k]!=null)o[k]=l[k];const id=e?e.id:'imp-'+slug(String(l.id));await db.doc('reparto/'+id).set(Object.assign(o,{id,nombre:e?e.nombre:String(l.nombre||l.id),importada:true}))}
+  const op=j.opciones||{};await cfgGuardar(Object.assign({},op.alias?{alias:Object.assign({},(ST.cfg||{}).alias||{},op.alias)}:{},Array.isArray(op.declarados)?{declarados:op.declarados}:{},op.cabecera&&ST.soc.some(c=>nrmSoc(c.nombre)===nrmSoc(op.cabecera))?{cabecera:ST.soc.find(c=>nrmSoc(c.nombre)===nrmSoc(op.cabecera)).id,cabecera_confirmada:true,cabecera_motivo:'viene en el archivo de movimientos'}:{}));
+  await log(`Cargados los movimientos de ${L.length} escrituras desde «${f.name}» (${casan} ya estaban en el mapa)`);return {n:L.length,casan}}
+let famElegida=null,recTodas=false;
+function abrirRecomponer(){
+  if(esModelo()&&!(ST.rep||[]).length){toast('El mapa de la empresa modelo ya está completo: aquí no hay lecturas que recomponer.');return}
+  const R=calcularReparto(famElegida?{familia:famElegida}:null),pl=(n,a,b)=>`${n} ${n===1?a:b}`,txt=L=>(L||[]).map(x=>`${x.nombre} ${x.pct==null?'—':pc(x.pct)}`).join(' · ')||'—',firma=L=>(L||[]).map(x=>(nrmSoc(x.nombre)||nrm(x.nombre))+'|'+(x.pct==null?'':Math.round(x.pct*100)/100)).sort().join();
+  const todas=[...R.soc,...R.fuera].filter(c=>socById(c.id)||!c.fuera||c.documentada),filas=todas.map(c=>{const v=socById(c.id),quieta=c.falta.length>0&&!recTodas;return {c,v,quieta,cambia:!quieta&&(!v||firma(v.socios)!==firma(c.socios)||!!v.fuera_grupo!==c.fuera||nrmSoc(v.nombre)!==nrmSoc(c.nombre))}});
+  const cambian=filas.filter(f=>f.cambia),quietas=ST.soc.filter(c=>R.falta.some(e=>e.soc===c.id));
+  const fila=f=>h('tr',{'data-rec':f.c.id,'data-cambia':f.cambia?'1':'0'},h('td',{},h('b',{text:f.c.nombre}),' ',f.c.fuera?h('span',{class:'chip gris',text:'Fuera del grupo'}):null,!f.v?h('span',{class:'chip ambar',text:'Nueva'}):null,f.v&&nrmSoc(f.v.nombre)!==nrmSoc(f.c.nombre)?h('div',{class:'nota',text:'Antes: '+f.v.nombre}):null),h('td',{class:'rec-t',text:txt(f.v&&f.v.socios)}),h('td',{class:'rec-t',text:f.quieta?`No se toca: faltan los movimientos de ${f.c.falta.map(e=>'«'+e.nombre+'»').join(', ')}`:f.cambia?txt(f.c.socios):'Sin cambios'}));
+  const bOk=h('button',{class:'btn oro btn-grande',type:'button',id:'recAplicar',disabled:!(ST.rep||[]).length||null,onclick:async()=>{bOk.disabled=true;bOk.textContent='Guardando…';
+    try{await copiaMapaAnterior();if(famElegida)await cfgGuardar({familia:famElegida});const n=await escribirReparto(R,recTodas);recTodas=false;await cfgGuardar(Object.assign({recomposicion:{fecha:new Date().toISOString(),avisos:R.avisos.slice(0,60)}},!(ST.cfg||{}).cabecera_confirmada&&R.cabecera?{cabecera:R.cabecera}:{}));await log(`Mapa recompuesto con ${pl((ST.rep||[]).length,'escritura','escrituras')}: ${pl(n,'sociedad cambiada','sociedades cambiadas')}, ${pl(R.avisos.length,'aviso','avisos')}`);famElegida=null;$('#dlg').close();repintar();vista('mapa');toast('Mapa recompuesto')}
+    catch(e){toast('No se ha podido guardar: '+(e.message||e.code));bOk.disabled=false;bOk.textContent='Aplicar al mapa'}}},'Aplicar al mapa');
+  // Quién es de la familia: por defecto, las personas socias de la cabecera
+  const pers=[];for(const c of todas)for(const x of c.socios)if(x.tipo!=='sin_papel'&&x.tipo!=='grupo'&&!window.A360Reconstruir.esSociedad(x.nombre)&&!pers.some(y=>window.A360Reconstruir.mismaPersona(y.nombre,x.nombre)))pers.push({nombre:x.nombre,fam:x.tipo==='familia'});
+  const inp=h('input',{type:'file',accept:'.json,application/json',id:'recArchivo',hidden:true,onchange:async e=>{const f=e.target.files[0];if(!f)return;try{const r=await importarReparto(f);toast(`${r.n} escrituras cargadas; ${r.casan} ya estaban en el mapa.`);setTimeout(abrirRecomponer,250)}catch(x){toast(x.message||String(x))}}});
+  const conArch=R.falta.filter(e=>e.archivo&&(ST.arc||[]).some(a=>a.id===e.archivo));
+  $('#dlgCuerpo').replaceChildren(h('div',{class:'modal-txt',id:'recPanel',style:'max-width:1100px'},h('div',{class:'eyebrow',text:GRP.nombre}),h('h2',{class:'cola-tit',text:'Recomponer el mapa'}),
+    h('p',{class:'nota',text:'Se calcula quién tiene qué con la constitución y todos los movimientos de las escrituras leídas, por fecha. No gasta IA y nada cambia hasta que pulse «Aplicar al mapa». Los riesgos, las cuentas y los documentos siguen en su sociedad.'}),
+    R.falta.length?h('div',{class:'aviso-modo',id:'recFalta'},h('b',{text:`${pl(R.falta.length,'escritura se leyó','escrituras se leyeron')} con una versión anterior y no ${R.falta.length===1?'guardó':'guardaron'} sus movimientos. `}),`${pl(quietas.length,'sociedad no se toca','sociedades no se tocan')} hasta tenerlos: ${quietas.map(c=>c.corto).join(', ')}.`,
+      (ST.rep||[]).length?h('label',{class:'bor-chk',style:'display:block;margin-top:8px'},h('input',{type:'checkbox',id:'recTodas',checked:recTodas||null,onchange:e=>{recTodas=e.target.checked;abrirRecomponer()}}),' Incluirlas también, sabiendo que falta esa parte. Compruebe el resultado antes de aplicar.'):null,
+      h('div',{class:'fila',style:'margin-top:8px'},conArch.length&&cfgCarpeta().tipo&&iaCola()?h('button',{class:'btn',type:'button',id:'recReleer',onclick:()=>{RELEER=new Set(conArch.map(e=>e.archivo));$('#dlg').close();actualizarCarpeta()}},`Volver a leer ${pl(conArch.length,'escritura','escrituras')} de la carpeta (con IA)`):null)):null,
+    h('div',{class:'fila'},h('button',{class:'btn',type:'button',id:'recImportar',onclick:()=>inp.click()},'Cargar movimientos ya comprobados (.json)'),inp,h('button',{class:'btn',type:'button',id:'recVolver',onclick:async()=>{await volverMapaAnterior();$('#dlg').close()}},'Volver al mapa anterior')),
+    (ST.rep||[]).length?h('p',{class:'bor-resumen',id:'recResumen',text:`${pl(cambian.length,'sociedad cambia','sociedades cambian')} · ${pl(filas.filter(f=>!f.cambia&&!f.quieta).length,'queda igual','quedan igual')}${quietas.length?` · ${pl(quietas.length,'sin tocar','sin tocar')}`:''} · ${pl(R.avisos.length,'aviso','avisos')}`}):null,
+    filas.length?h('div',{class:'tabla-wrap'},h('table',{id:'recTabla'},h('thead',{},h('tr',{},h('th',{text:'Sociedad'}),h('th',{text:'Hoy en el mapa'}),h('th',{text:'Recompuesto'}))),h('tbody',{},[...cambian,...filas.filter(f=>!f.cambia)].map(fila)))):null,
+    pers.length?h('details',{class:'bor-hist',id:'recFamilia'},h('summary',{text:`Quién es de la familia (${pers.filter(x=>x.fam).length})`}),h('p',{class:'nota',text:'Por defecto, las personas socias de la cabecera. Marque o desmarque y se vuelve a calcular.'}),h('div',{class:'fila'},pers.map(x=>h('label',{class:'bor-chk'},h('input',{type:'checkbox',checked:x.fam||null,'data-fam':x.nombre,onchange:e=>{const L=new Set(pers.filter(y=>y.fam).map(y=>y.nombre));if(e.target.checked)L.add(x.nombre);else L.delete(x.nombre);famElegida=[...L];abrirRecomponer();const d=$('#recFamilia');if(d)d.open=true}}),' '+x.nombre)))):null,
+    R.avisos.length?h('div',{id:'recAvisos'},h('h3',{text:`Lo que hay que comprobar · ${R.avisos.length}`}),h('ul',{},R.avisos.map(a=>h('li',{},h('b',{text:a.titulo}),` · ${a.sociedad}${a.escritura?' · '+a.escritura:''}: ${a.texto}`)))):null,
+    h('div',{class:'fila'},bOk)));if(!$('#dlg').open)$('#dlg').showModal()}
+// Sociedades con escrituras que no son del grupo: no se dibujan, pero siguen a mano debajo del mapa
+function pintarFuera(){const d=$('#fueraGrupo');if(!d)return;const L=ST.soc.filter(c=>c.fuera_grupo);d.hidden=!L.length;d.replaceChildren(...(L.length?[h('span',{class:'nota',text:'Fuera del grupo: '}),...L.map(c=>h('button',{class:'btn',type:'button','data-fuera':c.id,title:c.nombre,onclick:()=>elegir(c.id)},c.corto))]:[]))}
 
 /* ---------- lectura en bloque: un borrador del mapa con todas las escrituras, «Crear el mapa» y líneas a corregir ----------
    Borrador: las propuestas leídas se aplican por orden de fecha con la misma lógica que la revisión una a una
@@ -2091,7 +2200,7 @@ async function simular1(L){
       const r=it.r||{},sid=sidLote(it),antes=fotoDe(sid!=='nueva'?socById(sid):null);
       const res=await aplicarLectura(copiaLote(it),sid);
       traza.push({it,sid:res.soc,nueva:sid==='nueva',fecha:r.fecha||it.fecha||null,tipo:r.tipo||'',resumen:r.resumen||'',antes,socios:(r.socios_despues||[]).filter(x=>x&&x.nombre).map(x=>({nombre:x.nombre,pct:x.pct==null||x.pct===''?null:+x.pct})),admins:(r.administradores||[]).filter(Boolean),previstas:(res.P&&res.P.previstas)||0,total:(res.P&&res.P.total)||0})}
-    return {traza,soc:ST.soc.slice(),esc:ST.esc.slice(),cab:candidatoCabecera()}}
+    return {traza,soc:ST.soc.slice(),esc:ST.esc.slice(),cab:candidatoCabecera(),avisos:calcularReparto().avisos}}
   finally{ST=real;db=realDb;SIMULANDO=false}}
 // Lo que no cuadra entre escrituras: se dice, no se arregla solo (manda la última por fecha)
 function conflictosDe(T){
@@ -2184,7 +2293,7 @@ async function crearMapa(){
   const t=h('p',{class:'lote-prog-t',id:'creandoTxt'}),barra=h('i',{style:'width:0%'}),pg=h('p',{class:'nota',id:'creandoPaginas',text:'Páginas guardadas: 0'}),red=h('p',{class:'aviso-modo',id:'creandoRed',hidden:true});
   hijos(c,h('div',{class:'eyebrow',text:'Borrador · '+(GRP.nombre||'grupo')}),h('h2',{class:'cola-tit',text:antes?'Siguiendo con el mapa':'Creando el mapa'}),t,h('div',{class:'progreso'},barra),pg,red,h('p',{class:'nota',text:'No cierre la página hasta que termine: se guardan los datos de cada escritura y las imágenes de sus páginas.'}));
   const tot=antes&&antes.pag?Object.assign({},antes.pag):{ok:0,total:0,largo:0,espacio:0,sin_archivo:0},hechas=[];let fallo=null,cab=null;
-  const una=async it=>{const res=await aplicarLectura(copiaLote(it),sidLote(it));
+  const una=async it=>{const res=await aplicarLectura(copiaLote(it),sidLote(it),true);
     it.estado='aplicada';it.escId=res.escId;hechas.push(it);await registrarArchivo(it,'procesado',res.escId);await borrarLectura(it);
     const P=res.P||{total:0,ok:[]},falta=P.total-P.ok.length;tot.total+=P.total;tot.ok+=P.ok.length;if(falta>0)tot[P.motivo&&tot[P.motivo]!=null?P.motivo:'largo']+=falta;
     pg.textContent=`Páginas guardadas: ${tot.ok} de ${tot.total}`;if(it.ana&&it.ana.pdf){it.ana.pdf.destroy();it.ana.pdf=null}it.img=null};
@@ -2199,7 +2308,8 @@ async function crearMapa(){
           const ok=await window.A360.esperarServidor();red.hidden=true;if(!ok)throw e}}}
     catch(e){console.warn(e);fallo={nombre:it.nombre,msg:e.message||e.code||String(e),red:!!(e&&e.code==='red')};break}}
     barra.style.width='100%';
-    if(!fallo&&cabLote()){const k=candidatoCabecera();if(k&&!((ST.cfg||{}).cabecera_confirmada&&ST.cfg.cabecera===k.id)){await cfgGuardar({cabecera:k.id,cabecera_confirmada:true,cabecera_motivo:k.motivo,cabecera_ev:k.ev||null,cabecera_fecha:new Date().toISOString()});cab=k;await log(`Cabecera del grupo confirmada: ${nombreSoc(k.id)} (${k.motivo})`)}}
+    if(!fallo){await copiaMapaAnterior();await repartoAuto()}
+    if(!fallo&&cabLote()){const k=candidatoCabecera();if(k&&!((ST.cfg||{}).cabecera_confirmada&&ST.cfg.cabecera===k.id)){await cfgGuardar({cabecera:k.id,cabecera_confirmada:true,cabecera_motivo:k.motivo,cabecera_ev:k.ev||null,cabecera_fecha:new Date().toISOString()});cab=k;await log(`Cabecera del grupo confirmada: ${nombreSoc(k.id)} (${k.motivo})`);await repartoAuto()}}
     const n0=antes?antes.hechas:0;
     await log(`Mapa creado con la lectura en bloque: ${n0+hechas.length} de ${n0+L.length} escrituras · páginas guardadas: ${tot.ok} de ${tot.total}`)}
   catch(e){console.warn(e);if(!fallo)fallo={nombre:'la cabecera',msg:e.message||e.code||String(e),red:!!(e&&e.code==='red')}}
@@ -2429,7 +2539,7 @@ async function procesarCarpeta(L,o){o=o||{};
   if(CE()&&CE().mirarSociedades)CE().mirarSociedades(L); // cuentas de varias sociedades: son del mapa
   // Cuentas que una versión anterior leyó como escritura, o que se cargaron en el simulador: aquí todavía no están leídas
   const otraCosa=a=>TIPO_ARCH(a.ruta||'')==='cuentas'&&!(a.destino==='cuentas'&&a.mundo==='mapa')&&a.estado!=='duplicado';
-  const regMapa=(ST.arc||[]).map(a=>otraCosa(a)?null:a.estado==='pendiente'&&['escritura','cuentas'].includes(a.destino)?(a.antes||null):a).filter(Boolean);
+  const regMapa=(ST.arc||[]).map(a=>otraCosa(a)?null:RELEER.has(a.id)?Object.assign({},a,{huella:'volver-a-leer'}):a.estado==='pendiente'&&['escritura','cuentas'].includes(a.destino)?(a.antes||null):a).filter(Boolean);
   const res=await AC().comparar(L,{clasificar:TIPO_ARCH,registro:regMapa,enCurso:(id,hh)=>COLA.some(it=>it.ctx.archivo&&it.ctx.archivo.id===id&&it.ctx.archivo.huella===hh&&it.estado!=='saltada'&&!it.sinArchivo)});
   let txt=res.texto,noRec=res.noReconocidos,otros=[];
   // Lo que es de otros mundos no es «no reconocido»: se dice adónde va (o que el plan no lo incluye)
@@ -2572,9 +2682,11 @@ async function finDespliegue(g){if(!DESP)return;DESP.fase='hecho';try{await g}ca
 async function cfgGuardar(o){await db.doc('config/general').set(o,{merge:true})}
 // Propuesta de cabecera con su motivo, sacada del propio mapa (sin IA)
 function candidatoCabecera(){
-  const docs=ST.soc.filter(c=>c.documentada);if(!docs.length)return null;
+  const docs=ST.soc.filter(c=>c.documentada&&!c.fuera_grupo);if(!docs.length)return null;
+  // La que está en lo alto: la que tiene más sociedades debajo, directas o a través de otras
+  const debajo=c=>{const v=new Set([c.id]);let mas=true;while(mas){mas=false;for(const x of ST.soc)if(!v.has(x.id)&&(x.socios||[]).some(so=>so.ref&&v.has(so.ref))){v.add(x.id);mas=true}}return v.size-1};
   const cuenta=c=>ST.soc.filter(x=>x.id!==c.id&&(x.socios||[]).some(so=>so.ref===c.id));
-  const L=docs.map(c=>({c,de:cuenta(c)})).sort((a,b)=>b.de.length-a.de.length||(+!!b.c.patrimonial)-(+!!a.c.patrimonial));
+  const L=docs.map(c=>({c,de:cuenta(c),n:debajo(c)})).sort((a,b)=>b.n-a.n||b.de.length-a.de.length||(+!!b.c.patrimonial)-(+!!a.c.patrimonial));
   const m=L[0];
   if(m.de.length){const so=m.de.flatMap(x=>(x.socios||[]).filter(s=>s.ref===m.c.id&&s.ev)).map(s=>s.ev)[0]||null,e=so&&escDe(so);
     return {id:m.c.id,motivo:`es socia de ${m.de.length} ${m.de.length===1?'sociedad':'sociedades'} del grupo (${m.de.map(x=>x.corto).join(', ')})`+(e?`; escritura de ${String(e.fecha||'').slice(0,4)||'fecha sin leer'}, p. ${so.pagina}`:''),ev:so}}
@@ -2628,8 +2740,8 @@ $('#ctaSoc').onchange=e=>{ctaSoc=e.target.value;pintarCuentas()};$('#ctaSubir').
 $('#ficheroCuentas').onchange=e=>{const f=e.target.files[0];if(f)leerCuentas(f)};
 $('#fichero').onchange=e=>{const L=[...e.target.files],ctx=e.target._ctx||{};e.target.value='';if(L.length)encolar(L,ctx)};
 
-$('#btnActTodo').onclick=actualizarTodo;$('#btnLineas').onclick=()=>{const d=dlgCola();if($('#dlg').open)$('#dlg').close();colaVista='lineas';if(!d.open)d.showModal();pintarCola(true)};$('#btnCriterio').onclick=revisarCriterio;$('#btnInfAse').onclick=generarInformeAsesoria;
-const COLS={docsoc:'dso',actas:'act',tributaria:'trib',cuentas:'cue',fiscal:'fis',inmuebles:'inm',normas:'nor',estrategias:'est',sociedades:'soc',personas:'per',riesgos:'rie',faltantes:'fal',movimientos:'mov',escrituras:'esc',supuestos:'sup',historial:'his',notas:'not',archivos:'arc'};
+$('#btnRecomponer').onclick=()=>abrirRecomponer();$('#btnActTodo').onclick=actualizarTodo;$('#btnLineas').onclick=()=>{const d=dlgCola();if($('#dlg').open)$('#dlg').close();colaVista='lineas';if(!d.open)d.showModal();pintarCola(true)};$('#btnCriterio').onclick=revisarCriterio;$('#btnInfAse').onclick=generarInformeAsesoria;
+const COLS={docsoc:'dso',actas:'act',tributaria:'trib',cuentas:'cue',fiscal:'fis',inmuebles:'inm',normas:'nor',estrategias:'est',sociedades:'soc',personas:'per',riesgos:'rie',faltantes:'fal',movimientos:'mov',escrituras:'esc',supuestos:'sup',historial:'his',notas:'not',archivos:'arc',reparto:'rep'};
 let pend=null;function programar(){if(pend)return;pend=requestAnimationFrame(()=>{pend=null;repintar()})}
 async function arrancar(){
   const PL=window.Atalaya&&window.Atalaya.platform;

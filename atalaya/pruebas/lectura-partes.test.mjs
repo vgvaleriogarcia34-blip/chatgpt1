@@ -121,7 +121,7 @@ test('la cesión del anexo final cambia el reparto: 60 / 30 / 10, con la página
   assert.equal(r.fecha, '2023-02-02', 'la fecha de una escritura citada en un anexo no cuenta');
   assert.equal(r.protocolo, '50/2023');
   assert.deepEqual([r.administradores, r.pagina_administradores], [[EVA], 45]);
-  assert.ok(!('movimientos' in r) && !('socios_completo' in r), 'el resultado debe tener la forma de siempre');
+  assert.ok(r.movimientos.length >= 1 && r.socios_completo === true, 'el resultado debe conservar los movimientos: con ellos se recompone el mapa');
 });
 
 test('un cambio de socios que no se puede calcular no se pierde: queda como hallazgo «revisar» con su página', () => {

@@ -13,7 +13,8 @@
  *    lista que haya hasta ahí; si no se pueden calcular, quedan como un hallazgo «revisar» con su página para comprobarlo.
  *  · Lo que deja la escritura al final (administración, capital, participaciones): manda la última parte que lo trae.
  *  · Hallazgos: se suman sin repetir (por título y página, o por la misma cita). Resumen: los de cada parte, sin repetir.
- * El resultado tiene la forma de siempre (sin «socios_completo» ni «movimientos»).
+ * El resultado conserva además «movimientos» (todos, sin repetir) y «socios_completo»: con ellos se recompone el mapa
+ * (js/mapa/reconstruir.js).
  */
 (function (raiz) {
   'use strict';
@@ -122,6 +123,14 @@
     for (const mv of porRevisar) {
       riesgos.push({ titulo: 'Cambio de socios por comprobar', que: `${textoMovimiento(mv)}. No se ha podido calcular el reparto final de socios con lo leído: compruébelo en la escritura.`, clase: 'revisar', libro: null, articulo: null, registro_rechazaria: false, pagina: mv.pagina || null, cita: '', caja: null, nivel: 'ambar', tema: 'transmision', area: '' });
     }
+    const movs = new Map();
+    for (const r of lista) for (const m of Array.isArray(r.movimientos) ? r.movimientos : []) {
+      if (!m || (!m.de && !m.a)) continue;
+      const k = [claveSoc(m.sociedad), nrm(m.tipo), claveSoc(m.de), claveSoc(m.a), m.participaciones, m.participaciones == null ? m.pct : '', JSON.stringify(m.numeros || [])].join('|');
+      if (!movs.has(k)) movs.set(k, m);
+    }
+    if (movs.size) out.movimientos = [...movs.values()];
+    if (socios) out.socios_completo = lista.some((r) => (r.socios_despues || []).length && r.socios_completo !== false);
     if (socios) out.socios_despues = socios;
     else if (lista.some((r) => Array.isArray(r.socios_despues))) out.socios_despues = [];
     if (riesgos.length || lista.some((r) => Array.isArray(r.riesgos))) out.riesgos = riesgos;

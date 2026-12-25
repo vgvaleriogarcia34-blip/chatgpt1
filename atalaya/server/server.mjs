@@ -2055,7 +2055,7 @@ function cambioDeTramo(req, u, nAntes, nNuevo) {
    por empresa), MAPA_MAX_DOCS (4.000 documentos por empresa), MAPA_IA_MAX_MB (12 MB por consulta de IA con imágenes) y,
    como para el resto de datos, DATA_MAX_CUENTA_MB para el total de la cuenta.
    IA: POST /api/mapa/<empresa>/ia, con la cuota de siempre (conIA) y pesos propios (pesoMapa). */
-const MAPA_COLS = ['sociedades', 'personas', 'riesgos', 'faltantes', 'movimientos', 'escrituras', 'supuestos', 'historial', 'docsoc', 'actas', 'tributaria', 'cuentas', 'fiscal', 'inmuebles', 'normas', 'estrategias', 'estrategias_hist', 'markdown', 'config', 'auditoria', 'paginas', 'notas', 'archivos'];
+const MAPA_COLS = ['sociedades', 'personas', 'riesgos', 'faltantes', 'movimientos', 'escrituras', 'supuestos', 'historial', 'docsoc', 'actas', 'tributaria', 'cuentas', 'fiscal', 'inmuebles', 'normas', 'estrategias', 'estrategias_hist', 'markdown', 'config', 'auditoria', 'paginas', 'notas', 'archivos', 'reparto'];
 // Colecciones que la página escribe pero no necesita al abrir: no viajan en la carga inicial (el texto de las escrituras y
 // las imágenes de sus páginas, «paginas/<escritura>_<n>», pesan; el visor las pide una a una)
 const MAPA_SOLO_ESCRITURA = ['markdown', 'auditoria', 'estrategias_hist', 'paginas'];

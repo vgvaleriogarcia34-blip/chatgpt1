@@ -127,7 +127,7 @@ try {
     const r = (await lectura(p, ANEXO)).r;
     afirmar((r.socios_despues || []).map((x) => `${x.nombre}:${x.pct}`).join() === `${ANA}:60,${LUIS}:30,${EVA}:10`, 'socios: ' + JSON.stringify(r.socios_despues));
     afirmar((r.administradores || []).join() === EVA && r.pagina_administradores === 43 && r.fecha === '2021-05-05', 'administración o cabecera: ' + JSON.stringify(r));
-    afirmar(!('movimientos' in r) && !('socios_completo' in r), 'la propuesta debe tener la forma de siempre');
+    afirmar(r.movimientos.length === 1 && r.movimientos[0].a === EVA && r.socios_completo === true, 'la propuesta debe conservar los movimientos');
   });
 
   await T.paso('una parte que la IA no quiere leer: motivo llano, lo leído guardado y «Reintentar» solo para esa parte', async () => {
