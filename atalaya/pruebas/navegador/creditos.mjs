@@ -27,7 +27,7 @@ const nav = await abrirNavegador();
 const T = pasos('Créditos de IA');
 try {
   const { ctx, pagina: p, errores } = await nuevaPagina(nav, S.url);
-  await alta(p, 'creditos-navegador@example.com');
+  await alta(p, 'creditos-navegador@example.com', 'consultora');
   const adm = await cookieAdmin(ctx, S.url);
   const id = (await (await p.request.get('/api/me')).json()).user.id;
   afirmar((await adm.api(`/admin/users/${id}/creditos`, 'POST', { cantidad: 3.5, motivo: 'Créditos de prueba para el navegador' })).status === 200, 'dar créditos');

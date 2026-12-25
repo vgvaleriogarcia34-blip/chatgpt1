@@ -108,8 +108,10 @@
   if (destino !== 'portal.html') { try { localStorage.setItem('atalaya.destino', JSON.stringify({ p: destino, t: Date.now() })); } catch (e) { /* sin almacenamiento */ } }
   if (destino === 'mapa.html' && $('#notice')) $('#notice').insertAdjacentHTML('beforeend', '<div class="alert info" id="avisoDestino">Al entrar irá directamente al Mapa societario, con la misma cuenta que el resto de Atalaya 360°.</div>');
   const entrar = () => { if (destino !== 'portal.html') { try { localStorage.removeItem('atalaya.destino'); } catch (e) { /* nada */ } } location.href = destino; };
-  const planSel = (h.match(/^alta-(mapa|esencial|profesional|consultora|grupos)/) || [])[1] || 'profesional';
-  const planIni = planSel === 'grupos' || planSel === 'mapa' ? 'profesional' : planSel;
+  // Un enlace antiguo al plan Esencial (ya no se ofrece) abre el alta con Profesional
+  const planSel = ((h.match(/^alta-(mapa|esencial|profesional|consultora|grupos)/) || [])[1] || 'profesional').replace(/^esencial$/, 'profesional');
+  // Entrando por el Mapa societario sin plan elegido, el plan completo que lo incluye: Consultora (Profesional no lo incluye)
+  const planIni = planSel === 'grupos' || planSel === 'mapa' || (destino === 'mapa.html' && !/^alta-(profesional|consultora)/.test(h)) ? (destino === 'mapa.html' ? 'consultora' : 'profesional') : planSel;
   // Alta del plan Mapa societario (desde mapa-societario.html: acceso.html?destino=mapa&plan=mapa#alta). Solo ese plan, con
   // la prueba de 14 días; su precio no se publica. «Ver los planes completos» vuelve a la elección de siempre.
   let altaMapa = planSel === 'mapa' || (new URLSearchParams(location.search).get('plan') || '').toLowerCase() === 'mapa';
@@ -133,7 +135,7 @@
     }
     $('#perPick').hidden = false; $('#perPick').style.removeProperty('display'); if ($('#grpNote')) $('#grpNote').hidden = false;
     const cur = (document.querySelector('input[name="plan"]:checked') || {}).value || planIni;
-    $('#planPick').innerHTML = Object.keys(P.PLANES).filter((k) => !P.PLANES[k].aMedida).map((k) => { const pr = P.precio(k, periodo, 1); return `<label><input type="radio" name="plan" value="${k}" ${k === cur ? 'checked' : ''}><b>${P.PLANES[k].nombre}</b><small>${P.PLANES[k].tramos ? 'desde ' : ''}${P.eur(P.cuota(pr).importe)}${P.cuota(pr).unidad}</small></label>`; }).join('');
+    $('#planPick').innerHTML = P.planesOfrecidos().filter((k) => !P.PLANES[k].aMedida).map((k) => { const pr = P.precio(k, periodo, 1); return `<label><input type="radio" name="plan" value="${k}" ${k === cur ? 'checked' : ''}><b>${P.PLANES[k].nombre}</b><small>${P.PLANES[k].tramos ? 'desde ' : ''}${P.eur(P.cuota(pr).importe)}${P.cuota(pr).unidad}</small></label>`; }).join('');
     document.querySelectorAll('#perPick button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.per === periodo));
     const k = (document.querySelector('input[name="plan"]:checked') || {}).value || 'profesional', pr = P.precio(k, periodo, 1), pl = P.PLANES[k];
     $('#planNote').innerHTML = `${(pl.para || '').replace(/\btu\b/g, 'su')}${periodo === 'anual' ? ` · se paga el año: ${P.eur(pr.total)}, ahorra ${P.eur(pr.ahorro)}` : ''}${pl.clientes ? ` · por tramos de empresas cliente: ${pl.tramos.map((t) => `${t.n.toLowerCase()}, ${P.eur(P.cuota(P.precio(k, periodo, t.hasta)).importe)}${P.cuota(P.precio(k, periodo, t.hasta)).unidad}`).join('; ')} (su propia empresa no cuenta)` : ''}. Precios sin IVA (21 %). ${conTarjeta(k) ? 'Los 14 días de prueba no se cobran: el primer cargo en la tarjeta es el día 15, salvo que cancele antes.' : 'Los 14 días de prueba son gratuitos en todos los planes.'}`;
@@ -167,7 +169,7 @@
     const u = await P.me();
     const acc = P.accessOf(u);
     // Con la sesión abierta, «Probar» un plan desde la página comercial lleva a cambiar de plan dentro de la aplicación
-    if (u && acc.ok) { const quiere = altaMapa ? null : (h.match(/^alta-(esencial|profesional|consultora|grupos)/) || [])[1]; if (quiere && quiere !== u.plan) location.href = 'portal.html#plan-' + quiere; else entrar(); return; }
+    if (u && acc.ok) { const quiere = altaMapa ? null : ((h.match(/^alta-(esencial|profesional|consultora|grupos)/) || [])[1] || '').replace(/^esencial$/, 'profesional') || null; if (quiere && quiere !== u.plan) location.href = 'portal.html#plan-' + quiere; else entrar(); return; }
     if (u && !acc.ok) payScreen(u, acc.motivo);
     else if (h === 'pago' || h === 'bloqueado' || h === 'tarjeta') $('#notice').insertAdjacentHTML('beforeend', '<div class="alert warn">Entre con su cuenta para continuar: verá su plan y cómo activarlo, y podrá descargar sus datos.</div>');
   });

@@ -2400,6 +2400,11 @@ let pend=null;function programar(){if(pend)return;pend=requestAnimationFrame(()=
 async function arrancar(){
   const PL=window.Atalaya&&window.Atalaya.platform;
   if(PL){const ok=await PL.guard();if(!ok)return;PL.mountAccount($('#account'));etiquetarSelector();
+    // Plan sin el Mapa societario (Profesional; el antiguo Esencial): aviso común con el plan que lo incluye (Consultora) y
+    // «Ver planes». La empresa modelo lo enseña siempre (datos ficticios); una cuenta con mapa heredado lo conserva
+    if(PL.puede&&!PL.puede('mapa')){const top=document.querySelector('#mapaApp > header.top');if(top)top.hidden=true;const c=$('#carga');c.classList.remove('estado-carga');PL.bloqueo('mapa',c);
+      const caja=c.firstElementChild;if(caja&&PL.modelo&&!caja.querySelector('[data-bq="modelo"]')){const b=document.createElement('button');b.type='button';b.className='btn';b.dataset.bq='modelo';b.textContent='Verlo en la empresa modelo (datos ficticios)';b.onclick=()=>{try{PL.empresas.cambiar('modelo')}catch(e){location.reload()}};const fila=caja.querySelector('.row');if(fila)fila.insertBefore(b,fila.children[1]||null)}
+      return}
     // Plan Mapa societario: el mapa es su casa (la marca no lleva al puesto de mando, que su plan no abre)
     if(PL.soloMapa&&PL.soloMapa()){const b=document.querySelector('.topbar .brand');if(b){b.href='mapa.html';b.title='Mapa societario'}}}
   if(window.Atalaya&&window.Atalaya.sky)window.Atalaya.sky();

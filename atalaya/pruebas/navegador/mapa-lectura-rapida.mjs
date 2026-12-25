@@ -44,7 +44,7 @@ function aLaVez(L) {
 let medida = null;
 try {
   const { pagina: p, errores } = await nuevaPagina(nav, S.url);
-  await alta(p, 'lectura-rapida@example.com', 'profesional');
+  await alta(p, 'lectura-rapida@example.com', 'mapa');
   await p.goto('/mapa.html');
   await p.waitForSelector('#vacioPasoGrupo', { timeout: 15000 });
   await p.fill('#vacioGrupo', 'Grupo Rapida (prueba)');

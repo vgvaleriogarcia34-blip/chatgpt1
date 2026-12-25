@@ -204,7 +204,7 @@
     if (!P.puede('personas')) bloquear('per', 'consultora');
     if (!P.puede('estrategia')) bloquear('est', 'profesional', true);
     // Desde la página comercial con la sesión abierta: abrir el cambio de plan con el elegido
-    const hp = (location.hash.match(/^#plan-(esencial|profesional|consultora|grupos)/) || [])[1];
+    const hp = ((location.hash.match(/^#plan-(esencial|profesional|consultora|grupos)/) || [])[1] || '').replace(/^esencial$/, 'profesional') || null; // Esencial ya no se ofrece
     if (hp) { try { history.replaceState(null, '', location.pathname); } catch (e) { /* sin historial */ } setTimeout(() => P.panelPlanes({ destacar: hp, motivo: hp !== P.user.plan ? `Ha elegido ${P.PLANES[hp].nombre}. Cámbielo aquí: se aplica al momento y conserva todos sus datos.` : '' }), 300); }
     // Primera visita de una cuenta nueva: una sola tarjeta con la acción clave (en Consultora, dar de alta el primer cliente);
     // se pregunta una vez. Mientras está abierta no se enseña el mapa de empresas; con una sola empresa el mapa no se abre solo

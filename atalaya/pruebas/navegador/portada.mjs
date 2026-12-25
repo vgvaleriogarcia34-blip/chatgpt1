@@ -20,9 +20,11 @@ try {
   });
   await T.paso('los planes salen de la plataforma, sin precios propios', async () => {
     await p.waitForSelector('#mlPlanes .ml-plan');
-    const n = await p.locator('#mlPlanes .ml-plan').count(); afirmar(n === 5, 'planes: ' + n);
+    // Los planes que incluyen el mapa: el plan Mapa societario, Consultora y Grupos (Profesional no lo incluye; Esencial ya no se ofrece)
+    const n = await p.locator('#mlPlanes .ml-plan').count(); afirmar(n === 3, 'planes: ' + n);
     const t = await p.textContent('#mlPlanes');
-    const precios = await p.evaluate(() => Object.keys(Atalaya.platform.PLANES).filter((k) => !Atalaya.platform.PLANES[k].aMedida).map((k) => Atalaya.platform.eur(Atalaya.platform.precio(k, 'mensual', 1).mes)));
+    afirmar(!/Profesional|Esencial/.test(t), 'solo los planes con el mapa');
+    const precios = await p.evaluate(() => Atalaya.platform.PLANES_MAPA.filter((k) => !Atalaya.platform.PLANES[k].aMedida).map((k) => Atalaya.platform.eur(Atalaya.platform.precio(k, 'mensual', 1).mes)));
     precios.forEach((x) => afirmar(t.includes(x), 'falta el precio ' + x));
     afirmar(t.includes('A medida'), 'Grupos va a medida');
     afirmar(t.includes('Precio a consultar'), 'el plan Mapa societario no publica precio');

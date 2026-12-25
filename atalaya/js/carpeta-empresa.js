@@ -5,7 +5,7 @@
  * Drive, recorrido, huellas y comparación con el registro).
  *
  * Dónde se guarda (por empresa, no por mundo): en los documentos del Mapa societario de la empresa (/api/mapa/<empresa>),
- * abiertos en todos los planes. «config/carpeta» es la conexión (la misma que usa la píldora del mapa: una sola carpeta) y
+ * abiertos en todos los planes (el resto del mapa, solo en los planes que lo incluyen). «config/carpeta» es la conexión (la misma que usa la píldora del mapa: una sola carpeta) y
  * «archivos/<id>» el registro de lo ya tratado, con su huella, su destino y su estado. Así cualquier mundo puede leerlos,
  * borrar la empresa borra su carpeta y «Descargar todos mis datos» la incluye.
  *
@@ -17,7 +17,8 @@
  *   transcripciones y actas de reunión → auditoría integral, Escucha (con «¿Quién es quién?»)
  *   otros documentos → documento de contexto del sistema estratégico
  *   lo demás → «No reconocido»
- * Lo que el plan no abre no se alimenta («No incluido en su plan») y no se apunta en el registro, para cuando cambie de plan.
+ * Lo que el plan no abre no se alimenta («No incluido en su plan»; en Profesional, también las escrituras, porque el Mapa
+ * societario está incluido desde Consultora) y no se apunta en el registro, para cuando cambie de plan.
  *
  * Cada página aporta lo que sabe hacer ella misma (manejar): la auditoría, las transcripciones; el sistema estratégico, su
  * Origen de datos con «Deshacer esta carga». En las demás páginas el sistema estratégico se usa sin verse (marco oculto) y
@@ -47,7 +48,8 @@
   const soloMapa = () => { const p = P(); return !!(p && p.soloMapa && p.soloMapa()); };
   // ¿El plan abre el mundo al que va este destino?
   function incluido(d) {
-    if (d === 'escritura') return true;
+    // Escrituras: al Mapa societario, incluido desde Consultora (y en Grupos, en el plan Mapa societario y en un mapa heredado)
+    if (d === 'escritura') return puede('mapa');
     if (soloMapa()) return false;
     if (d === 'cuentas') return true; // simulador en todos los planes completos
     if (d === 'transcripcion') return puede('intervencion');
@@ -289,7 +291,7 @@
   /* ---------- Ejecutar: cada archivo nuevo o modificado a su destino ---------- */
   async function clasificarIA(emp, it) {
     const prompt = `Clasifique este archivo de la carpeta de una empresa española. Responda SOLO JSON con la forma {"tipo": "..."}, donde tipo es uno de: escritura (otorgada ante notario, o estatutos), cuentas (balance, cuenta de resultados o cuentas anuales), listado (listado de ventas, compras, clientes, proveedores o stock), plantilla (lista de trabajadores), transcripcion (conversación con varias voces o acta de una reunión), documento (otro documento útil de la empresa: informe, plan, estudio) u otro.\nArchivo: ${it.ruta}\nComienzo del contenido:\n${String(it.texto || '').slice(0, 3000)}`;
-    const r = await P().api(ruta(emp, '/ia'), { method: 'POST', body: JSON.stringify({ prompt, json: true }) });
+    const r = await P().api(ruta(emp, '/ia'), { method: 'POST', body: JSON.stringify({ prompt, json: true, uso: 'carpeta' }) }); // «carpeta»: se admite aunque el plan no incluya el mapa
     const t = r && r.datos && r.datos.tipo;
     return ORDEN.includes(t) && t !== 'dudoso' ? t : null;
   }
@@ -308,7 +310,7 @@
     const vivos = plan.items.filter((it) => !it.error && !it.noIncluido);
     // 2. No reconocidos: se apuntan con su huella para no volver a mirarlos mientras no cambien
     vivos.filter((it) => !it.destino).forEach((it) => { reg(it, 'no-reconocido'); filas.push({ d: null, it, txt: 'No reconocido' }); });
-    plan.items.filter((it) => it.noIncluido).forEach((it) => filas.push({ d: 'noIncluido', it, txt: 'No incluido en su plan' }));
+    plan.items.filter((it) => it.noIncluido).forEach((it) => filas.push({ d: 'noIncluido', it, txt: it.destino === 'escritura' ? 'No incluido en su plan: el Mapa societario está incluido desde el plan Consultora' : 'No incluido en su plan' }));
     (plan.ignorados || []).forEach((r) => filas.push({ d: null, it: { ruta: r }, txt: 'No reconocido: Atalaya no lee este tipo de archivo' }));
     plan.items.filter((it) => it.error).forEach((it) => filas.push({ d: 'error', it, txt: it.error }));
     const antesDe = (it) => (it.previo ? (it.previo.estado === 'pendiente' ? it.previo.antes || null : it.previo) : null);
@@ -436,7 +438,7 @@
       if (!plan) { z.innerHTML = ''; return; }
       const G = grupos(plan), dud = (G.dudoso || []).length;
       (plan.ignorados || []).forEach((r) => (G.desconocido = G.desconocido || []).push({ ruta: r, destino: null }));
-      const fila = (k, L, extra) => `<div class="ce-fila${k === 'noIncluido' || k === 'desconocido' || k === 'error' ? ' ce-no' : ''}" data-destino="${k}"><div><b>${escH(k === 'noIncluido' ? 'No incluido en su plan' : k === 'desconocido' ? 'No reconocido' : k === 'error' ? 'No se han podido leer' : DEST(k).n)}</b> <span class="ce-n">${L.length}</span><br><span class="small muted">${escH(L.map((it) => it.ruta + (it.previo ? ' (modificado)' : '') + (k === 'noIncluido' ? ' → ' + DEST(it.destino).n.toLowerCase() : '')).join(', '))}</span></div><div class="small"><span class="ce-va">${escH(k === 'noIncluido' ? 'Su plan no abre ese mundo: no se carga' : k === 'desconocido' ? 'No se usa' : k === 'error' ? '' : DEST(k).va)}</span>${extra ? `<br><span class="muted">${escH(extra)}</span>` : ''}</div></div>`;
+      const fila = (k, L, extra) => `<div class="ce-fila${k === 'noIncluido' || k === 'desconocido' || k === 'error' ? ' ce-no' : ''}" data-destino="${k}"><div><b>${escH(k === 'noIncluido' ? 'No incluido en su plan' : k === 'desconocido' ? 'No reconocido' : k === 'error' ? 'No se han podido leer' : DEST(k).n)}</b> <span class="ce-n">${L.length}</span><br><span class="small muted">${escH(L.map((it) => it.ruta + (it.previo ? ' (modificado)' : '') + (k === 'noIncluido' ? ' → ' + DEST(it.destino).n.toLowerCase() : '')).join(', '))}</span></div><div class="small"><span class="ce-va">${escH(k === 'noIncluido' ? 'Su plan no abre ese mundo: no se carga' + (L.some((it) => it.destino === 'escritura') ? '. Las escrituras van al Mapa societario, incluido desde el plan Consultora' : '') : k === 'desconocido' ? 'No se usa' : k === 'error' ? '' : DEST(k).va)}</span>${extra ? `<br><span class="muted">${escH(extra)}</span>` : ''}</div></div>`;
       const filas = ORDEN.filter((k) => G[k]).map((k) => { const c = G[k].reduce((a, it) => a + costeDe(it), 0); return fila(k, G[k], (c ? `IA prevista: ${consultas(c)}${k === 'escritura' ? ' (2 por escritura con texto; de 3 a 6 si está escaneada), al leerlas en el mapa' : k === 'cuentas' ? ' como mucho, solo si un PDF no trae tabla' : ''}. ` : 'Sin IA. ') + (DEST(k).nota || '')); })
         .concat(['noIncluido', 'desconocido', 'error'].filter((k) => G[k]).map((k) => fila(k, G[k])));
       const pf = plan.pendFuera.reduce((a, x) => { a[x.destino] = (a[x.destino] || 0) + 1; return a; }, {});

@@ -1,6 +1,7 @@
 // Atalaya · pruebas del servidor: qué abre cada plan
 // Plan Mapa societario (solo el mapa: el resto de mundos rechazado en la API, también su IA), Grupos con todo lo de
-// Consultora, y Consultora, Esencial y Profesional como siempre. Cuentas y datos ficticios.
+// Consultora, Consultora y Profesional, y Esencial (ya no se ofrece; las cuentas que lo tienen siguen igual). El Mapa
+// societario, desde Consultora: Profesional sin mapa, no (ver servidor-oferta.test.mjs). Cuentas y datos ficticios.
 // Uso: node --test pruebas/servidor-planes.test.mjs
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -44,16 +45,22 @@ test('plan Mapa societario: alta con prueba y solo el mapa', async () => {
   assert.equal(g.status, 200, JSON.stringify(g.body));
 });
 
-test('plan Mapa societario: pasar a un plan completo conserva el mapa; volver al mapa solo en la prueba', async () => {
+test('plan Mapa societario: pasar a Consultora conserva el mapa; a Profesional lo guarda sin abrirlo; volver al mapa solo en la prueba', async () => {
   const c = cliente(S.url);
   await c.alta('mapa-sube@example.com', 'mapa');
   await c.api('/mapa/principal/d/sociedades/s9', 'PUT', { v: soc('s9') });
-  const r = await c.api('/me', 'PATCH', { plan: 'profesional' });
-  assert.equal(r.status, 200); assert.equal(r.body.user.plan, 'profesional');
-  assert.ok((await c.api('/mapa/principal')).body.docs['sociedades/s9'], 'el mapa se conserva');
+  const r = await c.api('/me', 'PATCH', { plan: 'consultora' });
+  assert.equal(r.status, 200); assert.equal(r.body.user.plan, 'consultora'); assert.equal(r.body.user.mapaIncluido, true);
+  assert.ok((await c.api('/mapa/principal')).body.docs['sociedades/s9'], 'el mapa se conserva en Consultora');
   assert.equal(await estado(c, 'simulador', sim), 200, 'ya puede usar el simulador');
-  // En la prueba puede volver al plan Mapa societario
+  // Profesional no incluye el mapa: sus datos se quedan guardados, pero no se abren
+  const p = await c.api('/me', 'PATCH', { plan: 'profesional' });
+  assert.equal(p.status, 200); assert.equal(p.body.user.mapaIncluido, false);
+  const cerrado = await c.api('/mapa/principal');
+  assert.equal(cerrado.status, 403); assert.match(cerrado.body.error, /desde el plan Consultora/);
+  // En la prueba puede volver al plan Mapa societario, y el mapa sigue ahí
   assert.equal((await c.api('/me', 'PATCH', { plan: 'mapa' })).body.user.plan, 'mapa');
+  assert.ok((await c.api('/mapa/principal')).body.docs['sociedades/s9'], 'el mapa vuelve a abrirse tal como estaba');
 });
 
 test('administración: concede el plan Mapa societario con cuota pactada', async () => {
@@ -93,17 +100,18 @@ test('Grupos incluye lo de Consultora: personas, auditoría integral, cuaderno, 
   assert.equal(inv.status, 200, JSON.stringify(inv.body));
 });
 
-test('Consultora, Profesional y Esencial como siempre', async () => {
+test('Consultora y Profesional; Esencial ya no se elige', async () => {
   const co = cliente(S.url); await co.alta('consultora-igual@example.com', 'consultora');
   for (const [k, v] of MUNDOS) assert.equal(await estado(co, k, v), 200, 'Consultora debería guardar ' + k);
   assert.equal((await co.api('/escucha', 'POST', { texto: 'Transcripción ficticia', forma: '{}' })).status, 200);
   const pr = cliente(S.url); await pr.alta('profesional-igual@example.com', 'profesional');
   for (const [k, v] of MUNDOS) assert.equal(await estado(pr, k, v), ['personas', 'intervencion', 'consultor', 'grupo'].includes(k) ? 403 : 200, 'Profesional · ' + k);
   assert.equal((await pr.api('/escucha', 'POST', { texto: 'x' })).status, 403);
-  assert.equal((await pr.api('/mapa/principal/d/sociedades/s', 'PUT', { v: soc('s') })).status, 200, 'el mapa, en todos los planes');
-  const es = cliente(S.url); await es.alta('esencial-igual@example.com', 'esencial');
-  for (const [k, v] of MUNDOS) assert.equal(await estado(es, k, v), ['estrategia', 'personas', 'intervencion', 'consultor', 'grupo'].includes(k) ? 403 : 200, 'Esencial · ' + k);
-  assert.equal((await es.api('/chat', 'POST', { messages: [{ role: 'user', content: 'hola' }], page: 'simulador' })).status, 200);
+  assert.equal((await pr.api('/mapa/principal/d/sociedades/s', 'PUT', { v: soc('s') })).status, 403, 'Profesional sin mapa: el mapa está incluido desde Consultora');
+  assert.equal((await co.api('/mapa/principal/d/sociedades/s', 'PUT', { v: soc('s') })).status, 200, 'Consultora, con mapa');
+  // Esencial ya no se ofrece: el alta en Esencial se rechaza (las cuentas que lo tienen, en servidor-oferta.test.mjs)
+  const es = cliente(S.url); const ae = await es.alta('esencial-igual@example.com', 'esencial');
+  assert.equal(ae.status, 400); assert.match(ae.body.error, /Esencial ya no se ofrece/);
   // Grupos no se elige al darse de alta
   const g = cliente(S.url); assert.equal((await g.alta('grupos-alta@example.com', 'grupos')).body.user.plan, 'profesional');
 });

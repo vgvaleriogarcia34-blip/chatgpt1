@@ -27,23 +27,25 @@ const T = pasos('Planes');
 try {
   /* ---------- Página del Mapa societario: planes y alta en el plan Mapa societario ---------- */
   const { ctx: cx1, pagina: p, errores } = await nuevaPagina(nav, S.url);
-  await T.paso('la página del mapa enseña el plan Mapa societario (precio a consultar) y los planes completos', async () => {
+  await T.paso('la página del mapa enseña el plan Mapa societario (precio a consultar) y los planes completos que incluyen el mapa', async () => {
     await p.goto('/mapa-societario.html'); await p.waitForSelector('#mlPlanes .ml-plan');
     const prim = p.locator('#mlPlanes .ml-plan').first();
     afirmar((await prim.getAttribute('data-plan-card')) === 'mapa', 'el primer plan no es el Mapa societario');
     const t = await prim.textContent();
     afirmar(t.includes('Precio a consultar') && t.includes('Probar 14 días'), t);
     afirmar(!/\d+\s?€/.test(t), 'el plan Mapa societario no debe tener precio publicado');
-    afirmar(await p.locator('#mlPlanes .ml-plan').count() === 5, 'faltan los planes completos');
+    // Consultora y Grupos (Profesional no incluye el mapa; Esencial ya no se ofrece)
+    afirmar(await p.locator('#mlPlanes .ml-plan').count() === 3, 'planes: ' + await p.locator('#mlPlanes .ml-plan').count());
     afirmar(/destino=mapa&plan=mapa/.test(await p.getAttribute('#ctaHero', 'href')), 'la llamada principal no da de alta en el plan Mapa');
     // La sección de planes entera (sin la barra fija de arriba, que la taparía en la captura)
     if (DEST) { await p.evaluate(() => { const t = document.querySelector('.ml-top'); if (t) t.style.visibility = 'hidden'; }); await p.locator('#planes').screenshot({ path: path.join(DEST, 'landing-precios-1440.png') }); await p.evaluate(() => { const t = document.querySelector('.ml-top'); if (t) t.style.visibility = ''; }); }
     await fotoMovil(nav, S.url, null, '/mapa-societario.html#planes', 'landing-precios-390', (m) => m.waitForSelector('#mlPlanes .ml-plan').then(() => m.evaluate(() => { const y = document.querySelector('#mlPlanes').getBoundingClientRect().top + scrollY - 90; scrollTo(0, y); })));
   });
-  await T.paso('la página de Atalaya mantiene sus planes (sin el Mapa societario suelto)', async () => {
+  await T.paso('la página de Atalaya: Profesional, Consultora y Grupos (sin el Mapa societario suelto ni Esencial)', async () => {
     await p.goto('/index.html'); await p.waitForSelector('#plans .plan');
-    afirmar(await p.locator('#plans .plan').count() === 4, 'planes: ' + await p.locator('#plans .plan').count());
-    afirmar(!(await p.textContent('#plans')).includes('Mapa societario'), 'el plan suelto no va en la página principal');
+    afirmar(await p.locator('#plans .plan').count() === 3, 'planes: ' + await p.locator('#plans .plan').count());
+    // Las tarjetas dicen si incluyen el mapa, pero el plan suelto no tiene tarjeta en la página principal
+    afirmar(!(await p.$$eval('#plans .plan h3', (xs) => xs.map((x) => x.textContent))).includes('Mapa societario'), 'el plan suelto no va en la página principal');
   });
   await T.paso('alta desde la página del mapa: cuenta en el plan Mapa societario y llegada al mapa', async () => {
     await p.goto('/mapa-societario.html'); await p.waitForSelector('#ctaHero');

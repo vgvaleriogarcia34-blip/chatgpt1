@@ -36,12 +36,25 @@ const PRUEBA_DIAS = 14;
    administración concede el acceso con la cuota pactada («Conceder acceso»), como Grupos. Si algún día tiene precio en
    Stripe, basta con STRIPE_PRECIO_MAPA_MENSUAL y STRIPE_PRECIO_MAPA_ANUAL (o «mapa-mensual» en STRIPE_PRECIOS). */
 const PLANES = ['mapa', 'esencial', 'profesional', 'consultora', 'grupos'];
-const PLANES_LIBRES = ['mapa', 'esencial', 'profesional', 'consultora']; // los que el cliente elige solo al darse de alta; Grupos lo concede la administración
+/* Los que el cliente elige solo (alta, cambio de plan, códigos de prueba, alta por el asistente); Grupos lo concede la
+   administración. Esencial ya no se ofrece: las cuentas que lo tienen siguen igual (su plan, su precio de Stripe, sus avisos
+   y su portal de pago), pero nadie puede darse de alta en él ni pasarse a él; solo la administración puede asignarlo. */
+const PLANES_LIBRES = ['mapa', 'profesional', 'consultora'];
+const PLANES_RETIRADOS = ['esencial'];
+const MSG_RETIRADO = 'El plan Esencial ya no se ofrece. Los planes disponibles son Profesional, Consultora y Grupos.';
 const ORDEN_PLAN = { mapa: 0, esencial: 1, profesional: 2, consultora: 3, grupos: 4 };
 const NOMBRE_PLAN = { mapa: 'Mapa societario', esencial: 'Esencial', profesional: 'Profesional', consultora: 'Consultora', grupos: 'Grupos' };
 // Plan Mapa societario: solo el mundo del mapa. Qué datos de cuenta puede guardar (el resto de mundos, no) y el aviso
 const CLAVES_PLAN_MAPA = ['empresas'];
-const MSG_PLAN_MAPA = 'Su plan Mapa societario incluye solo el Mapa societario. El resto de Atalaya 360° está en los planes Esencial, Profesional, Consultora y Grupos.';
+const MSG_PLAN_MAPA = 'Su plan Mapa societario incluye solo el Mapa societario. El resto de Atalaya 360° está en los planes Profesional, Consultora y Grupos.';
+/* Mapa societario: incluido en el plan Mapa societario (solo el mapa), en Consultora (todos los tramos) y en Grupos; también en
+   la cuenta de demostración. Profesional (y el antiguo Esencial) no lo incluyen, salvo las cuentas que ya tenían un mapa con
+   contenido el día del cambio (u.mapaHeredado, ver «Mapa heredado» más abajo): conservan el acceso a su mapa.
+   La carpeta de la empresa guarda su conexión y su registro bajo el mismo prefijo (config/carpeta y archivos/<id>): eso sigue
+   abierto en todos los planes, porque reparte documentos a los demás mundos. */
+const PLANES_CON_MAPA = ['mapa', 'consultora', 'grupos'];
+const MSG_SIN_MAPA = 'El Mapa societario está incluido desde el plan Consultora (también en Grupos y en el plan Mapa societario). Su plan actual no lo incluye.';
+const mapaIncluido = (u) => !!u && (!!u.demo || PLANES_CON_MAPA.includes(u.plan) || !!u.mapaHeredado);
 // Planes con las herramientas del consultor (personas y equipos, auditoría integral, cuaderno, test por enlace)
 const PLANES_CONSULTOR = ['consultora', 'grupos'];
 const PERIODOS = ['mensual', 'anual'];
@@ -153,7 +166,7 @@ function cargarJson() {
 
 /* --- SQLite: esquema con migraciones numeradas (PRAGMA user_version) --- */
 const COLS = { // tabla → registros [clave, valor] de la base en memoria
-  meta: (d) => ['admin', 'adminEnv', 'adminTotp', 'adminAcceso', 'admin2faReset', 'sesionesHash', 'hubspot', 'codigosPrueba', 'iaCostes'].filter((k) => d[k] != null).map((k) => [k, d[k]]),
+  meta: (d) => ['admin', 'adminEnv', 'adminTotp', 'adminAcceso', 'admin2faReset', 'sesionesHash', 'hubspot', 'codigosPrueba', 'iaCostes', 'migraciones'].filter((k) => d[k] != null).map((k) => [k, d[k]]),
   usuarios: (d) => d.users.map((u) => [u.id, u]),
   sesiones: (d) => Object.entries(d.sessions),
   sesiones_admin: (d) => Object.entries(d.adminSessions),
@@ -324,6 +337,8 @@ const D = sql ? {
   tamanos: (c) => Object.fromEntries(stmt('SELECT clave, bytes FROM datos WHERE cuenta = ?').all(c).map((r) => [r.clave, r.bytes])),
   borrarCuenta: (c) => { stmt('DELETE FROM datos WHERE cuenta = ?').run(c); stmt('DELETE FROM mercado WHERE cuenta = ?').run(c); },
   // Claves que empiezan por un prefijo (documentos del mapa societario: «mapa/<empresa>/…»), con su tamaño
+  // Solo las claves (sin leer los valores): para saber qué hay sin cargarlo
+  claves: (c, p) => stmt('SELECT clave FROM datos WHERE cuenta = ? AND clave >= ? AND clave < ?').all(c, p, p + '\uffff').map((r) => r.clave),
   prefijo: (c, p) => stmt('SELECT clave, v, bytes FROM datos WHERE cuenta = ? AND clave >= ? AND clave < ? ORDER BY clave').all(c, p, p + '\uffff').map((r) => ({ clave: r.clave, v: JSON.parse(r.v), bytes: r.bytes })),
   borrarPrefijo: (c, p) => { rotarCopias(); stmt('DELETE FROM datos WHERE cuenta = ? AND clave >= ? AND clave < ?').run(c, p, p + '\uffff'); },
   mercado: (c) => { const r = stmt('SELECT v FROM mercado WHERE cuenta = ?').get(c); return r ? JSON.parse(r.v) : null; },
@@ -337,11 +352,36 @@ const D = sql ? {
     return tamanos.get(c);
   },
   borrarCuenta: (c) => { delete db.data[c]; delete db.mercado[c]; tamanos.delete(c); save(); },
+  claves: (c, p) => Object.keys(db.data[c] || {}).filter((k) => k.startsWith(p)),
   prefijo: (c, p) => Object.keys(db.data[c] || {}).filter((k) => k.startsWith(p)).sort().map((k) => ({ clave: k, v: db.data[c][k], bytes: D.tamanos(c)[k] || 0 })),
   borrarPrefijo: (c, p) => { Object.keys(db.data[c] || {}).filter((k) => k.startsWith(p)).forEach((k) => { delete db.data[c][k]; delete D.tamanos(c)[k]; }); save(); },
   mercado: (c) => db.mercado[c] || null,
   setMercado: (c, a) => { db.mercado[c] = a; save(); }
 };
+
+/* --- Mapa heredado (cambio de oferta: el Mapa societario pasa a estar incluido desde Consultora) ---
+   Una sola vez, al primer arranque con este cambio: cada cuenta Profesional o Esencial (sin contar la demostración) que ya
+   tenía un mapa con contenido (cualquier documento «mapa/<empresa>/…» que no sea de la carpeta de la empresa: config y
+   archivos) queda marcada con u.mapaHeredado y conserva el acceso a su mapa, aunque su plan ya no lo incluya. Las cuentas que
+   no tenían mapa ese día, y las que bajen después a Profesional desde un plan con mapa, no lo heredan: sus datos del mapa se
+   conservan guardados y vuelven a abrirse si pasan a Consultora, Grupos o al plan Mapa societario.
+   La marca db.migraciones.mapaDesdeConsultora guarda la fecha y cuántas cuentas lo heredaron (y se anota en el registro). */
+const MAPA_CARPETA = ['config', 'archivos']; // colecciones de la carpeta de la empresa: no son un mapa
+const empresasConMapa = (id) => [...new Set(D.claves(id, 'mapa/').map((k) => k.split('/')).filter((p) => p.length >= 3 && !MAPA_CARPETA.includes(p[2])).map((p) => p[1]))];
+{
+  db.migraciones = db.migraciones && typeof db.migraciones === 'object' ? db.migraciones : {};
+  if (!db.migraciones.mapaDesdeConsultora) {
+    const heredan = [];
+    db.users.forEach((u) => {
+      if (u.demo || u.mapaHeredado || !['profesional', 'esencial'].includes(u.plan)) return;
+      const emp = empresasConMapa(u.id);
+      if (emp.length) { u.mapaHeredado = { fecha: now(), plan: u.plan, empresas: emp }; heredan.push(u.plan); }
+    });
+    db.migraciones.mapaDesdeConsultora = { fecha: now(), cuentas: heredan.length, profesional: heredan.filter((x) => x === 'profesional').length, esencial: heredan.filter((x) => x === 'esencial').length };
+    saveNow();
+    console.log(`Mapa societario desde Consultora: ${heredan.length} cuentas Profesional o Esencial con mapa lo conservan (mapa heredado).`);
+  }
+}
 
 /* --- Registro de actividad: quién, qué, cuándo, sobre qué cuenta, antes y después --- */
 const ACTIVIDAD_DIAS = num('ACTIVIDAD_DIAS', 730);
@@ -414,7 +454,7 @@ const sha = (t) => crypto.createHash('sha256').update(t).digest('hex');
 const safeEq = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a, 'hex'), Buffer.from(b, 'hex'));
 // Lo que sale de una cuenta hacia el navegador: nunca la contraseña ni el secreto del segundo factor
 // La cobertura de IA (tope y nota internos) solo la ve la administración: a la cuenta le llega si está activa
-const pub = (u) => { if (!u) return null; const { hash, salt, totp, iaCubierta, ...rest } = u; return Object.assign(rest, iaCubierta && iaCubierta.activa && !u.demo ? { iaCubierta: { activa: true } } : {}, { dosPasos: !!(totp && totp.activo), requiereTarjeta: pideTarjeta(u) }, PLANES_VARIAS.includes(u.plan) ? { iaEmpresaLimite: { mes: iaEmpresaMesDe(u), dia: IA_DIARIA_EMPRESA } } : {}); };
+const pub = (u) => { if (!u) return null; const { hash, salt, totp, iaCubierta, ...rest } = u; return Object.assign(rest, iaCubierta && iaCubierta.activa && !u.demo ? { iaCubierta: { activa: true } } : {}, { dosPasos: !!(totp && totp.activo), requiereTarjeta: pideTarjeta(u), mapaIncluido: mapaIncluido(u) }, PLANES_VARIAS.includes(u.plan) ? { iaEmpresaLimite: { mes: iaEmpresaMesDe(u), dia: IA_DIARIA_EMPRESA } } : {}); };
 const emailOk = (e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e);
 function access(u) {
   if (!u) return { ok: false, motivo: 'sin-sesion' };
@@ -1279,7 +1319,7 @@ const IA_DEMO_EUR_DIA = num('IA_DEMO_EUR_DIA', 1.5);
 const MSG_IA_DEMO = 'Por hoy se ha alcanzado el uso de IA previsto para la demostración. Vuelve a estar disponible mañana.';
 // Qué funciones de IA abre cada plan (como P.puede en js/platform.js); null = todos los planes
 const IA_PLAN = {
-  chat: null, extract: null, mapa: null, // el mapa societario, en todos los planes (en el plan Mapa societario, solo el mapa: ver conIA)
+  chat: null, extract: null, mapa: null, // el mapa societario: lo comprueban sus rutas (mapaIncluido; en el plan Mapa societario, solo el mapa: ver conIA)
   escucha: { planes: PLANES_CONSULTOR, msg: 'La lectura con IA de la auditoría integral está incluida en los planes Consultora y Grupos.' },
   mercado: { planes: ['profesional', 'consultora', 'grupos'], msg: 'El agente de mercado forma parte del sistema estratégico, incluido desde el plan Profesional.' }
 };
@@ -1502,6 +1542,7 @@ route('POST', /^\/api\/register$/, async (req, res, body) => {
   const email = String(body.email || '').trim().toLowerCase();
   if (!emailOk(email) || email.length > 160) throw fallo(400, 'Correo no válido');
   if (String(body.password || '').length < 8) throw fallo(400, 'La contraseña debe tener al menos 8 caracteres');
+  if (PLANES_RETIRADOS.includes(body.plan)) throw fallo(400, MSG_RETIRADO, { planRetirado: true });
   if (db.users.some((u) => u.email === email)) throw fallo(409, 'Ya hay una cuenta con ese correo');
   // Código de prueba (opcional; ver «Códigos de prueba»). Solo en el alta: nunca se aplica a una cuenta que ya existe. Si no vale,
   // el mensaje es el mismo sea cual sea el motivo, y cada fallo cuenta para el límite por IP. Desde aquí hasta guardar la cuenta no
@@ -1516,7 +1557,8 @@ route('POST', /^\/api\/register$/, async (req, res, body) => {
     estado: 'prueba', pagado: false, venceAcceso: null, alta: now(), ultimoAcceso: now(), sesiones: 1, uso: {}, pagos: [], salt, hash: hashPw(String(body.password), salt)
   };
   // Con código: el plan y los días son los del código, sin tarjeta mientras dure (ver pideTarjeta y pruebaCheckout)
-  if (cod) { cod.usos = (cod.usos || 0) + 1; Object.assign(u, { plan: cod.plan, venceAcceso: new Date(Date.now() + cod.dias * 864e5).toISOString(), pruebaCodigo: { codigo: cod.codigo, dias: cod.dias } }); }
+  // Un código antiguo del plan Esencial (ya no se ofrece) da la prueba en Profesional
+  if (cod) { cod.usos = (cod.usos || 0) + 1; Object.assign(u, { plan: PLANES_RETIRADOS.includes(cod.plan) ? 'profesional' : cod.plan, venceAcceso: new Date(Date.now() + cod.dias * 864e5).toISOString(), pruebaCodigo: { codigo: cod.codigo, dias: cod.dias } }); }
   db.users.push(u); save(); startSession(res, u);
   const pruebaTxt = cod ? `Prueba de ${cod.dias} días sin tarjeta con el código ${cod.codigo}.` : `Prueba de ${PRUEBA_DIAS} días.`;
   anotarActividad(req, 'cuenta.alta', u, Object.assign({ quien: 'cliente', despues: Object.assign({ plan: u.plan, periodo: u.periodo }, cod ? { pruebaCodigo: u.pruebaCodigo, venceAcceso: u.venceAcceso } : {}) }, cod ? { nota: `Alta con el código de prueba ${cod.codigo}` } : {}));
@@ -1553,7 +1595,7 @@ route('POST', /^\/api\/logout$/, async (req, res) => {
 
 route('GET', /^\/api\/me$/, async (req, res, body, u) => ({ user: pub(u) }), { noAccess: true });
 /* Cambio de plan por el propio cliente:
-   - sin pagar (prueba o pendiente de activar): libre entre Esencial, Profesional y Consultora;
+   - sin pagar (prueba o pendiente de activar): libre entre Profesional, Consultora y el plan Mapa societario (Esencial ya no se ofrece);
    - con el acceso pagado: bajar se aplica al momento; subir queda como «planPendiente» hasta que la administración lo confirma
      (al cambiar el plan en el gestor de usuarios), porque cambia la cuota;
    - Grupos solo lo concede la administración. */
@@ -1565,6 +1607,8 @@ route('PATCH', /^\/api\/me$/, async (req, res, body, u) => {
   if (PLANES.includes(body.plan) && body.plan !== u.plan) {
     const nuevo = body.plan;
     if (nuevo === 'grupos') throw fallo(403, 'El plan Grupos se contrata a medida: pida la propuesta con «Contactar con nuestro equipo».');
+    // Esencial ya no se ofrece: nadie pasa a él (quien ya lo tiene lo conserva y puede cambiar su forma de pago)
+    if (PLANES_RETIRADOS.includes(nuevo)) throw fallo(403, MSG_RETIRADO, { planRetirado: true });
     // Al plan Mapa societario se pasa en la prueba; con el acceso pagado, su cuota la pacta nuestro equipo
     if (nuevo === 'mapa' && u.pagado) throw fallo(403, 'El plan Mapa societario se activa con nuestro equipo: pídalo con «Contactar con nuestro equipo».');
     // Bajar a un plan con menos empresas exige borrar antes las que sobran
@@ -2033,6 +2077,9 @@ function mapaRuta(ruta) {
   return p.join('/');
 }
 const mapaLeerAcceso = (u) => { if (access(u).motivo === 'bloqueado') throw fallo(402, 'Su acceso está suspendido'); };
+// El mapa en sí, solo si el plan lo incluye (mapaIncluido); la carpeta de la empresa (config/carpeta y archivos/<id>), en todos
+const mapaDeCarpeta = (ruta) => ruta === 'config/carpeta' || String(ruta).split('/')[0] === 'archivos';
+const mapaPlan = (u) => { if (!mapaIncluido(u)) throw fallo(403, MSG_SIN_MAPA, { sinMapa: true }); };
 // Escribe varios documentos de una empresa de una vez (null borra), con los límites comprobados antes de tocar nada
 function mapaEscribir(u, emp, docs) {
   const pref = mapaPref(emp), t = D.tamanos(u.id), entradas = Object.entries(docs);
@@ -2083,31 +2130,42 @@ route('GET', /^\/api\/mapa$/, async (req, res, body, u) => {
   return { empresas: n, carpetas };
 }, { noAccess: true });
 route('GET', /^\/api\/mapa\/([\w-]{1,40})$/, async (req, res, body, u, m) => {
-  mapaLeerAcceso(u); const emp = mapaEmpresa(u, m[1]), pref = mapaPref(emp), docs = {}; let bytes = 0, n = 0;
+  mapaLeerAcceso(u); mapaPlan(u); const emp = mapaEmpresa(u, m[1]), pref = mapaPref(emp), docs = {}; let bytes = 0, n = 0;
   for (const r of D.prefijo(u.id, pref)) { bytes += r.bytes; n++; const ruta = r.clave.slice(pref.length); if (!MAPA_SOLO_ESCRITURA.includes(ruta.split('/')[0])) docs[ruta] = r.v; }
   return { docs, bytes, documentos: n, limite: MAPA_MAX_EMPRESA, cuota: mapaCuota(u, emp) };
 }, { noAccess: true });
+// Copia de los datos («Descargar todos mis datos»): el mapa guardado se entrega siempre, aunque el plan ya no lo abra (una
+// cuenta que bajó a Profesional conserva y puede llevarse lo suyo). Solo lectura; lo mismo que la carga del mapa
+route('GET', /^\/api\/mapa\/([\w-]{1,40})\/copia$/, async (req, res, body, u, m) => {
+  mapaLeerAcceso(u); const emp = mapaEmpresa(u, m[1]), pref = mapaPref(emp), docs = {};
+  for (const r of D.prefijo(u.id, pref)) { const ruta = r.clave.slice(pref.length); if (!MAPA_SOLO_ESCRITURA.includes(ruta.split('/')[0])) docs[ruta] = r.v; }
+  return { docs };
+}, { noAccess: true });
 route('GET', /^\/api\/mapa\/([\w-]{1,40})\/d\/([\w-]{1,40}\/[\w.-]{1,120})$/, async (req, res, body, u, m) => {
-  mapaLeerAcceso(u); const emp = mapaEmpresa(u, m[1]); return { v: D.get(u.id, mapaPref(emp) + mapaRuta(m[2])) };
+  mapaLeerAcceso(u); if (!mapaDeCarpeta(m[2])) mapaPlan(u); const emp = mapaEmpresa(u, m[1]); return { v: D.get(u.id, mapaPref(emp) + mapaRuta(m[2])) };
 }, { noAccess: true });
 // Una colección entera de una empresa (la carpeta de la empresa lee así su registro, «archivos», sin cargar todo el mapa)
 route('GET', /^\/api\/mapa\/([\w-]{1,40})\/c\/([\w-]{1,40})$/, async (req, res, body, u, m) => {
-  mapaLeerAcceso(u); const emp = mapaEmpresa(u, m[1]);
+  mapaLeerAcceso(u); if (m[2] !== 'archivos') mapaPlan(u); const emp = mapaEmpresa(u, m[1]);
   if (!MAPA_COLS.includes(m[2]) || MAPA_SOLO_ESCRITURA.includes(m[2])) throw fallo(400, 'Colección no válida');
   const pref = mapaPref(emp) + m[2] + '/', docs = {};
   for (const r of D.prefijo(u.id, pref)) docs[r.clave.slice(pref.length)] = r.v;
   return { docs };
 }, { noAccess: true });
 route('PUT', /^\/api\/mapa\/([\w-]{1,40})\/d\/([\w-]{1,40}\/[\w.-]{1,120})$/, async (req, res, body, u, m) => {
+  if (!mapaDeCarpeta(m[2])) mapaPlan(u);
   const emp = mapaEmpresa(u, m[1]); return mapaEscribir(u, emp, { [m[2]]: body === null ? null : body && body.v !== undefined ? body.v : null });
 });
 route('DELETE', /^\/api\/mapa\/([\w-]{1,40})\/d\/([\w-]{1,40}\/[\w.-]{1,120})$/, async (req, res, body, u, m) => {
+  if (!mapaDeCarpeta(m[2])) mapaPlan(u);
   const emp = mapaEmpresa(u, m[1]); return mapaEscribir(u, emp, { [m[2]]: null });
 });
 // Varios documentos a la vez (todo o nada): cargar un ejemplo, importar una copia
 route('POST', /^\/api\/mapa\/([\w-]{1,40})\/lote$/, async (req, res, body, u, m) => {
   const emp = mapaEmpresa(u, m[1]), docs = body && body.docs && typeof body.docs === 'object' && !Array.isArray(body.docs) ? body.docs : null;
   if (!docs || Object.keys(docs).length > 2000) throw fallo(400, 'Lote no válido');
+  // Sin el mapa en el plan, solo el registro de la carpeta de la empresa
+  if (!mapaIncluido(u) && (body.reemplazar || !Object.keys(docs).every(mapaDeCarpeta))) mapaPlan(u);
   if (body.reemplazar) { const pref = mapaPref(emp); D.prefijo(u.id, pref).forEach((r) => { const k = r.clave.slice(pref.length); if (!(k in docs)) docs[k] = null; }); }
   return mapaEscribir(u, emp, docs);
 }, { maxBody: num('MAPA_MAX_EMPRESA_MB', 12) * 1024 * 1024 + 65536 });
@@ -2122,6 +2180,8 @@ const MAPA_LECTURA = { escrituras: num('MAPA_LECTURAS_A_LA_VEZ', 3), consultas: 
 route('GET', /^\/api\/mapa\/([\w-]{1,40})\/ia$/, async (req, res, body, u, m) => ({ cuota: mapaCuota(u, mapaEmpresa(u, m[1])), ia: !!(await claude()), lectura: MAPA_LECTURA }), { noAccess: true });
 route('POST', /^\/api\/mapa\/([\w-]{1,40})\/ia$/, async (req, res, body, u, m) => {
   const emp = mapaEmpresa(u, m[1]);
+  // Sin el mapa en el plan, solo la clasificación de un archivo dudoso de la carpeta de la empresa (texto, sin imágenes)
+  if (!mapaIncluido(u) && !(body.uso === 'carpeta' && !Array.isArray(body.messages) && !(Array.isArray(body.images) && body.images.length) && body.tier !== 'complex' && String(body.prompt || '').length <= 12000)) mapaPlan(u);
   // La cuota por empresa de Consultora y Grupos se apunta a la empresa del mapa
   req.headers['x-atalaya-empresa'] = emp;
   const complejo = body.tier === 'complex', json = !!body.json;
@@ -2613,7 +2673,7 @@ route('POST', /^\/api\/admin\/codigos$/, async (req, res, body) => {
   if (k.length < 8) throw fallo(400, 'El código debe tener al menos 8 letras o números, para que no se pueda adivinar.');
   if (codigoDe(k)) throw fallo(409, 'Ya hay un código igual (sin contar mayúsculas ni guiones). Elija otro.');
   const plan = body.plan ? String(body.plan) : 'profesional';
-  if (!PLANES_LIBRES.includes(plan)) throw fallo(400, 'Plan no válido. El plan Grupos se prepara a medida y no admite códigos de prueba.');
+  if (!PLANES_LIBRES.includes(plan)) throw fallo(400, PLANES_RETIRADOS.includes(plan) ? MSG_RETIRADO : 'Plan no válido. El plan Grupos se prepara a medida y no admite códigos de prueba.');
   const entero = (v, def) => (v === undefined || v === null || v === '' ? def : Number(v));
   const dias = entero(body.dias, PRUEBA_DIAS), usosMax = entero(body.usosMax, 1);
   if (!Number.isInteger(dias) || dias < 1 || dias > CODIGO_DIAS_MAX) throw fallo(400, `Indique entre 1 y ${CODIGO_DIAS_MAX} días de prueba.`);

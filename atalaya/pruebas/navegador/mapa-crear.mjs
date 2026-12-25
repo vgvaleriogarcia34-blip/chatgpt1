@@ -78,7 +78,7 @@ async function huella(p) {
 async function preparar(p, correo) {
   // Reintentos y espera al servidor cortos para la prueba (en la aplicación: 0,5 + 1,5 + 3,5 + 7 s y hasta 90 s)
   await p.addInitScript(() => { window.A360_ESPERAS_RED = [60, 120, 240]; window.A360_ESPERA_SERVIDOR = 1500; window.A360_ESPERAS_IA = [60, 120]; });
-  await alta(p, correo);
+  await alta(p, correo, 'mapa');
   await p.goto('/mapa.html');
   await p.waitForSelector('#vacioPasoGrupo', { timeout: 15000 });
   await p.fill('#vacioGrupo', 'Grupo Cierzo (prueba)');
@@ -237,7 +237,7 @@ try {
   // ---------- Lectura por partes: el encabezamiento manda, sin socios repetidos ni páginas que no existen ----------
   const { pagina: m, errores: errM } = await nuevaPagina(nav, S.url);
   await T.paso('lectura por partes: fecha y protocolo de la primera parte, socios sin repetir y sin páginas inexistentes', async () => {
-    await alta(m, 'crear-larga@example.com');
+    await alta(m, 'crear-larga@example.com', 'mapa');
     await m.goto('/mapa.html');
     await m.waitForSelector('#vacio:not([hidden])', { timeout: 15000 });
     const [fc] = await Promise.all([m.waitForEvent('filechooser'), m.click('#vacioSubir')]);

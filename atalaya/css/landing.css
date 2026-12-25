@@ -180,11 +180,13 @@
 }
 @media (prefers-reduced-motion: reduce) { .tilt, .lp-light, .magnetic { transition: none; } }
 
-/* Planes: pago mensual o anual, cuatro planes y tramos del plan Grupos */
+/* Planes: pago mensual o anual; Profesional, Consultora (por tramos) y Grupos (a medida) */
 .lp-per { margin: 18px 0 0; width: fit-content; }
 .lp-per b { color: #9fe3b0; font-weight: 600; }
 #planes .plans { grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); }
 .plan .plan-para { margin: -4px 0 0; }
+.plan .plan-mapa { margin: 0; font-size: var(--t-xs); font-weight: 600; color: var(--gold-soft); }
+.plan .plan-mapa[data-plan-mapa="no"] { font-weight: 400; color: var(--muted); }
 .plan .price small { color: var(--muted); margin-right: 6px; font-size: var(--t-xs); }
 .plan .plan-bill { margin: -6px 0 0; color: #9fe3b0; min-height: 1.2em; }
 .plan.grp { border-color: var(--line-strong); background: linear-gradient(165deg, rgba(35, 41, 57, 0.9), rgba(13, 15, 21, 0.9)); }

@@ -1,6 +1,8 @@
 // Atalaya · pruebas del servidor: Mapa societario (/api/mapa)
 // Aislamiento entre cuentas y entre empresas, tamaño máximo, cuota de IA (también la de la demostración) y la llamada a la
 // IA con la API de Anthropic simulada. Uso: node --test pruebas/servidor-mapa.test.mjs
+// Las cuentas son del plan Mapa societario (una empresa y la misma cuota de IA que tenía Profesional): desde el cambio de
+// oferta, Profesional ya no incluye el mapa.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { arrancarServidor, cliente, CLAVE_DEMO, CORREO_DEMO } from './util/servidor.mjs';
@@ -19,8 +21,8 @@ test('sin sesión no se lee ni se escribe nada', async () => {
 
 test('cada cuenta solo ve su mapa (aislamiento entre cuentas)', async () => {
   const a = cliente(S.url), b = cliente(S.url);
-  assert.equal((await a.alta('cuenta-a@example.com')).status, 200);
-  assert.equal((await b.alta('cuenta-b@example.com')).status, 200);
+  assert.equal((await a.alta('cuenta-a@example.com', 'mapa')).status, 200);
+  assert.equal((await b.alta('cuenta-b@example.com', 'mapa')).status, 200);
   assert.equal((await a.api('/mapa/principal/d/sociedades/s1', 'PUT', { v: soc('s1') })).status, 200);
   const la = await a.api('/mapa/principal');
   assert.equal(la.status, 200);
@@ -35,7 +37,7 @@ test('cada cuenta solo ve su mapa (aislamiento entre cuentas)', async () => {
 });
 
 test('solo empresas del registro de la cuenta, nunca la empresa modelo, y rutas válidas', async () => {
-  const c = cliente(S.url); await c.alta('cuenta-c@example.com');
+  const c = cliente(S.url); await c.alta('cuenta-c@example.com', 'mapa');
   assert.equal((await c.api('/mapa/otraempresa/d/sociedades/x', 'PUT', { v: soc('x') })).status, 403);
   assert.equal((await c.api('/mapa/otraempresa')).status, 403);
   assert.equal((await c.api('/mapa/modelo')).status, 400);
@@ -55,7 +57,7 @@ test('solo empresas del registro de la cuenta, nunca la empresa modelo, y rutas 
 });
 
 test('tamaño máximo por documento, por empresa y número de documentos', async () => {
-  const c = cliente(S.url); await c.alta('cuenta-e@example.com');
+  const c = cliente(S.url); await c.alta('cuenta-e@example.com', 'mapa');
   const grande = { id: 'g', texto: 'x'.repeat(9 * 1024) };
   const r = await c.api('/mapa/principal/d/markdown/g', 'PUT', { v: grande });
   assert.equal(r.status, 413); assert.match(r.body.error, /máximo/);
@@ -65,14 +67,14 @@ test('tamaño máximo por documento, por empresa y número de documentos', async
   assert.equal(ultimo.status, 413, 'se para al llegar al máximo de la empresa');
   // El lote es todo o nada
   const lote = Object.fromEntries(Array.from({ length: 50 }, (_, i) => ['riesgos/r' + i, { id: 'r' + i }]));
-  const c2 = cliente(S.url); await c2.alta('cuenta-f@example.com');
+  const c2 = cliente(S.url); await c2.alta('cuenta-f@example.com', 'mapa');
   assert.equal((await c2.api('/mapa/principal/lote', 'POST', { docs: lote })).status, 413);
   assert.equal(Object.keys((await c2.api('/mapa/principal')).body.docs).filter((k) => k.startsWith('riesgos/')).length, 0);
   assert.equal((await c2.api('/mapa/principal/lote', 'POST', { docs: { 'sociedades/a': soc('a'), 'personas/p': { id: 'p', nombre: 'Persona' } } })).status, 200);
 });
 
 test('IA del mapa: llamada simulada, imágenes, JSON y cuota', async () => {
-  const c = cliente(S.url); await c.alta('cuenta-g@example.com');
+  const c = cliente(S.url); await c.alta('cuenta-g@example.com', 'mapa');
   const q0 = await c.api('/mapa/principal/ia');
   assert.equal(q0.status, 200); assert.equal(q0.body.ia, true); assert.equal(q0.body.cuota.cuenta.limite, 6);
   // Lectura de una escritura con texto: JSON, peso 2 (lectura a fondo)

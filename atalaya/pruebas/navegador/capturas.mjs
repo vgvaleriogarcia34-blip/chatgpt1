@@ -25,7 +25,7 @@ try {
     await p.click('#tabs [data-v=riesgos]'); await espera(400); await foto(p, `riesgos-demo-${k}`);
     // Propuesta de una escritura (cuenta nueva, IA simulada)
     const { pagina: q } = await nuevaPagina(nav, S.url, o);
-    await alta(q, `capturas-${k}@example.com`);
+    await alta(q, `capturas-${k}@example.com`, 'mapa');
     await q.goto('/mapa.html'); await q.waitForSelector('#vacioSubir');
     await foto(q, `mapa-vacio-${k}`);
     const [fc] = await Promise.all([q.waitForEvent('filechooser'), q.click('#vacioSubir')]);

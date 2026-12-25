@@ -59,7 +59,7 @@ const sinScroll = async (p, donde) => {
 };
 try {
   const { pagina: p, errores } = await nuevaPagina(nav, S.url);
-  await alta(p, 'escrituras-ribera@example.com');
+  await alta(p, 'escrituras-ribera@example.com', 'mapa');
 
   await T.paso('el mapa vacío pide el nombre del grupo y lo pone en el título', async () => {
     await p.goto('/mapa.html');
@@ -284,7 +284,7 @@ try {
     afirmar((await q.textContent('#account .emp-menu .acc-head b')) === 'Grupo / cliente', 'cabecera del menú del selector');
     await ctx.close();
     const { pagina: m, ctx: c2 } = await nuevaPagina(nav, S.url, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-    await alta(m, 'escrituras-vacio-390@example.com');
+    await alta(m, 'escrituras-vacio-390@example.com', 'mapa');
     await m.goto('/mapa.html'); await m.waitForSelector('#vacioPasoGrupo', { timeout: 15000 });
     afirmar((await m.evaluate(() => document.documentElement.scrollWidth)) <= 390, 'mapa vacío a 390 px con desplazamiento');
     await capt(m, 'grupo-nombre-390.png');
@@ -319,7 +319,7 @@ const S2 = await arrancarServidor({ ANTHROPIC_BASE_URL: IA.url, IA_DIARIA_PRUEBA
 const nav2 = await abrirNavegador();
 try {
   const { pagina: p, errores } = await nuevaPagina(nav2, S2.url);
-  await alta(p, 'escrituras-larga@example.com');
+  await alta(p, 'escrituras-larga@example.com', 'mapa');
   await T.paso('escritura larga: guarda la página citada y las primeras que caben, sin pasar del límite de la empresa', async () => {
     tabla.__espera = 0;
     await p.goto('/mapa.html'); await p.waitForSelector('#vacio:not([hidden])', { timeout: 15000 });

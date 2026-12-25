@@ -2,6 +2,7 @@
 // la API (simulada, sin red ni clave): streaming, reintentos de lo pasajero sin cobrar dos veces, respuesta cortada,
 // texto alrededor del JSON, respuesta sin JSON, rechazo, flujo callado, misma consulta repetida (clave), respuesta con
 // latido y la línea del registro del servidor por cada fallo. La cuota de Atalaya (429) sigue igual: nunca se reintenta.
+// Cuentas del plan Mapa societario (Profesional ya no incluye el mapa; la cuota de IA es la misma).
 // Uso: node --test pruebas/servidor-mapa-lectura.test.mjs
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +12,7 @@ let S, c;
 const PROMPT = 'Eres analista societario. Lee estas páginas de una escritura notarial española y devuelve SOLO un objeto JSON. Archivo: prueba.pdf.\n';
 before(async () => {
   S = await arrancarServidor({ IA_DIARIA_PRUEBA: '300', MAPA_IA_ESPERAS_MS: '30,60', MAPA_IA_SILENCIO_S: '1', MAPA_IA_LATIDO_MS: '300' });
-  c = cliente(S.url); await c.alta('lectura-servidor@example.com');
+  c = cliente(S.url); await c.alta('lectura-servidor@example.com', 'mapa');
 });
 after(async () => { if (S) await S.parar(); });
 
@@ -155,7 +156,7 @@ test('respuesta con latido: si tarda, llega 200 con espacios delante y el JSON; 
 });
 
 test('la cuota de Atalaya agotada sigue siendo un 429 de verdad (también con latido) y no llama a la IA', async () => {
-  const d = cliente(S.url); await d.alta('lectura-cuota@example.com');
+  const d = cliente(S.url); await d.alta('lectura-cuota@example.com', 'mapa');
   // 300 de cuota (y los créditos de regalo, si los hay): se llena con consultas de peso 6 (lectura con 20 imágenes)
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
   const imgs = Array.from({ length: 20 }, () => ({ media_type: 'image/png', data: png }));

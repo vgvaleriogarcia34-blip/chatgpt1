@@ -12,7 +12,7 @@ const nav = await abrirNavegador();
 const T = pasos('Mapa societario');
 try {
   const { pagina: p, errores } = await nuevaPagina(nav, S.url);
-  await alta(p, 'mapa-flujo@example.com');
+  await alta(p, 'mapa-flujo@example.com', 'mapa');
 
   await T.paso('el mapa de una empresa nueva empieza vacío', async () => {
     await p.goto('/mapa.html');
@@ -90,7 +90,7 @@ try {
 
   await T.paso('otra cuenta no ve este mapa', async () => {
     const { pagina: q } = await nuevaPagina(nav, S.url);
-    await alta(q, 'mapa-otra@example.com');
+    await alta(q, 'mapa-otra@example.com', 'mapa');
     await q.goto('/mapa.html');
     await q.waitForSelector('#vacio:not([hidden])', { timeout: 15000 });
     afirmar(!(await q.content()).includes('Fictaria'), 'la otra cuenta ve datos ajenos');
