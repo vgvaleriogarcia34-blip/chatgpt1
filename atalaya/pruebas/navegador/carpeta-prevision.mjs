@@ -12,7 +12,7 @@ import { hojas200, hojasRegistro, pdf } from '../util/cuentas-ficticias.mjs';
 
 const CAPT = process.env.PREVISION_CAPTURAS || null; if (CAPT) fs.mkdirSync(CAPT, { recursive: true });
 const igual = (a, b, m) => afirmar(JSON.stringify(a) === JSON.stringify(b), `${m || 'valor'}: ${JSON.stringify(a)} en vez de ${JSON.stringify(b)}`);
-const S1 = { nif: 'B00000018', nombre: 'ALMENDRO PATRIMONIAL PRUEBA, S.L.' }, S2 = { nif: 'B00000026', nombre: 'BREZO SERVICIOS PRUEBA, S.L.' };
+const S1 = { nif: 'B00000018', nombre: 'ALMENDRO PATRIMONIAL PRUEBA, S.L.' }, S2 = { nif: 'B00000026', nombre: 'BS NUEVO NOMBRE FICTICIO, S.L.' };
 const v1 = { 2023: [1000000, 200000], 2024: [1100000, 150000], 2025: [1200000, 100000] }, v2 = { 2023: [500000, 50000], 2024: [520000, 52000], 2025: [540000, 54000] };
 const m200 = (s, anio, v) => pdf(hojas200(Object.assign({ anio, v: { ventas: v[0], activo: 900000, pn: 400000, caja: v[1], res: 50000 } }, s)));
 const [E1, E2] = [CA.ESCRITURAS[0], CA.ESCRITURAS[4]];
@@ -41,6 +41,7 @@ try {
     await p.click('#despEmpezar'); await p.waitForSelector('#colaCrear:not([disabled])', { timeout: 60000 }); await p.click('#colaCrear');
     await p.waitForSelector('#cuGuardar:not([disabled])', { timeout: 60000 }); const antes = IA.peticiones.filter((x) => /Extrae del documento las cuentas anuales/.test(x.texto)).length; igual(antes, 0, 'consultas de IA para cuentas');
     igual(await p.locator('#cuTabla [data-cu]').count(), 6, 'ejercicios'); igual(await p.textContent('.cu-doc span'), '200 2023 AP.pdf', 'documento de origen');
+    afirmar(/BS NUEVO NOMBRE FICTICIO.*por la carpeta/.test(await p.textContent('#cuTabla')), 'no dice que la sociedad sale de la carpeta');
     afirmar(/6 leídos sin IA · 1 sin leer/.test(await p.textContent('#cuResumen')), await p.textContent('#cuResumen')); await foto('2-cuentas');
     await p.click('#cuGuardar'); await p.waitForFunction(() => !document.querySelector('#cuGuardar'), null, { timeout: 20000 });
     const d = await docs(), c = Object.entries(d).filter(([k]) => k.startsWith('cuentas/')).map(([, v]) => v), soc = Object.fromEntries(Object.entries(d).filter(([k]) => k.startsWith('sociedades/')).map(([k, v]) => [k.split('/')[1], v.nombre]));

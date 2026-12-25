@@ -508,9 +508,11 @@ function socDeCuentas(r,ruta){
   const L=ST.soc.filter(x=>x.documentada),nif=String((r&&(r.nif||r.cif))||'').replace(/\W/g,'').toUpperCase();
   const a=nif&&L.find(c=>String(c.cif||'').replace(/\W/g,'').toUpperCase()===nif);if(a)return a.id;
   const casa=t=>{const n=limpiaNom(t);if(n.length<4)return null;const ex=L.filter(c=>limpiaNom(c.nombre)===n);if(ex.length===1)return ex[0].id;const pc=n.length>=7?L.filter(c=>{const m=limpiaNom(c.nombre);return m.length>=7&&(m.startsWith(n)||n.startsWith(m))}):[];return pc.length===1?pc[0].id:null};
-  const b=casa(r&&r.sociedad);if(b||(r&&r.sociedad))return b||'';
+  const b=casa(r&&r.sociedad);if(b)return b;
+  // El nombre fiscal puede ser otro que el de la escritura (cambio de denominación): vale la carpeta de la sociedad en que está
   for(const sg of String(ruta||'').split('/').slice(0,-1).reverse()){const x=casa(sg);if(x)return x}
   return ''}
+const rutaDeCola=it=>it.ruta||(it.ctx&&it.ctx.archivo&&it.ctx.archivo.ruta)||'';
 const colaCuentas=()=>COLA.filter(x=>x.tipo==='cuentas'&&x.estado==='pendiente'&&x.file);
 let cuentasTrab=null;
 async function leerCuentasLibres(){const L=colaCuentas().filter(x=>!x.ct);if(cuentasTrab)return cuentasTrab;if(!L.length)return;
@@ -529,7 +531,8 @@ function reunirCuentas(){
   const por={},sin=[],nombres={};
   // Todos los documentos de un mismo NIF son de la misma sociedad, aunque en alguno el nombre salga cortado
   colaCuentas().forEach(it=>{const r=it.ct&&it.ct.r;if(r&&r.nif){const s=it.ctaSoc||socDeCuentas(r,'');if(s&&!nombres[r.nif])nombres[r.nif]=s}});
-  for(const it of colaCuentas()){const r=it.ct&&it.ct.r;if(!r)continue;const soc=it.ctaSoc!=null?it.ctaSoc:(r.nif&&nombres[r.nif])||socDeCuentas(r,it.ruta||(it.ctx.archivo&&it.ctx.archivo.ruta));
+  const porCarpeta=new Set();colaCuentas().forEach(it=>{const r=it.ct&&it.ct.r;if(r&&r.nif&&!nombres[r.nif]){const s=socDeCuentas(r,rutaDeCola(it));if(s){nombres[r.nif]=s;porCarpeta.add(r.nif)}}});
+  for(const it of colaCuentas()){const r=it.ct&&it.ct.r;if(!r)continue;const soc=it.ctaSoc!=null?it.ctaSoc:(r.nif&&nombres[r.nif])||socDeCuentas(r,rutaDeCola(it));
     if(!soc){if((r.ejercicios||[]).length)sin.push(it);continue}
     for(const e of r.ejercicios||[]){if(!e||!+e.ejercicio)continue;const x=Object.assign({},e,{ejercicio:+e.ejercicio});
       if(x.hasta&&!/-12-31$/.test(x.hasta)&&!it.ct.libre)x.estado='provisional';
@@ -540,7 +543,7 @@ function reunirCuentas(){
     const ya=(ST.cue||[]).find(c=>c.soc===g.soc&&+c.ejercicio===g.ejercicio);
     if(ya&&/a mano/i.test(ya.fuente||''))for(const k of Object.keys(etqCampo))if(ya[k]!=null)d[k]=ya[k];
     const viejo=ya&&ya.estado==='cerrado'&&d.estado==='provisional';
-    return {soc:g.soc,ejercicio:g.ejercicio,d,dif,docs:g.docs.map(z=>z.it),ya:!!ya,viejo}});
+    return {soc:g.soc,ejercicio:g.ejercicio,d,dif,docs:g.docs.map(z=>z.it),otro:(z=>z&&z.it.ct.r.sociedad)(g.docs.find(z=>z.it.ct.r.nif&&porCarpeta.has(z.it.ct.r.nif)&&!z.it.ctaSoc)),ya:!!ya,viejo}});
   filas.sort((a,b)=>nombreSoc(a.soc).localeCompare(nombreSoc(b.soc))||a.ejercicio-b.ejercicio);
   return {filas,sin}}
 function abrirCuentasCola(){const d=dlgCola();if($('#dlg').open)$('#dlg').close();colaVista='cuentas';if(!d.open)d.showModal();pintarCola(true);leerCuentasLibres().then(()=>pintarCola(true))}
@@ -557,7 +560,7 @@ function pintarCuentasCola(){
     L.length?h('p',{class:'bor-resumen',id:'cuResumen',text:[pl(L.length,'archivo de cuentas','archivos de cuentas'),pl(L.filter(x=>x.ct&&x.ct.libre).length,'leído sin IA','leídos sin IA'),falta.length?`${falta.length} sin leer`:'',porVer.length?`${porVer.length} por abrir`:''].filter(Boolean).join(' · ')}):h('p',{class:'aviso-modo',id:'cuNada',text:'No quedan cuentas por leer.'}),
     !ST.soc.some(x=>x.documentada)&&L.length?h('p',{class:'aviso-modo',id:'cuSinMapa',text:'Todavía no hay sociedades en el mapa. Lea antes las escrituras y cree el mapa: después cada cuenta irá a su sociedad.'}):null,
     filas.length?h('div',{class:'tabla-wrap'},h('table',{id:'cuTabla'},h('thead',{},h('tr',{},['Sociedad','Ejercicio','Cifra de negocios','Resultado','Tesorería','De dónde sale'].map((t,i)=>h('th',{class:i>1&&i<5?'num':'',text:t})))),h('tbody',{},filas.map(f=>h('tr',{'data-cu':f.soc+'_'+f.ejercicio},h('td',{},h('b',{text:nombreSoc(f.soc)})),h('td',{text:f.ejercicio+(f.d.estado==='provisional'?` · provisional${f.d.hasta?' a '+fechaEs(f.d.hasta):''}`:'')+(f.viejo?' · ya hay cuentas cerradas: no se cambia':f.ya?' · se actualiza':'')}),h('td',{class:'num',text:eur(f.d.cifra_negocios)}),h('td',{class:'num',text:eur(f.d.resultado_neto??f.d.resultado)}),h('td',{class:'num',text:eur(f.d.tesoreria)}),
-      h('td',{class:'cu-doc'},h('span',{text:f.docs.map(x=>x.nombre).join(' · ')}),f.dif.length?h('div',{class:'cu-dif'},h('b',{text:'Sus documentos no coinciden: '}),f.dif.map(k=>etqCampo[k]).join(', ')+'. Se usa el primero; conviene aclararlo con la asesoría.'):null)))))):null,
+      h('td',{class:'cu-doc'},h('span',{text:f.docs.map(x=>x.nombre).join(' · ')}),f.otro?h('div',{},`El documento es de «${f.otro}»: se asigna por la carpeta en que está.`):null,f.dif.length?h('div',{class:'cu-dif'},h('b',{text:'Sus documentos no coinciden: '}),f.dif.map(k=>etqCampo[k]).join(', ')+'. Se usa el primero; conviene aclararlo con la asesoría.'):null)))))):null,
     sin.length?h('div',{class:'aviso-modo',id:'cuSinSoc'},h('b',{text:`${pl(sin.length,'archivo sin','archivos sin')} sociedad reconocida: `}),h('ul',{},sin.map(it=>h('li',{},`${it.nombre} (${(it.ct.r.sociedad||'sin nombre')}) `,elegir(it))))):null,
     inact.length?h('p',{class:'nota',text:'Sin actividad declarada, no hay cuentas que guardar: '+inact.map(x=>`${x.ct.r.sociedad||x.nombre} (${x.ct.r.anio})`).join(', ')+'.'}):null,
     falta.length?h('details',{class:'bor-hist',id:'cuFalta'},h('summary',{text:`Sin leer (${falta.length}): no son impresos oficiales con texto`}),h('ul',{},falta.map(x=>h('li',{text:x.nombre+(x.ct.error?' · '+x.ct.error:'')})))):null,
@@ -573,7 +576,7 @@ async function guardarCuentasCola(filas){
   catch(e){toast('No se han podido guardar todas las cuentas: '+(e.message||e.code))}
   pintarCola(true)}
 // Un documento cuyos ejercicios ya tienen cuentas cerradas mejores se da por visto (no vuelve a salir en cada actualización)
-const reunirSolo=it=>{const s=it.ctaSoc||socDeCuentas(it.ct.r,it.ruta);return !!s&&(it.ct.r.ejercicios||[]).every(e=>(ST.cue||[]).some(c=>c.soc===s&&+c.ejercicio===+e.ejercicio))};
+const reunirSolo=it=>{const s=it.ctaSoc||socDeCuentas(it.ct.r,rutaDeCola(it));return !!s&&(it.ct.r.ejercicios||[]).every(e=>(ST.cue||[]).some(c=>c.soc===s&&+c.ejercicio===+e.ejercicio))};
 
 /* ---------- informes para el cliente (estilo de la Oficina FE) ---------- */
 
