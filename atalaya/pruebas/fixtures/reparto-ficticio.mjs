@@ -18,7 +18,7 @@ export function exportacionReparto() {
       proy('003', 'norte', 'VTA A ALCOR', 'Local Ficticio C', 120000, 100000, Y), proy('004', 'norte', 'VENDIDO', 'Casa Ficticia D', 250000, 180000, Y - 1),
       proy('005', 'sur', 'VTA CON ARRAS', 'Edificio Ficticio E', 900000, 700000, Y), proy('006', 'cartera', 'EN VENTA', 'Nave Ficticia F', 400000, 390000, Y + 1), proy('007', 'ajena', 'VENDIDO', 'De otra sociedad', 1, 1, Y)
     ]),
-    cuentas: porId([cta('norte', Y - 2, 800000), cta('norte', Y - 1, 1000000), cta('sur', Y - 1, 400000, { deudas_cp: -500 }), cta('cartera', Y - 1, 100000)]),
+    cuentas: porId([cta('norte', Y - 2, 800000), cta('norte', Y - 1, 1000000), cta('sur', Y - 1, 400000, { deudas_cp: -500, existencias: 240000 }), cta('cartera', Y - 1, 100000)]),
     org_perfiles: porId([
       { id: 'dir', orden: 1, perfil: 'Dirección general', persona: 'Aurelia', personas: ['aurelia'], area: 'Dirección', reporta_a: null, estado: 'cubierto', mision: 'Fijar el rumbo del grupo ficticio.', funciones: ['Estrategia', 'Hoy, además, lleva la caja'], tareas: ['Aprobar el presupuesto (con Bruno)'], decide: ['Inversiones'], objetivos: ['Propuesta FE: Antes de marzo, plan escrito', 'Propuesta FE: decidir el relevo de Bruno'], kpis: [{ nombre: 'Plan cumplido', meta: '≥ 80 % (propuesta FE)', frecuencia: 'mensual' }] },
       { id: 'ven', orden: 2, perfil: 'Responsable de ventas', persona: 'Bruno (salida prevista)', personas: ['bruno', 'carla'], area: 'Comercial', reporta_a: 'dir', estado: 'cubierto', mision: 'Vender en plazo.', funciones: ['Vender'], tareas: ['Informe semanal'], decide: [], objetivos: [], kpis: [] },

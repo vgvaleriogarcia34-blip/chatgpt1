@@ -133,6 +133,15 @@
     render(host) {
       if (!S.simPyg()) return S.vacioSim(host, 'Cuánto vale la empresa y cuánto puede valer', 'Valoración orientativa por múltiplo del beneficio antes de intereses e impuestos (EBITDA) y por descuento de la caja futura, y cuánto sube con las mejoras detectadas, menos riesgo y la inversión.');
       const v = V(), R = S.valoracionCalc();
+      if (R.porPatrimonio) {
+        host.innerHTML = `${S.section('Cuánto vale la empresa hoy, según sus cuentas', 'En una empresa que compra, reforma y vende inmuebles, la deuda paga inmuebles que todavía no se han vendido. Por eso el valor de hoy es el patrimonio neto de sus cuentas: los inmuebles a lo que han costado, menos lo que se debe. No es un múltiplo del beneficio.')}
+          ${S.kpiTiles([{ k: 'Valor de las acciones', info: 'Valor de las acciones', v: F.eur(R.central), st: R.central < 0 ? 'stop' : null, d: 'patrimonio neto contable, sin tasación' }, { k: 'Inmuebles sin vender', v: F.eur(R.existencias), d: 'existencias de las últimas cuentas, a su coste' }, { k: 'Deuda neta', info: 'Deuda neta', v: F.eur(R.deudaNeta), d: 'se paga al vender los inmuebles' }])}
+          <div class="glass pad mt stack"><h4>Qué falta para conocer su valor</h4><p class="small" style="margin:0">Una <b>tasación</b> de los inmuebles: si valen más de lo que costaron, la empresa vale más; si valen menos, el patrimonio puede desaparecer.${R.central > 0 ? ` Con ${F.eur(R.existencias)} en inmuebles, una bajada del ${F.pct(R.central / R.existencias * 100)} se come todo el patrimonio.` : ''}</p>
+            <label class="field"><span class="small">Diferencia entre la tasación y el coste (€)</span><input class="input" data-v="noOperativos" value="${v.noOperativos || ''}" placeholder="0"></label>
+            <label class="field"><span class="small">Contingencias o pasivos ocultos (€)</span><input class="input" data-v="contingencias" value="${v.contingencias || ''}" placeholder="0"></label></div>`;
+        $$('[data-v]', host).forEach((inp) => inp.onchange = () => { v[inp.dataset.v] = inp.value.trim() === '' ? 0 : S.num(inp.value); S.save(); S.rerender(); });
+        return;
+      }
       const puente = [['Valor hoy', R.central, 'base'], ['Mejoras de margen detectadas', R.pasoMejora, 'paso'], ['Menos riesgo para un comprador', R.pasoRiesgo, 'paso'], ['La inversión del simulador', R.pasoInv, 'paso'], ['Valor con el plan', R.final, 'base']];
       // Cascada real: cada paso parte de donde terminó el anterior; los totales parten de cero
       let accP = 0; const tramos = puente.map(([n, x, t]) => { const a = t === 'base' ? 0 : accP, b = t === 'base' ? x : accP + x; accP = b; return { n, x, t, a, b }; });
@@ -171,8 +180,8 @@
       $$('[data-v]', host).forEach((inp) => inp.onchange = () => { const k = inp.dataset.v; v[k] = inp.value.trim() === '' ? (k === 'multiplo' ? '' : 0) : S.num(inp.value); S.save(); S.rerender(); });
       $$('[data-aj]', host).forEach((inp) => inp.onchange = () => { v.ajustes = Object.assign({}, v.ajustes || {}, { [inp.dataset.aj]: inp.checked }); S.save(); S.rerender(); });
     },
-    kpis() { const R = S.valoracionCalc(); return [{ k: 'Valor de las acciones', info: 'Valor de las acciones', v: F.eur(R.central), st: R.central < 0 ? 'stop' : R.central < R.patrimonio ? 'warn' : 'ok' }, { k: 'Subida con el plan', v: R.subida == null ? '—' : F.pct(R.subida) }]; },
-    risks() { const R = S.valoracionCalc(), L = []; if (R.central < 0) L.push(S.mkRisk('La deuda neta supera el valor del negocio', 4, 5, 'Reducir deuda o mejorar el beneficio del negocio (EBITDA) antes de cualquier operación societaria.')); else if (R.central < R.patrimonio * 0.8) L.push(S.mkRisk('El negocio vale menos que sus fondos propios contables', 3, 3, 'Revisar rentabilidad sobre activos: hay activos que no generan EBITDA suficiente.')); return L; },
+    kpis() { const R = S.valoracionCalc(); if (R.porPatrimonio) return [{ k: 'Valor de las acciones', info: 'Valor de las acciones', v: F.eur(R.central), st: R.central < 0 ? 'stop' : null }]; return [{ k: 'Valor de las acciones', info: 'Valor de las acciones', v: F.eur(R.central), st: R.central < 0 ? 'stop' : R.central < R.patrimonio ? 'warn' : 'ok' }, { k: 'Subida con el plan', v: R.subida == null ? '—' : F.pct(R.subida) }]; },
+    risks() { const R = S.valoracionCalc(), L = []; if (R.porPatrimonio) { if (R.central / R.existencias < 0.05) L.push(S.mkRisk('Muy poco patrimonio para tantos inmuebles sin vender', 4, 5, `Con ${F.eur(R.existencias)} en inmuebles y ${F.eur(R.central)} de patrimonio, una pequeña bajada de precio lo consume: tasar los inmuebles, vender antes de comprar y reforzar los fondos propios.`)); return L; } if (R.central < 0) L.push(S.mkRisk('La deuda neta supera el valor del negocio', 4, 5, 'Reducir deuda o mejorar el beneficio del negocio (EBITDA) antes de cualquier operación societaria.')); else if (R.central < R.patrimonio * 0.8) L.push(S.mkRisk('El negocio vale menos que sus fondos propios contables', 3, 3, 'Revisar rentabilidad sobre activos: hay activos que no generan EBITDA suficiente.')); return L; },
     findings() { return []; }
   });
 

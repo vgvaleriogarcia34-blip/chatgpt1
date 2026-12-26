@@ -18,6 +18,19 @@
     return v + tv / Math.pow(1 + wacc, 5);
   }
 
+  /* Compra y venta de inmuebles: la deuda paga existencias que aún no se han vendido. Restar toda la deuda a un múltiplo del
+     beneficio, sin contar esos inmuebles, daría un valor muy negativo que no es real. Si las existencias de las últimas cuentas
+     cubren al menos la mitad de la deuda neta, el valor de hoy es el patrimonio neto contable: inmuebles a su coste menos lo que
+     se debe. Lo que valgan de más lo dice una tasación. Con un múltiplo puesto a mano manda el de la persona. */
+  A.existenciasDe = (sim) => {
+    const H = sim && sim.historico && !sim.historico.ejemplo && Array.isArray(sim.historico.anios) ? sim.historico.anios.filter((a) => +a.anio < new Date().getFullYear()).sort((a, b) => a.anio - b.anio) : [], u = H[H.length - 1];
+    return u && isFinite(+u.existencias) ? +u.existencias || 0 : 0;
+  };
+  A.valorPorPatrimonio = (sim, multiplo) => {
+    const S = A.SECTORS && A.SECTORS[sim && sim.sector], e = (sim && sim.empresa) || {}, dn = (+e.deudaViva || 0) + (+e.polizaDispuesta || 0) - (+e.caja || 0);
+    return !!(S && S.inmo) && (multiplo == null || multiplo === '') && dn > 0 && A.existenciasDe(sim) >= dn / 2;
+  };
+
   /* sim: estado del simulador · o: { multiplo, wacc (%), g (%), pesoMult (%), ajustes: { dueno, concentracion, cuentas, crecimiento }, noOperativos, contingencias } */
   A.valorar = function (sim, o) {
     o = o || {};
@@ -48,7 +61,8 @@
     const evD = Math.max(0, dcf(flHoy, wacc, g));
     const pm = (o.pesoMult != null && o.pesoMult !== '' ? +o.pesoMult : 50) / 100;
     const eqM = evM - deudaNeta + extra, eqD = evD - deudaNeta + extra;
-    const central = pm * eqM + (1 - pm) * eqD;
+    const porPatrimonio = A.valorPorPatrimonio(s, o.multiplo), pat = (em.fondosPropios || 0) + extra;
+    const central = porPatrimonio ? pat : pm * eqM + (1 - pm) * eqD;
     // Con la inversión del simulador: EBITDA de crucero y deuda nueva
     const inv = s.inversion && s.inversion.importe > 0;
     const deudaNueva = inv ? s.inversion.importe * (s.inversion.pctFin || 0) / 100 : 0;
@@ -56,7 +70,7 @@
     const eqInvM = evInv - (deudaNeta + deudaNueva) + extra;
     const evDInv = Math.max(0, dcf(flPlan, wacc, g));
     const eqInv = pm * eqInvM + (1 - pm) * (evDInv - deudaNeta + extra);
-    return { sector: s.sector, ventas, ebitda, ebitdaPct, base, ajustes: aj, mult, deudaNeta, extra, evM, evD, eqM, eqD, central, min: Math.min(eqM, eqD), max: Math.max(eqM, eqD), patrimonio: em.fondosPropios || 0, wacc: wacc * 100, g: g * 100, pesoMult: pm * 100, flHoy, flPlan, inv, eqInv, deltaInv: inv ? eqInv - central : 0, ebitdaCrucero: r.tamano.despues.ebitda, deudaNueva, r };
+    return { sector: s.sector, ventas, ebitda, ebitdaPct, base, ajustes: aj, mult, deudaNeta, extra, evM, evD, eqM, eqD, central, porPatrimonio, existencias: A.existenciasDe(s), min: porPatrimonio ? pat : Math.min(eqM, eqD), max: porPatrimonio ? pat : Math.max(eqM, eqD), patrimonio: em.fondosPropios || 0, wacc: wacc * 100, g: g * 100, pesoMult: pm * 100, flHoy, flPlan, inv, eqInv, deltaInv: inv ? eqInv - central : 0, ebitdaCrucero: r.tamano.despues.ebitda, deudaNueva, r };
   };
 
   /* ---------- Una sola valoración en toda Atalaya ----------
