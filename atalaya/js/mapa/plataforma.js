@@ -65,7 +65,7 @@
       };
     }
     return {
-      doc, collection,
+      doc, collection, hallazgos: () => (almacen.hallazgos ? almacen.hallazgos() : Promise.resolve({})),
       async cargar() {
         datos = Object.assign({}, await almacen.cargar());
         const hay = new Set(Object.keys(datos).map((k) => k.split('/')[0]));
@@ -133,7 +133,8 @@
         const r = await conRed(() => (v == null ? P().api(base + '/d/' + ruta, { method: 'DELETE', body: '{}' }) : P().api(base + '/d/' + ruta, { method: 'PUT', body: JSON.stringify({ v }) })), true);
         if (r && r.bytes != null) A.espacio = { bytes: r.bytes, limite: (A.espacio && A.espacio.limite) || null };
       },
-      async leer(ruta) { const r = await conRed(() => P().api(base + '/d/' + ruta), true); return r ? r.v : null; }
+      async leer(ruta) { const r = await conRed(() => P().api(base + '/d/' + ruta), true); return r ? r.v : null; },
+      async hallazgos() { const r = await conRed(() => P().api(base + '/hallazgos'), true); return (r && r.docs) || {}; }
     };
   }
   // En este navegador (empresa modelo y modo sin servidor) el mapa cabe en el almacenamiento local: unos 4 millones de caracteres

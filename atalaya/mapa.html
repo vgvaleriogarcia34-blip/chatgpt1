@@ -59,6 +59,7 @@
         <p class="nota mapa-desliza" id="mapaDesliza" hidden>Deslice el mapa a los lados para ver todas las sociedades. Toque una para ver su ficha.</p>
         <svg class="red" id="red" viewBox="0 0 1000 700" role="img" aria-label="Mapa de sociedades"></svg>
         <div class="fuera-grupo" id="fueraGrupo" hidden></div>
+        <div class="nota" id="masHallazgos" style="padding:6px" hidden></div>
       </div>
       <aside class="panel" id="panel"></aside>
     </div>
@@ -71,6 +72,7 @@
         <select id="fEstado" aria-label="Estado"><option value="">Todos los estados</option><option value="abierto">Abiertos</option><option value="en curso">En curso</option><option value="resuelto">Resueltos</option></select>
         <select id="fSoc" aria-label="Sociedad"></select>
       </div></div>
+    <div class="caja" id="hallazgos" style="margin-bottom:14px" hidden></div>
     <div class="caja" id="rieMapa" style="margin-bottom:14px" hidden></div>
     <div id="rieContagio" style="margin-bottom:14px" hidden></div>
     <h3>Lista de riesgos</h3>
@@ -191,6 +193,7 @@
 <script src="js/mapa/reconstruir.js"></script>
 <script src="js/mapa/contraste.js"></script>
 <script src="js/mapa/motor-riesgos.js"></script>
+<script src="js/mapa/hallazgos.js"></script>
 <script src="js/mapa/mapa.js"></script>
 <script src="js/ayuda.js"></script>
 </body>

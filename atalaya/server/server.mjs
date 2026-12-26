@@ -2269,6 +2269,13 @@ route('GET', /^\/api\/mapa\/([\w-]{1,40})\/texto\/([\w.-]{1,120})$/, async (req,
   mapaLeerAcceso(u); mapaPlan(u); const l = D.prefijo(u.id, mapaPref(mapaEmpresa(u, m[1])) + 'markdown/').map((r) => r.v).filter((v) => v && v.esc === m[2]).sort((a, b) => String(a.fecha || '').localeCompare(String(b.fecha || '')));
   return { md: l.length ? String(l[l.length - 1].md || '') : '' };
 }, { noAccess: true });
+// Lo importado que no tiene pestaña y sí deja hallazgos (organización, plan, proyectos): la lista de hallazgos lo pide aparte
+const MAPA_CON_HALLAZGOS = /^(config\.(marta|plan)|org_situaciones\.[\w-]+|proyectos\.[\w-]+)$/;
+route('GET', /^\/api\/mapa\/([\w-]{1,40})\/hallazgos$/, async (req, res, body, u, m) => {
+  mapaLeerAcceso(u); mapaPlan(u); const pref = mapaPref(mapaEmpresa(u, m[1])) + 'oficina/', docs = {};
+  for (const r of D.prefijo(u.id, pref)) { const k = r.clave.slice(pref.length); if (MAPA_CON_HALLAZGOS.test(k) && r.v && r.v.datos) docs[k] = r.v.datos; }
+  return { docs };
+}, { noAccess: true });
 // Una colección entera de una empresa (la carpeta de la empresa lee así su registro, «archivos», sin cargar todo el mapa)
 route('GET', /^\/api\/mapa\/([\w-]{1,40})\/c\/([\w-]{1,40})$/, async (req, res, body, u, m) => {
   mapaLeerAcceso(u); if (m[2] !== 'archivos') mapaPlan(u); const emp = mapaEmpresa(u, m[1]);

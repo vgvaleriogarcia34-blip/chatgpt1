@@ -213,10 +213,29 @@ function cajaPregunta(ctx,presets){
 function pintarRiesgos(){
   const n=$('#fNivel').value,e=$('#fEstado').value,so=$('#fSoc').value;
   const rs=ST.rie.filter(r=>(!n||r.nivel===n)&&(!e||r.estado===e)&&(!so||r.soc===so)&&(!rieCat||motor().origen(r)===rieCat)).sort(ordenRiesgo);
-  pintarMatriz();pintarArrastre();
+  pintarHallazgos();pintarMatriz();pintarArrastre();
   $('#listaRiesgos').replaceChildren(...(rs.length?rs.map(tarjetaRiesgo):[h('div',{class:'vacio',text:'No hay riesgos con esos filtros.'})]));
   const ns=(ST.not||[]).filter(x=>!so||x.soc===so);$('#notasRiesgos').hidden=!ns.length;$('#listaNotas').replaceChildren(...ns.map(tarjetaNota));
 }
+
+/* ---------- todos los hallazgos del grupo (js/mapa/hallazgos.js) ---------- */
+let halDe='',halTodos=false,HAL=null;
+function hallazgos(){const k=[ST.soc,ST.cue,ST.rie,ST.trib,ST.act,ST.ofi];if(!HAL||k.some((x,i)=>x!==HAL.k[i])){const o=ST.ofi||{},pro=Object.keys(o).filter(x=>x.startsWith('proyectos.')).map(x=>({id:x.slice(10),...o[x]}));
+  HAL={k,L:window.A360Hallazgos({soc:ST.soc||[],cue:ST.cue||[],rie:ST.rie||[],trib:ST.trib||[],act:ST.act||[],pro,ofi:o,motor:motor()})}}return HAL.L}
+function resumenHallazgos(){const n={};hallazgos().forEach(x=>{n[x.de]=(n[x.de]||0)+1});return n}
+function pintarMasHallazgos(){const z=$('#masHallazgos');if(!z)return;const n=resumenHallazgos(),D=window.A360Hallazgos.DE,otros=Object.keys(D).filter(k=>k!=='riesgos'&&n[k]),t=otros.reduce((a,k)=>a+n[k],0),su=window.A360Hallazgos.sueltos(ST.rie,ST.soc);z.hidden=!t&&!su.length;if(z.hidden)return;
+  hijos(z,t?h('span',{text:`Las cajas cuentan los riesgos de escrituras y cuentas. Hay ${t} hallazgos más: ${otros.map(k=>D[k][0].toLowerCase()+' '+n[k]).join(', ')}. `}):null,su.length?h('b',{text:`${su.length} ${su.length===1?'riesgo es de una sociedad que no está':'riesgos son de sociedades que no están'} en el mapa. `}):null,h('button',{class:'enlace',type:'button',id:'verHallazgos',onclick:()=>{vista('riesgos');scrollTo({top:0})},text:'Ver todos los hallazgos'}))}
+function pintarHallazgos(){
+  const z=$('#hallazgos');if(!z)return;const so=$('#fSoc').value,D=window.A360Hallazgos.DE,todo=hallazgos().filter(x=>!so||x.socs.includes(so)),su=window.A360Hallazgos.sueltos(ST.rie,ST.soc);z.hidden=!todo.length&&!su.length;if(z.hidden)return;
+  const n={};todo.forEach(x=>{n[x.de]=(n[x.de]||0)+1});if(halDe&&!n[halDe])halDe='';const L=todo.filter(x=>!halDe||x.de===halDe),ver=halTodos?L:L.slice(0,10);
+  const abrir=x=>x.rie&&x.de!=='hacienda'?abrirRiesgo(x.rie):x.trib?vista('trib'):fichaHallazgo(x);
+  hijos(z,h('h3',{style:'margin:0',text:`Todos los hallazgos · ${todo.length}`}),h('p',{class:'nota',text:'Lo que sale de las escrituras, las cuentas, los proyectos, el equipo y el plan, junto y por orden de peso. El color es el del plazo.'}),
+    h('div',{class:'fila',id:'halChips'},h('button',{class:'chip '+(halDe?'neutro':'gris'),type:'button','aria-pressed':String(!halDe),onclick:()=>{halDe='';pintarHallazgos()}},`Todos · ${todo.length}`),Object.keys(D).filter(k=>n[k]).map(k=>h('button',{class:'chip '+(halDe===k?'gris':'neutro'),type:'button','data-de':k,title:D[k][1],'aria-pressed':String(halDe===k),onclick:()=>{halDe=halDe===k?'':k;halTodos=false;pintarHallazgos()}},`${D[k][0]} · ${n[k]}`))),
+    su.length?h('p',{class:'aviso-modo',id:'rieSueltos',text:`${su.length} ${su.length===1?'riesgo es de una sociedad que no está':'riesgos son de sociedades que no están'} en el mapa y no se ${su.length===1?'ve':'ven'} en ninguna caja: ${su.slice(0,4).map(r=>r.titulo).join(' · ')}${su.length>4?'…':''}`}):null,
+    h('div',{class:'lista',id:'listaHallazgos',style:'margin-top:8px'},ver.map(x=>h('button',{class:'riesgo',type:'button','data-hal':x.id,onclick:()=>abrir(x)},h('span',{class:'franja',style:'background:'+colT(x.g)}),h('span',{},h('b',{text:x.titulo}),h('span',{text:[D[x.de][0],x.socs.map(nombreSoc).join(', '),tramo(x.g)[3]].filter(Boolean).join(' · ')})),h('span',{class:'chip',style:`background:${colT(x.g)};color:${x.g>=70?'#fff':'#14160c'}`,text:x.g+' %'})))),
+    L.length>10?h('button',{class:'btn',type:'button',id:'halMas',style:'margin-top:8px',onclick:()=>{halTodos=!halTodos;pintarHallazgos()}},halTodos?'Ver solo los 10 primeros':`Ver los ${L.length}`):null)}
+function fichaHallazgo(x){const D=window.A360Hallazgos.DE,b=(t,v)=>v?h('div',{class:'bloque'},h('b',{text:t}),h('div',{text:v})):null;
+  $('#dlgCuerpo').replaceChildren(h('div',{class:'modal-txt',id:'fichaHallazgo'},h('div',{class:'eyebrow',text:D[x.de][0]+(x.socs.length?' · '+x.socs.map(nombreSoc).join(', '):'')}),h('h2',{style:'font-family:var(--f-display);font-size:28px;margin:4px 0',text:x.titulo}),h('span',{class:'chip',style:`background:${colT(x.g)};color:${x.g>=70?'#fff':'#14160c'}`,text:`${x.g} % · ${tramo(x.g)[2]} · ${tramo(x.g)[3]}`}),...[b('Qué pasa',x.detalle),b('Qué hacer',x.accion),b('De dónde sale',x.fuente)].filter(Boolean)));$('#dlg').showModal()}
 
 /* ---------- riesgos por origen y qué arrastra a qué (js/mapa/motor-riesgos.js) ---------- */
 let rieCat='';const ESC_REC={ventas:15,activos:10,foco:''};
@@ -3073,7 +3092,7 @@ addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(VISTAS.incl
 function repintar(){actualizarGRP();if(!ST.soc.length){if(ST._cargado)pintarVacio();return}if($('#vacio'))$('#vacio').hidden=true;$('#carga').hidden=true;$('#tabs').hidden=false;if($$('.vista').every(x=>x.hidden)){let v=location.hash.slice(1);if(!VISTAS.includes(v)){try{v=localStorage.getItem('mapa_vista')||'mapa'}catch(e){v='mapa'}}vista(v)}
   const fs=$('#fSoc'),prev=fs.value;fs.replaceChildren(h('option',{value:'',text:'Todas las sociedades'}),...ST.soc.filter(c=>c.documentada).map(c=>h('option',{value:c.id,text:c.corto})));fs.value=prev;
   const ss=$('#sSoc'),pv=ss.value;ss.replaceChildren(...ST.soc.filter(c=>c.documentada).map(c=>h('option',{value:c.id,text:c.corto})));ss.value=pv||GRP.dom;if(!$('#sCampos').children.length||pv!==ss.value)camposSupuesto();
-  pintarKpis();pintarMapa();pintarPanel();pintarRiesgos();pintarSupuesto();pintarGuardados();pintarDocs();pintarMovs();pintarLegal();pintarInmuebles();pintarCuentas();pintarInformes();pintarTributaria();pintarActas();pintarUltAct()}
+  pintarKpis();pintarMapa();pintarMasHallazgos();pintarPanel();pintarRiesgos();pintarSupuesto();pintarGuardados();pintarDocs();pintarMovs();pintarLegal();pintarInmuebles();pintarCuentas();pintarInformes();pintarTributaria();pintarActas();pintarUltAct()}
 $$('#tabs button').forEach(b=>b.onclick=()=>vista(b.dataset.v));
 $('#verFam').onchange=e=>{verFam=e.target.checked;pintarMapa()};
 $('#btnAncho').onclick=()=>{const g=$('.mapa-grid');try{localStorage.setItem(PREF_ANCHO,g&&g.classList.contains('ancho')?'0':'1')}catch(e){}pintarMapa()};
@@ -3117,6 +3136,7 @@ async function arrancar(){
   db.doc('config/estrategia').onSnapshot(s=>{const d=s&&s.data&&s.data();if(d){ST.cfgEst=d;ST.estAct=d.actualizado?String(d.actualizado).slice(0,16).replace('T',' '):null;programar()}});
   for(const [col,k] of Object.entries(COLS)){db.collection(col).onSnapshot(snap=>{const todo=snap.docs.map(d=>({id:d.id,...d.data()}));(ST.apar=ST.apar||{})[k]=todo.filter(x=>x.apartado);ST[k]=todo.filter(x=>!x.apartado);if(k==='soc')ST._cargado=true;if(k==='rep'){ST.repRev=ST.rep.filter(x=>x.sin_revisar&&!x.a_medias&&!x.parcial_paginas);ST.repMed=ST.rep.filter(x=>x.parcial);ST.rep=ST.rep.filter(x=>!x.sin_revisar)}if(k==='arc')pintarCarpeta();programar()},err=>{toast('Error al leer '+col+': '+(err.message||err.code))})}
   const AT=window.Atalaya;if(AT&&AT.assistant&&window.top===window.self)AT.assistant.init({page:'mapa'});
+  db.hallazgos&&db.hallazgos().then(o=>{ST.ofi=o||{};programar()}).catch(()=>{});
   window.A360.listo=true;
 }
 window.A360.vista=v=>vista(v);
