@@ -14,7 +14,7 @@ export function exportacionReparto() {
       { id: 'ajena', nombre: 'Ajena (ficticia), S.L.', fuera_grupo: true, socios: [] }
     ]),
     proyectos: porId([
-      proy('001', 'norte', 'VENDIDO', 'Casa Ficticia A', 300000, 200000, Y, { real: { venta: { real: 280000 }, total: { real: 210000 } } }), proy('002', 'norte', 'EN OBRAS', 'Casa Ficticia B', 500000, 450000, Y),
+      proy('001', 'norte', 'VENDIDO', 'Casa Ficticia A', 300000, 200000, Y, { real: { venta: { real: 280000 }, total: { real: 210000 } }, bo_somrie: 40000, bo_inversores: 70000 }), proy('002', 'norte', 'EN OBRAS', 'Casa Ficticia B', 500000, 450000, Y),
       proy('003', 'norte', 'VTA A ALCOR', 'Local Ficticio C', 120000, 100000, Y), proy('004', 'norte', 'VENDIDO', 'Casa Ficticia D', 250000, 180000, Y - 1),
       proy('005', 'sur', 'VTA CON ARRAS', 'Edificio Ficticio E', 900000, 700000, Y), proy('006', 'cartera', 'EN VENTA', 'Nave Ficticia F', 400000, 390000, Y + 1), proy('007', 'ajena', 'VENDIDO', 'De otra sociedad', 1, 1, Y)
     ]),

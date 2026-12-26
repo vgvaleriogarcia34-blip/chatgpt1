@@ -12,7 +12,7 @@ const Y = new Date().getFullYear(), LOTE = convertirReparto(exportacionReparto()
 test('conversión: cada proyecto a su sociedad, previsto y registrado aparte, sin inventar lo que falta', () => {
   assert.equal(LOTE.matriz, 'cartera'); assert.deepEqual(Object.keys(LOTE.empresas).sort(), ['cartera', 'norte', 'sur']);
   const [a, b, c] = LOTE.empresas.norte.comercial.productos;
-  assert.equal(a.base, 'previsto'); assert.equal(a.ventaReal, 280000); assert.equal(a.meses, 12); assert.ok(!('ventaReal' in b), 'un cero registrado es que falta'); assert.equal(c.intragrupo, true);
+  assert.equal(a.base, 'previsto'); assert.equal(a.ventaReal, 280000); assert.equal(a.meses, 12); assert.ok(!('ventaReal' in b), 'un cero registrado es que falta'); assert.equal(c.intragrupo, true); assert.equal(a.propio, 40000); assert.ok(!('propio' in b), 'sin reparto con inversores no se supone');
   for (const p of LOTE.empresas.norte.comercial.productos) assert.ok(!('capacidad' in p) && !('elasticidad' in p));
   const o = LOTE.empresas.norte.comercial.oportunidades; assert.deepEqual(o.map((x) => x.etapa), ['En obras', 'Vendida al grupo']); assert.ok(o.every((x) => x.prob === '')); assert.equal(o[0].cierre, `${Y}-05-01`);
   assert.deepEqual(LOTE.sociedades.map((s) => [s.id, s.participacion]), [['cartera', 100], ['norte', 80], ['sur', 40], ['dormida', null]]);

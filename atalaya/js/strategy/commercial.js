@@ -23,6 +23,13 @@
     CC: ['Revisar', 'Probablemente cuesta más servirles de lo que aportan: canal digital o precio mínimo.']
   };
 
+  // Operaciones con principio y fin (proyectos, promociones): no son un producto que se siga sirviendo
+  const CROSS_OP = {
+    AA: 'De estos depende el resultado: vigile plazo y precio de venta.', AB: 'Importe alto y margen correcto: siga de cerca el coste y el plazo.', AC: 'Mucho importe y poco margen: no repita esta compra sin mejor precio.',
+    BA: 'Buen margen: busque más operaciones parecidas.', BB: 'Dentro de lo normal: que no se desvíe el coste ni el plazo.', BC: 'Margen débil: revise coste y precio.',
+    CA: 'Pequeña y rentable: repetible si ocupa poco al equipo.', CB: 'Pequeña: que no consuma más tiempo del que vale.', CC: 'Poco importe y poco margen: evite operaciones así.'
+  };
+
   /* ---------- Ventas, clientes y productos (ABC y ABC′) ---------- */
   S.defaults.comercial = {
     ejemplo: true,
@@ -128,6 +135,11 @@
   const atarAno = (host) => { const s = $('[data-anoprod]', host); if (s) s.onchange = () => { C().anoProd = s.value === 'todos' ? 'todos' : +s.value; S.save(); S.rerender(); }; };
   const socCab = () => (A.vistaGrupo && A.vistaGrupo.activa() ? '<th style="text-align:left">Sociedad</th>' : ''), socCel = (p) => (A.vistaGrupo && A.vistaGrupo.activa() ? `<td style="text-align:left">${A.vistaGrupo.chip(p)}</td>` : '');
 
+  /* «propio»: lo que se queda la empresa de cada unidad vendida cuando parte del beneficio es de inversores (su comisión y su
+     parte). Sin ese dato, todo el margen es de la empresa. Al mover las palancas se mantiene la misma proporción. */
+  const tienePropio = (p) => p.propio != null && p.propio !== '' && isFinite(+p.propio);
+  const propioDe = (p) => (tienePropio(p) ? S.num(p.unidades) * S.num(p.propio) : S.num(p.unidades) * (S.num(p.precio) - S.num(p.cv)));
+
   function analisisProductos() {
     const L = S.productosDe(true).map((p) => Object.assign(p, { ventas: S.num(p.unidades) * S.num(p.precio), mc: S.num(p.unidades) * (S.num(p.precio) - S.num(p.cv)) }));
     const tot = L.reduce((a, p) => a + p.ventas, 0);
@@ -136,18 +148,18 @@
   function renderProductos(body) {
     const a = analisisProductos();
     const mcT = a.L.reduce((s, p) => s + p.mc, 0);
-    const ops = conAno().length > 0;
+    const ops = conAno().length > 0, conPr = a.L.some(tienePropio), que = (k) => (ops ? CROSS_OP[k] : CROSS[k][1]);
     body.innerHTML = `<p class="small muted">Los productos se editan en «Margen de contribución». Aquí se ordenan por venta (ABC) y por margen (ABC′).</p>${elegirAno(true)}
       ${S.kpiTiles([
         { k: 'Ventas por producto', v: F.eur(a.tot), d: `${a.L.length} líneas` },
         { k: 'Primer producto', v: a.vacio ? '—' : F.pct(S.pct(a.sorted[0] ? a.sorted[0].ventas : 0, a.tot)), d: a.vacio ? 'sin ventas por producto' : a.sorted[0] ? a.sorted[0].nombre : '' },
-        { k: 'Concentración de clientes (índice HHI)', v: a.vacio ? '—' : S.miles(a.hhi), st: a.vacio ? null : S.hhiSt(a.hhi), d: 'toque para ver qué significa', info: 'Concentración de clientes', exp: S.hhiCtx(a.hhi, a.sorted[0] && a.sorted[0].nombre, S.pct(a.sorted[0] ? a.sorted[0].ventas : 0, a.tot), 'productos') },
+        { k: ops ? 'Concentración por operación (índice HHI)' : 'Concentración de clientes (índice HHI)', v: a.vacio ? '—' : S.miles(a.hhi), st: a.vacio ? null : S.hhiSt(a.hhi), d: 'toque para ver qué significa', info: 'Concentración de clientes', exp: S.hhiCtx(a.hhi, a.sorted[0] && a.sorted[0].nombre, S.pct(a.sorted[0] ? a.sorted[0].ventas : 0, a.tot), 'productos') },
         { k: 'Margen de contribución', v: a.vacio ? '—' : F.pct(S.pct(mcT, a.tot)), info: 'Margen de contribución', exp: `${F.eur(mcT)}${S.anoProducto(true) === 'todos' ? '' : ' al año'} entre todos los productos.` }
-      ])}
+      ].concat(conPr ? [{ k: 'Se queda la empresa', v: F.eur(a.L.reduce((s, p) => s + propioDe(p), 0)), d: 'comisión de gestión y su parte del beneficio; el resto es de los inversores' }] : []))}
       <div class="grid cols-2 mt"><div class="glass pad stack"><h4>Matriz ABC (ventas) × ABC′ (margen)</h4>${matrix(a.L, a.abcV, a.abcM, 'ventas', 'margen', (c) => c.ventas)}<p class="small" id="abcRead">Toque una casilla.</p></div>
         <div class="glass pad stack"><h4>Pareto de ventas por producto</h4><div class="chart" id="abcPareto"></div></div></div>
-      <div class="glass pad mt table-wrap"><table><thead><tr><th style="text-align:left">Producto</th>${socCab()}${ops ? '<th style="text-align:left">Estado</th><th>Meses</th>' : ''}<th>Ventas</th><th>Margen</th><th>MC %</th><th>ABC / ABC′</th><th style="text-align:left">Qué hacer</th></tr></thead><tbody>${a.sorted.map((p) => `<tr><td style="text-align:left">${esc(p.nombre)}</td>${socCel(p)}${ops ? `<td style="text-align:left">${esc(p.estado || '—')}</td><td>${S.num(p.meses) ? F.num(p.meses) : '—'}</td>` : ''}<td>${F.eur(p.ventas)}</td><td>${F.eur(p.mc)}</td><td>${F.pct(S.pct(p.mc, p.ventas))}</td><td><span class="abc ${a.abcV.get(p)}">${a.abcV.get(p)}</span> <span class="abc ${a.abcM.get(p)}">${a.abcM.get(p)}′</span></td><td style="text-align:left;white-space:normal;font-family:var(--font-body)">${CROSS[a.abcV.get(p) + a.abcM.get(p)][1]}</td></tr>`).join('')}</tbody></table></div>`;
-    $$('[data-cell]', body).forEach((c) => c.onclick = () => { const k = c.dataset.cell, l = a.L.filter((x) => a.abcV.get(x) === k[0] && a.abcM.get(x) === k[1]); $('#abcRead', body).innerHTML = `<b>${CROSS[k][0]}.</b> ${CROSS[k][1]}<br>${l.map((x) => esc(x.nombre)).join(', ') || 'Ningún producto.'}`; });
+      <div class="glass pad mt table-wrap"><table><thead><tr><th style="text-align:left">Producto</th>${socCab()}${ops ? '<th style="text-align:left">Estado</th><th>Meses</th>' : ''}<th>Ventas</th><th>Margen</th><th>MC %</th>${conPr ? '<th>Se queda la empresa</th>' : ''}<th>ABC / ABC′</th><th style="text-align:left">Qué hacer</th></tr></thead><tbody>${a.sorted.map((p) => `<tr><td style="text-align:left">${esc(p.nombre)}</td>${socCel(p)}${ops ? `<td style="text-align:left">${esc(p.estado || '—')}</td><td>${S.num(p.meses) ? F.num(p.meses) : '—'}</td>` : ''}<td>${F.eur(p.ventas)}</td><td>${F.eur(p.mc)}</td><td>${F.pct(S.pct(p.mc, p.ventas))}</td>${conPr ? `<td>${tienePropio(p) ? F.eur(propioDe(p)) : '—'}</td>` : ''}<td><span class="abc ${a.abcV.get(p)}">${a.abcV.get(p)}</span> <span class="abc ${a.abcM.get(p)}">${a.abcM.get(p)}′</span></td><td style="text-align:left;white-space:normal;font-family:var(--font-body)">${que(a.abcV.get(p) + a.abcM.get(p))}</td></tr>`).join('')}</tbody></table></div>`;
+    $$('[data-cell]', body).forEach((c) => c.onclick = () => { const k = c.dataset.cell, l = a.L.filter((x) => a.abcV.get(x) === k[0] && a.abcM.get(x) === k[1]); $('#abcRead', body).innerHTML = `<b>${CROSS[k][0]}.</b> ${que(k)}<br>${l.map((x) => esc(x.nombre)).join(', ') || 'Ningún producto.'}`; });
     pareto($('#abcPareto', body), a.sorted, (c) => c.ventas, (c) => a.abcV.get(c), (c) => `<h5>${esc(c.nombre)}</h5><dl><dt>Ventas</dt><dd>${F.eur(c.ventas)}</dd><dt>Margen</dt><dd>${F.eur(c.mc)}</dd></dl>`, 'Pareto de ventas por producto');
     atarAno(body);
   }
@@ -238,19 +250,20 @@
     const fijos = S.sim.empresa.personal + S.sim.empresa.fijos;
     const mcU = base.map((b) => b.precio - b.cv);
     const avgMcPct = base.reduce((a, b) => a + (b.precio - b.cv) * b.u, 0) / Math.max(1, base.reduce((a, b) => a + b.precio * b.u, 0));
+    const deEmpresa = (b, u, m) => { if (!tienePropio(b.p)) return u * m; const m0 = b.precio - b.cv; return m0 > 0 ? u * m * S.num(b.p.propio) / m0 : u * (S.num(b.p.propio) + m - m0); };
     const est = base.map((b) => {
       const precio = b.precio * (1 + lev.precio / 100);
       const cv = b.cv * (1 + lev.costeVariable / 100);
       const mixF = 1 + (lev.mix / 100) * ((b.precio > 0 ? (b.precio - b.cv) / b.precio : avgMcPct) - avgMcPct) * 4; // el mix desplaza volumen hacia lo de más margen
       const demanda = b.u * (1 + lev.volumen / 100) * (1 + S.num(b.p.elasticidad) * lev.precio / 100) * Math.max(0, mixF);
       const u = Math.max(0, Math.min(S.num(b.p.capacidad) || Infinity, demanda));
-      return { nombre: b.p.nombre, p: b.p, u, precio, cv, ventas: u * precio, mc: u * (precio - cv), limitado: demanda > (S.num(b.p.capacidad) || Infinity), sinCap: !S.num(b.p.capacidad), demanda };
+      return { nombre: b.p.nombre, p: b.p, u, precio, cv, ventas: u * precio, mc: u * (precio - cv), propio: deEmpresa(b, u, precio - cv), limitado: demanda > (S.num(b.p.capacidad) || Infinity), sinCap: !S.num(b.p.capacidad), demanda };
     });
     const sum = (arr, k) => arr.reduce((a, x) => a + x[k], 0);
-    const actual = base.map((b) => ({ nombre: b.p.nombre, u: b.u, precio: b.precio, cv: b.cv, ventas: b.u * b.precio, mc: b.u * (b.precio - b.cv) }));
+    const actual = base.map((b) => ({ nombre: b.p.nombre, u: b.u, precio: b.precio, cv: b.cv, ventas: b.u * b.precio, mc: b.u * (b.precio - b.cv), propio: deEmpresa(b, b.u, b.precio - b.cv) }));
     const fijosE = fijos * (1 + lev.fijos / 100);
     // Con margen de contribución nulo o negativo no hay punto de equilibrio: se devuelve null y no un importe absurdo
-    const res = (arr, fx) => { const v = sum(arr, 'ventas'), mc = sum(arr, 'mc'), eq = mc > 0 && v > 0 ? fx / (mc / v) : null; return { ventas: v, mc, fijos: fx, baii: mc - fx, equilibrio: eq, seguridad: eq == null ? null : 1 - eq / v }; };
+    const res = (arr, fx) => { const v = sum(arr, 'ventas'), mc = sum(arr, 'mc'), pr = sum(arr, 'propio'), eq = pr > 0 && v > 0 ? fx / (pr / v) : null; return { ventas: v, mc, propio: pr, fijos: fx, baii: pr - fx, equilibrio: eq, seguridad: eq == null ? null : 1 - eq / v }; };
     // Descomposición del cambio de margen: precio, volumen, mix y coste
     const efPrecio = est.reduce((a, x, i) => a + x.u * (x.precio - actual[i].precio), 0);
     const efCoste = -est.reduce((a, x, i) => a + x.u * (x.cv - actual[i].cv), 0);
@@ -258,7 +271,7 @@
     const mcMedioU = sum(actual, 'mc') / Math.max(1, totU0);
     const efVolumen = (totU1 - totU0) * mcMedioU;
     const efMix = sum(est, 'mc') - sum(actual, 'mc') - efPrecio - efCoste - efVolumen;
-    return { actual, est, sinPrecio: P.length - base.length, A0: res(actual, fijos), A1: res(est, fijosE), efectos: { precio: efPrecio, volumen: efVolumen, mix: efMix, coste: efCoste, fijos: -(fijosE - fijos) } };
+    return { actual, est, conPropio: base.some((b) => tienePropio(b.p)), previsto: base.some((b) => b.p.base === 'previsto'), inversores: (sum(est, 'mc') - sum(est, 'propio')) - (sum(actual, 'mc') - sum(actual, 'propio')), sinPrecio: P.length - base.length, A0: res(actual, fijos), A1: res(est, fijosE), efectos: { precio: efPrecio, volumen: efVolumen, mix: efMix, coste: efCoste, fijos: -(fijosE - fijos) } };
   }
   S.levers = () => C().palancas;
   S.setLever = (k, v) => { if (!(k in C().palancas)) throw new Error('Palanca no válida'); const before = mcModel().A1.baii; C().palancas[k] = Number(v); S.save(); if (S.mod('margen')) S.rerender(); const after = mcModel().A1.baii; return { palanca: k, valor: v, resultadoAntes: F.eur(before), resultadoAhora: F.eur(after) }; };
@@ -277,7 +290,7 @@
       ];
       const LV_MIN = -90, LV_MAX = 300;
       host.innerHTML = `${S.section('Cuadro operativo: margen de contribución sobre la demanda', 'Compara lo que deja la demanda actual con lo que dejaría su estrategia. Mueva las palancas: el volumen reacciona al precio según la elasticidad de cada producto y se limita a la capacidad. El efecto se descompone en precio, volumen, mix y coste.')}
-        ${elegirAno(false)}${conAno().length ? '<p class="small muted">El resultado compara esas ventas con el personal y los gastos fijos del simulador, que son los de las últimas cuentas cargadas.</p>' : ''}<div id="mcKpis"></div>
+        ${elegirAno(false)}${conAno().length ? '<p class="small muted">El resultado compara esas ventas con el personal y los gastos fijos del simulador, que son los de las últimas cuentas cargadas. No descuenta los intereses de la deuda ni los impuestos.</p>' : ''}<div id="mcKpis"></div>
         <div class="grid cols-2 mt">
           <div class="glass pad stack" data-lvb><h4>Palancas de la estrategia</h4><p class="small muted" style="margin:0">Cada palanca es un cambio en porcentaje sobre la situación de hoy. Mueva la barra o escriba el porcentaje en la casilla (de ${LV_MIN} % a +${LV_MAX} %): el resultado y el desglose de la derecha se recalculan al momento.</p><div class="lever-grid lv-explica">${lv.map(([k, n, mn, mx, st, que, hace]) => `<div class="field"><div class="top"><label for="lv_${k}">${n}</label><span class="lv-num"><input class="input" type="number" id="lvn_${k}" min="${LV_MIN}" max="${LV_MAX}" step="${st}" value="${L[k]}" aria-label="${n}, en porcentaje"><span>%</span></span></div><input type="range" id="lv_${k}" min="${Math.min(mn, L[k])}" max="${Math.max(mx, L[k])}" step="${st}" value="${L[k]}" aria-describedby="lvd_${k}" style="--p:${((L[k] - Math.min(mn, L[k])) / (Math.max(mx, L[k]) - Math.min(mn, L[k]))) * 100}%"><details class="lv-ayuda" id="lvd_${k}"><summary>Qué significa y qué hace</summary><p><b>Qué es.</b> ${que}</p><p><b>Qué hace en el cálculo.</b> ${hace}</p></details></div>`).join('')}</div>
             <div class="row"><input class="input" id="lvName" placeholder="Nombre de la estrategia" style="flex:1"><button class="btn" id="lvSave">Guardar escenario</button><button class="btn ghost" id="lvReset">Volver a cero</button></div></div>
@@ -290,14 +303,17 @@
         const M = mcModel();
         // Sin palancas movidas no hay escenario que contar: esos dos bloques no pasan al informe
         const mov = Object.values(C().palancas).some((v) => +v);
+        // Con importes previstos no hay verde: el plan aún no se ha cumplido
+        const sem = (st) => (M.previsto && st === 'ok' ? null : st);
         $$('[data-lvb]', host).forEach((b) => { b.dataset.inf = mov ? 'si' : 'no'; });
         $('#mcKpis', host).innerHTML = S.kpiTiles([
-          { k: 'Margen de contribución', v: F.eur(M.A1.mc), d: !mov ? '' : `hoy ${F.eur(M.A0.mc)}`, st: M.A1.mc <= 0 ? 'stop' : M.A1.mc >= M.A0.mc ? 'ok' : 'warn', info: 'Margen de contribución' },
-          { k: 'Resultado operativo', info: 'Resultado operativo', v: F.eur(M.A1.baii), d: !mov ? '' : `hoy ${F.eur(M.A0.baii)}`, st: M.A1.baii >= M.A0.baii ? 'ok' : 'stop' },
+          { k: 'Margen de contribución', v: F.eur(M.A1.mc), d: !mov ? '' : `hoy ${F.eur(M.A0.mc)}`, st: sem(M.A1.mc <= 0 ? 'stop' : M.A1.mc >= M.A0.mc ? 'ok' : 'warn'), info: 'Margen de contribución' },
+          M.conPropio ? { k: 'Se queda la empresa', v: F.eur(M.A1.propio), d: !mov ? 'comisión de gestión y su parte; el resto es de los inversores' : `hoy ${F.eur(M.A0.propio)}` } : null,
+          { k: 'Resultado operativo', info: 'Resultado operativo', v: F.eur(M.A1.baii), d: !mov ? '' : `hoy ${F.eur(M.A0.baii)}`, st: sem(M.A1.baii < 0 || M.A1.baii < M.A0.baii ? 'stop' : 'ok') },
           { k: 'Punto de equilibrio', v: M.A1.equilibrio == null ? 'No alcanzable' : F.eur(M.A1.equilibrio), st: M.A1.equilibrio == null ? 'stop' : null, d: M.A1.equilibrio == null ? 'el margen de contribución no cubre nada de los fijos' : !mov ? '' : `hoy ${M.A0.equilibrio == null ? 'no alcanzable' : F.eur(M.A0.equilibrio)}`, info: 'Punto de equilibrio' },
-          { k: 'Margen de seguridad', info: 'Margen de seguridad', v: M.A1.seguridad == null ? '—' : F.pct(M.A1.seguridad * 100), st: M.A1.seguridad == null ? 'stop' : M.A1.seguridad > 0.15 ? 'ok' : M.A1.seguridad > 0 ? 'warn' : 'stop', d: 'cuánto pueden caer las ventas sin pérdidas' }
-        ]) + (M.sinPrecio ? `<p class="small muted">${M.sinPrecio} producto${M.sinPrecio > 1 ? 's' : ''} sin precio no se ${M.sinPrecio > 1 ? 'cuentan' : 'cuenta'} en el cálculo: complete su precio medio en la tabla.</p>` : '');
-        $('#mcEf', host).innerHTML = S.hbars([{ n: 'Efecto precio', v: M.efectos.precio }, { n: 'Efecto volumen', v: M.efectos.volumen }, { n: 'Efecto mezcla', v: M.efectos.mix }, { n: 'Efecto coste variable', v: M.efectos.coste }, { n: 'Efecto costes fijos', v: M.efectos.fijos }].map((x) => Object.assign(x, { c: x.v >= 0 ? css('--s1') : css('--s2') })), (v) => (v >= 0 ? '+' : '') + F.eur(v)) +
+          { k: 'Margen de seguridad', info: 'Margen de seguridad', v: M.A1.seguridad == null ? '—' : F.pct(M.A1.seguridad * 100), st: sem(M.A1.seguridad == null ? 'stop' : M.A1.seguridad > 0.15 ? 'ok' : M.A1.seguridad > 0 ? 'warn' : 'stop'), d: M.previsto ? 'cuánto pueden caer las ventas previstas sin pérdidas' : 'cuánto pueden caer las ventas sin pérdidas' }
+        ].filter(Boolean)) + (M.sinPrecio ? `<p class="small muted">${M.sinPrecio} producto${M.sinPrecio > 1 ? 's' : ''} sin precio no se ${M.sinPrecio > 1 ? 'cuentan' : 'cuenta'} en el cálculo: complete su precio medio en la tabla.</p>` : '');
+        $('#mcEf', host).innerHTML = S.hbars([{ n: 'Efecto precio', v: M.efectos.precio }, { n: 'Efecto volumen', v: M.efectos.volumen }, { n: 'Efecto mezcla', v: M.efectos.mix }, { n: 'Efecto coste variable', v: M.efectos.coste }, { n: 'Efecto costes fijos', v: M.efectos.fijos }].concat(M.conPropio ? [{ n: 'Parte de los inversores', v: -M.inversores }] : []).map((x) => Object.assign(x, { c: x.v >= 0 ? css('--s1') : css('--s2') })), (v) => (v >= 0 ? '+' : '') + F.eur(v)) +
           `<p class="small">Resultado: ${F.eur(M.A0.baii)} → <b>${F.eur(M.A1.baii)}</b> (${M.A1.baii - M.A0.baii >= 0 ? '+' : ''}${F.eur(M.A1.baii - M.A0.baii)}).</p>`;
         $('#mcProd', host).innerHTML = `<table><thead><tr><th>Producto</th>${socCab()}<th>Unidades hoy</th><th>Unidades estrategia</th><th>Precio</th><th>MC unitario</th><th>MC %</th><th>MC total</th><th>Capacidad</th></tr></thead><tbody>
           ${M.est.map((x, i) => `<tr><td>${esc(x.nombre)}</td>${socCel(x.p)}<td>${F.num(M.actual[i].u)}</td><td>${F.num(x.u)}</td><td>${F.eurFull(x.precio)}</td><td>${F.eurFull(x.precio - x.cv)}</td><td>${F.pct(S.pct(x.precio - x.cv, x.precio))}</td><td>${F.eur(x.mc)}</td><td>${x.limitado ? '<span class="state st-warn">al límite</span>' : x.sinCap ? '—' : 'holgura'}</td></tr>`).join('')}</tbody></table>`;
@@ -323,10 +339,10 @@
       $('#lvReset', host).onclick = () => { Object.keys(L).forEach((k) => { L[k] = 0; }); S.save(); S.rerender(); };
       S.etable($('#prodTable', host), {
         titulo: 'Productos y demanda', rows: C().productos, onChange: () => { S.save(); S.rerender(); }, nuevo: () => ({ nombre: '', unidades: 0, precio: 0, cv: 0, capacidad: 0, elasticidad: -1 }),
-        cols: [{ k: 'nombre', l: 'Producto', type: 'text', syn: ['producto', 'articulo', 'referencia', 'familia'] }, { k: 'unidades', l: 'Demanda (uds/año)', type: 'num', syn: ['unidades', 'cantidad', 'demanda'] }, { k: 'precio', l: 'Precio medio', type: 'num', syn: ['precio', 'pvp', 'precio medio'] }, { k: 'cv', l: 'Coste variable unitario', type: 'num', syn: ['coste', 'coste unitario', 'coste variable'] }, { k: 'capacidad', l: 'Capacidad (uds/año)', type: 'num', syn: ['capacidad'] }, { k: 'elasticidad', l: 'Elasticidad precio', type: 'num', syn: ['elasticidad'] }].concat(conAno().length ? [{ k: 'ano', l: 'Año de venta', type: 'num' }, { k: 'meses', l: 'Meses (compra a venta)', type: 'num' }, { k: 'estado', l: 'Estado', type: 'text' }, { k: 'ventaReal', l: 'Venta registrada', type: 'num' }] : [])
+        cols: [{ k: 'nombre', l: 'Producto', type: 'text', syn: ['producto', 'articulo', 'referencia', 'familia'] }, { k: 'unidades', l: 'Demanda (uds/año)', type: 'num', syn: ['unidades', 'cantidad', 'demanda'] }, { k: 'precio', l: 'Precio medio', type: 'num', syn: ['precio', 'pvp', 'precio medio'] }, { k: 'cv', l: 'Coste variable unitario', type: 'num', syn: ['coste', 'coste unitario', 'coste variable'] }, { k: 'capacidad', l: 'Capacidad (uds/año)', type: 'num', syn: ['capacidad'] }, { k: 'elasticidad', l: 'Elasticidad precio', type: 'num', syn: ['elasticidad'] }].concat(conAno().length ? [{ k: 'ano', l: 'Año de venta', type: 'num' }, { k: 'meses', l: 'Meses (compra a venta)', type: 'num' }, { k: 'estado', l: 'Estado', type: 'text' }, { k: 'ventaReal', l: 'Venta registrada', type: 'num' }] : [], C().productos.some(tienePropio) ? [{ k: 'propio', l: 'Se queda la empresa (por unidad)', type: 'num' }] : [])
       });
     },
-    kpis() { const M = mcModel(); return [{ k: 'Margen de seguridad', info: 'Margen de seguridad', v: M.A0.seguridad == null ? '—' : F.pct(M.A0.seguridad * 100), st: M.A0.seguridad == null ? 'stop' : M.A0.seguridad > 0.15 ? 'ok' : M.A0.seguridad > 0 ? 'warn' : 'stop' }, { k: 'Mejora de la estrategia', v: F.eur(M.A1.baii - M.A0.baii), st: M.A1.baii >= M.A0.baii ? 'ok' : 'warn' }]; },
+    kpis() { const M = mcModel(); return [{ k: 'Margen de seguridad', info: 'Margen de seguridad', v: M.A0.seguridad == null ? '—' : F.pct(M.A0.seguridad * 100), st: M.A0.seguridad == null ? 'stop' : M.A0.seguridad > 0.15 ? (M.previsto ? null : 'ok') : M.A0.seguridad > 0 ? 'warn' : 'stop' }, { k: 'Mejora de la estrategia', v: F.eur(M.A1.baii - M.A0.baii), st: M.A1.baii >= M.A0.baii ? 'ok' : 'warn' }]; },
     risks() { const M = mcModel(); const lim = M.est.filter((x) => x.limitado); return lim.length ? [S.mkRisk(`Capacidad al límite en ${lim.map((x) => x.nombre).join(', ')}`, 3, 3, 'La demanda supera la capacidad: subir precio en esas líneas o ampliar capacidad (ver simulador).')] : []; },
     findings() {
       const M = mcModel(); const out = [];

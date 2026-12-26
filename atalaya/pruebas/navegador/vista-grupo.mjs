@@ -39,6 +39,10 @@ try {
     afirmar(t.includes('Casa Ficticia A') && t.includes('Local Ficticio C') && !t.includes('Casa Ficticia D') && !t.includes('Edificio Ficticio E'), 'los de su sociedad y su año'); afirmar(/Importes previstos; 1 de 3 con venta registrada/.test(t), t.slice(0, 500)); afirmar(!/Distribuciones Norte|Línea premium/.test(t), 'sin ejemplo'); afirmar((await p.textContent('.emp-btn')).includes('Alcor Norte'), 'la sociedad, arriba');
     await p.selectOption('[data-anoprod]', 'todos'); afirmar((await p.textContent('#stPanel')).includes('Casa Ficticia D'), 'todos los años'); await foto(p, 'abc-sociedad');
   });
+  await T.paso('margen: el resultado cuenta solo lo que se queda la empresa y lo previsto no sale en verde', async () => {
+    await p.goto('/estrategia.html#margen'); await p.reload(); await p.waitForSelector('#mcKpis .kpi, #mcKpis > *'); const k = (await p.textContent('#mcKpis')).replace(/\s+/g, ' ');
+    afirmar(/Se queda la empresa ?110 k€/.test(k) && /Resultado operativo.*?[−-]90/.test(k) && !/verde/i.test(k), k); await p.goto('/estrategia.html#ventas'); await p.reload(); await p.waitForSelector('[data-anoprod]'); const t = await p.textContent('#stPanel'); afirmar(/Se queda la empresa/.test(t) && !/servicio prioritario|canal digital/.test(t), t.slice(0, 900));
+  });
   await T.paso('del grupo: misma pestaña, todas las sociedades, sin las ventas al propio grupo', async () => {
     await elegir(G); await p.waitForSelector('.vg-franja'); await p.waitForSelector('[data-anoprod]'); afirmar(p.url().endsWith('#ventas'), 'misma pestaña: ' + p.url()); const t = await p.textContent('#stPanel');
     afirmar(t.includes('Casa Ficticia A') && t.includes('Edificio Ficticio E') && t.includes('Alcor Sur') && /No cuenta 1 venta al propio grupo/.test(t), t.slice(0, 600)); afirmar(!(await p.$$eval('#stPanel tbody td', (l) => l.map((x) => x.textContent))).includes('Local Ficticio C'), 'la interna no está'); afirmar(await p.getAttribute('.vg-btn', 'aria-pressed') === 'true', 'Grupo marcado'); afirmar(!(await p.$('.nt-chip')), 'sin nota de grupo'); await foto(p, 'abc-grupo');

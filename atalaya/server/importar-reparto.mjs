@@ -53,6 +53,8 @@ function proyectosDe(P, nombres, revisar) {
     const ano = num(p.ano_venta) || (p.f_venta ? +String(p.f_venta).slice(0, 4) : null), mes = num(p.mes_venta) || (p.f_venta ? +String(p.f_venta).slice(5, 7) : null), meses = p.f_compra && p.f_venta ? mesesEntre(p.f_compra, p.f_venta) : null;
     // Un cero en lo registrado es que no se ha apuntado, no que se vendiera por nada
     const f = { ref: 'proy-' + id, nombre: String(p.nombre || id), unidades: 1, precio: cent(venta), cv: cent(coste), base: 'previsto', estado: E.n, ano, mes, meses, zona: p.provincia ? String(p.provincia) : '' };
+    // Lo que se queda la empresa: su comisión de gestión y su parte del beneficio. El resto es de los inversores
+    const pr = num(p.bo_somrie), pi = num(p.bo_inversores); if (pr != null && pi != null) f.propio = cent(pr);
     if (rv > 0) f.ventaReal = cent(rv); if (rc > 0) f.costeReal = cent(rc); if (E.intragrupo) f.intragrupo = true;
     o.productos.push(f);
     if (E.etapa) o.oportunidades.push(Object.assign({ ref: 'proy-' + id, cliente: f.nombre, importe: f.precio, etapa: E.etapa, prob: '', cierre: ano && mes ? `${ano}-${String(mes).padStart(2, '0')}-01` : '', comercial: '' }, E.intragrupo ? { intragrupo: true } : {}));
