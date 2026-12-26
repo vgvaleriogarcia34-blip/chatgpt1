@@ -44,7 +44,7 @@ try {
   await T.paso('los datos de ejemplo de los otros mundos no cuentan en la autonomía', async () => {
     await poner('simulador--cli2', Object.assign({}, g.simulador, { empresaNombre: 'Cliente Ficticio Dos, S.L.' }));
     // Se abren los mundos y se guardan tal como salen la primera vez, con lo que traen de ejemplo
-    await p.evaluate(() => Atalaya.platform.ponerEmpresa('cli2')); await p.goto('/estrategia.html'); await p.waitForFunction(() => window.Atalaya.strat && Atalaya.strat.state && Atalaya.strat.state.plan, null, { timeout: 20000 });
+    await p.evaluate(() => Atalaya.platform.ponerEmpresa('cli2')); await p.goto('/estrategia.html'); await p.waitForFunction(() => window.Atalaya && Atalaya.strat && Atalaya.strat.state && Atalaya.strat.state.plan, null, { timeout: 20000 });
     const est = await p.evaluate(() => { const e = JSON.parse(JSON.stringify(Atalaya.strat.state)); const d = Atalaya.strat.defaults; e.plan = JSON.parse(JSON.stringify(d.plan)); e.comercial = JSON.parse(JSON.stringify(d.comercial)); return e; });
     afirmar((est.plan.acciones || []).length && (est.comercial.clientes || []).length >= 3, 'el caso no lleva ejemplos: la prueba no comprobaría nada'); await poner('estrategia--cli2', est);
     await p.goto('/personas.html'); await espera(1500);
@@ -87,7 +87,7 @@ try {
     await ir('cartera'); await p.click('#rbCart'); await p.waitForSelector('#rbMain [data-emp]', { timeout: 40000 }); await foto('cartera-1440');
     const l = await p.locator('#rbMain tbody tr').allTextContents(); igual(l.length, 3, 'empresas'); afirmar(l[0].includes('Cliente Ficticio') && l[0].includes('Caja'), l[0]);
     igual(await p.evaluate(() => Atalaya.platform.empresaId()), 'cli1');
-    await p.click('#rbMain [data-emp="principal"]'); await p.waitForFunction(() => Atalaya.platform.empresaId && Atalaya.platform.empresaId() === 'principal' && Atalaya.rumboVista && Atalaya.rumboVista.datos, null, { timeout: 20000 }); afirmar(/sin etapa/.test(await p.textContent('#rbMain')), 'no ha abierto la otra empresa');
+    await p.click('#rbMain [data-emp="principal"]'); await p.waitForFunction(() => window.Atalaya && Atalaya.platform && Atalaya.platform.empresaId && Atalaya.platform.empresaId() === 'principal' && Atalaya.rumboVista && Atalaya.rumboVista.datos, null, { timeout: 20000 }); afirmar(/sin etapa/.test(await p.textContent('#rbMain')), 'no ha abierto la otra empresa');
   });
   await T.paso('390 px: ninguna sección se desborda', async () => {
     const { ctx: cm, pagina: m, errores: em } = await nuevaPagina(nav, S.url, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
