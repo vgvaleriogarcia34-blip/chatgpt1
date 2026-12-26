@@ -491,9 +491,11 @@
         <div class="ce-bots">${hay ? `<button type="button" class="btn solid" id="ceActualizar"${blq ? ' disabled' : ''}>Actualizar desde la carpeta</button>` : ''}
           <button type="button" class="btn${hay ? '' : ' solid'}" id="ceLocal"${blq ? ' disabled' : ''}>${hay ? 'Cambiar por una carpeta de este ordenador' : 'Conectar una carpeta de este ordenador'}</button>
           ${g ? `<button type="button" class="btn" id="ceDrive"${blq ? ' disabled' : ''}>${hay && cfg.tipo === 'drive' ? 'Cambiar de carpeta de Google Drive' : 'Conectar una carpeta de Google Drive'}</button>` : ''}
+          ${hay ? `<button type="button" class="btn" id="ceBiblioteca"${blq ? ' disabled' : ''}>Biblioteca de documentos</button>` : ''}
           ${hay ? `<button type="button" class="btn ghost" id="ceDesconectar"${blq ? ' disabled' : ''}>Desconectar</button>` : ''}</div>
         ${!window.showDirectoryPicker && !blq ? '<p class="small muted">Su navegador no permite recordar una carpeta: en cada actualización tendrá que elegirla de nuevo.</p>' : ''}`;
       const on = (id, fn) => { const b = $(id); if (b) b.onclick = fn; };
+      on('#ceBiblioteca', async () => { try { if (!A.biblioteca) await script('js/biblioteca.js'); A.biblioteca.abrir(emp, nombre); } catch (e) { toast('No se ha podido abrir la biblioteca. Compruebe la conexión.'); } });
       on('#ceActualizar', actualizar); on('#ceLocal', () => conectarYVer('local')); on('#ceDrive', () => conectarYVer('drive'));
       on('#ceDesconectar', async () => { if (!confirm('¿Desconectar la carpeta? Lo ya cargado se queda en cada mundo.')) return; await desconectar(emp); cfg = {}; plan = null; res = null; pintarEstado(); pintarZona(); toast('Carpeta desconectada'); });
     }

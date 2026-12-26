@@ -2021,7 +2021,7 @@ route('PUT', /^\/api\/data\/([A-Za-z0-9_-]{1,80})$/, async (req, res, body, u, m
   const t = D.tamanos(u.id), json = JSON.stringify(body), bytes = Buffer.byteLength(json);
   if (base === 'avisos' && bytes > AVISOS_MAX) throw fallo(413, 'El resumen de avisos es demasiado grande.');
   if (bytes > DATA_MAX_CLAVE) throw fallo(413, `Este dato ocupa ${mb(bytes)} y el máximo es ${mb(DATA_MAX_CLAVE)}. Borre documentos o cargas antiguas y vuelva a guardar.`);
-  const total = Object.values(t).reduce((a, b) => a + b, 0) - (t[key] || 0) + bytes;
+  const total = sumaCuenta(t) - (t[key] || 0) + bytes;
   if (total > DATA_MAX_CUENTA) throw fallo(413, `Su cuenta llegaría a ${mb(total)} y el máximo es ${mb(DATA_MAX_CUENTA)}. Borre empresas o datos que no use, o escríbanos para ampliarlo.`);
   D.set(u.id, key, body, json);
   if (pasoTramo) cambioDeTramo(req, u, pasoTramo.nAntes, pasoTramo.nNuevo);
@@ -2068,6 +2068,46 @@ const MAPA_MAX_DOC = num('MAPA_MAX_DOC_KB', 512) * 1024;
 const MAPA_MAX_EMPRESA = num('MAPA_MAX_EMPRESA_MB', 12) * 1024 * 1024;
 const MAPA_MAX_DOCS = num('MAPA_MAX_DOCS', 4000);
 const MAPA_IA_MAX = num('MAPA_IA_MAX_MB', 12) * 1024 * 1024;
+/* ---------- Biblioteca: cada documento de la empresa, convertido a texto una sola vez ----------
+   «biblio/<empresa>/<id>» es la ficha (qué es, de qué año, cuántas páginas tienen texto, su huella) y «bibliotexto/<empresa>/<id>»
+   su texto en Markdown, página a página y sin cortar. El id sale de la huella del contenido: mientras el archivo no cambie no se
+   vuelve a abrir, y si cambia es una versión nueva y la anterior queda en el historial. Tiene su propio límite
+   (BIBLIOTECA_MAX_MB por empresa, 60; BIBLIOTECA_MAX_DOC_MB por documento, 4) y no resta del espacio de la cuenta ni del mapa. */
+const BIB_MAX = num('BIBLIOTECA_MAX_MB', 60) * 1024 * 1024, BIB_MAX_DOC = num('BIBLIOTECA_MAX_DOC_MB', 4) * 1024 * 1024, BIB_MAX_N = 3000;
+const sumaCuenta = (t) => Object.entries(t).reduce((a, [k, b]) => (/^biblio(texto)?\//.test(k) ? a : a + b), 0);
+const bibAbrir = (u, e) => { mapaLeerAcceso(u); return mapaEmpresa(u, e); };
+const bibTam = (u, emp) => Object.entries(D.tamanos(u.id)).filter(([k]) => k.startsWith(`biblio/${emp}/`) || k.startsWith(`bibliotexto/${emp}/`));
+const bibTxt = (v, n) => (v == null ? null : String(v).slice(0, n));
+function bibFicha(f) {
+  if (!f || typeof f !== 'object' || Array.isArray(f) || !f.ruta || !/^[a-z_]{2,40}$/.test(f.tipo || '')) throw fallo(400, 'Ficha no válida');
+  const n = (v) => (Number.isFinite(+v) && +v >= 0 ? Math.round(+v) : 0);
+  return { ruta: bibTxt(f.ruta, 600), huella: bibTxt(f.huella, 120), tipo: f.tipo, seguro: !!f.seguro, por: bibTxt(f.por, 40), a_mano: !!f.a_mano, origen: f.origen === 'trabajo' ? 'trabajo' : 'empresa', anio: f.anio ? n(f.anio) : null, cif: (Array.isArray(f.cif) ? f.cif : []).slice(0, 6).map((c) => bibTxt(c, 12)), paginas: n(f.paginas), sin_texto: (Array.isArray(f.sin_texto) ? f.sin_texto : []).slice(0, 2000).map(n), letras: n(f.letras), drive: bibTxt(f.drive, 100), drive_carpeta: bibTxt(f.drive_carpeta, 100), actual: f.actual !== false, fecha: now() };
+}
+route('GET', /^\/api\/biblioteca\/([\w-]{1,40})$/, async (req, res, body, u, m) => {
+  const emp = bibAbrir(u, m[1]), docs = {}; for (const r of D.prefijo(u.id, `biblio/${emp}/`)) docs[r.clave.split('/').pop()] = r.v;
+  return { docs, bytes: bibTam(u, emp).reduce((a, [, b]) => a + b, 0), limite: BIB_MAX };
+}, { noAccess: true });
+// Texto de un documento, entero o solo unas páginas (?desde=3&hasta=5)
+route('GET', /^\/api\/biblioteca\/([\w-]{1,40})\/([\w-]{6,90})\/texto$/, async (req, res, body, u, m) => {
+  const emp = bibAbrir(u, m[1]), v = D.get(u.id, `bibliotexto/${emp}/${m[2]}`); if (!v) throw fallo(404, 'Ese documento no está en la biblioteca');
+  const q = new URL(req.url, 'http://x').searchParams, d = Math.max(1, +q.get('desde') || 1), h = Math.min(v.paginas.length, +q.get('hasta') || v.paginas.length);
+  return { total: v.paginas.length, desde: d, hasta: h, paginas: v.paginas.slice(d - 1, h) };
+}, { noAccess: true });
+route('PUT', /^\/api\/biblioteca\/([\w-]{1,40})\/([\w-]{6,90})$/, async (req, res, body, u, m) => {
+  const emp = bibAbrir(u, m[1]), id = m[2], ficha = bibFicha(body.ficha), kf = `biblio/${emp}/${id}`, kt = `bibliotexto/${emp}/${id}`, t = D.tamanos(u.id);
+  let txt = null, jt = null;
+  if (body.paginas !== undefined) {
+    if (!Array.isArray(body.paginas) || body.paginas.some((p) => typeof p !== 'string')) throw fallo(400, 'Texto no válido');
+    txt = { paginas: body.paginas }; jt = JSON.stringify(txt);
+    if (Buffer.byteLength(jt) > BIB_MAX_DOC) throw fallo(413, `El texto de este documento ocupa ${mb(Buffer.byteLength(jt))} y el máximo es ${mb(BIB_MAX_DOC)}.`);
+  } else if (!t[kt]) throw fallo(400, 'Falta el texto del documento');
+  const jf = JSON.stringify(ficha), hay = bibTam(u, emp), total = hay.reduce((a, [, b]) => a + b, 0) - (t[kf] || 0) + Buffer.byteLength(jf) + (jt ? Buffer.byteLength(jt) - (t[kt] || 0) : 0);
+  if (total > BIB_MAX || (!t[kf] && hay.length / 2 >= BIB_MAX_N)) throw fallo(413, `La biblioteca de esta empresa está llena (${mb(BIB_MAX)}).`);
+  tx(() => { D.set(u.id, kf, ficha, jf); if (txt) D.set(u.id, kt, txt, jt); });
+  return { ok: true, bytes: total };
+}, { noAccess: true, maxBody: BIB_MAX_DOC + 65536 });
+route('DELETE', /^\/api\/biblioteca\/([\w-]{1,40})$/, async (req, res, body, u, m) => { const emp = bibAbrir(u, m[1]); D.borrarPrefijo(u.id, `biblio/${emp}/`); D.borrarPrefijo(u.id, `bibliotexto/${emp}/`); return { ok: true }; }, { noAccess: true });
+
 const mapaPref = (emp) => `mapa/${emp}/`;
 function mapaEmpresa(u, emp) {
   if (!/^[a-z0-9_-]{1,40}$/i.test(emp || '') || emp === 'modelo') throw fallo(400, 'Empresa no válida');
@@ -2090,7 +2130,7 @@ function mapaEscribir(u, emp, docs) {
   const pref = mapaPref(emp), t = D.tamanos(u.id), entradas = Object.entries(docs);
   let empBytes = 0, empDocs = 0;
   Object.entries(t).forEach(([k, b]) => { if (k.startsWith(pref)) { empBytes += b; empDocs++; } });
-  let cuenta = Object.values(t).reduce((a, b) => a + b, 0);
+  let cuenta = sumaCuenta(t);
   const listos = [];
   for (const [ruta, v] of entradas) {
     const k = pref + mapaRuta(ruta), antes = t[k] || 0;
@@ -2144,7 +2184,8 @@ route('GET', /^\/api\/mapa\/([\w-]{1,40})$/, async (req, res, body, u, m) => {
 route('GET', /^\/api\/mapa\/([\w-]{1,40})\/copia$/, async (req, res, body, u, m) => {
   mapaLeerAcceso(u); const emp = mapaEmpresa(u, m[1]), pref = mapaPref(emp), docs = {};
   for (const r of D.prefijo(u.id, pref)) { const ruta = r.clave.slice(pref.length); if (!MAPA_SOLO_ESCRITURA.includes(ruta.split('/')[0])) docs[ruta] = r.v; }
-  return { docs };
+  const biblioteca = {}; for (const r of D.prefijo(u.id, `biblio/${emp}/`)) biblioteca[r.clave.split('/').pop()] = r.v;
+  return Object.keys(biblioteca).length ? { docs, biblioteca } : { docs };
 }, { noAccess: true });
 route('GET', /^\/api\/mapa\/([\w-]{1,40})\/d\/([\w-]{1,40}\/[\w.-]{1,120})$/, async (req, res, body, u, m) => {
   mapaLeerAcceso(u); if (!mapaDeCarpeta(m[2])) mapaPlan(u); const emp = mapaEmpresa(u, m[1]); return { v: D.get(u.id, mapaPref(emp) + mapaRuta(m[2])) };
@@ -2182,7 +2223,7 @@ route('POST', /^\/api\/mapa\/([\w-]{1,40})\/lote$/, async (req, res, body, u, m)
 // Borrar el mapa entero de una empresa (también al borrar la empresa). Una empresa ya borrada del registro también se limpia
 route('DELETE', /^\/api\/mapa\/([\w-]{1,40})$/, async (req, res, body, u, m) => {
   if (!/^[a-z0-9_-]{1,40}$/i.test(m[1])) throw fallo(400, 'Empresa no válida');
-  D.borrarPrefijo(u.id, mapaPref(m[1])); D.del(u.id, MAPA_IMP_COPIA + m[1]); return { ok: true };
+  D.borrarPrefijo(u.id, mapaPref(m[1])); D.del(u.id, MAPA_IMP_COPIA + m[1]); D.borrarPrefijo(u.id, `biblio/${m[1]}/`); D.borrarPrefijo(u.id, `bibliotexto/${m[1]}/`); return { ok: true };
 });
 
 /* ---------- Importar un mapa societario hecho en la herramienta de oficina (solo la administración) ----------
@@ -2231,7 +2272,7 @@ route('POST', /^\/api\/admin\/users\/([\w-]+)\/empresas\/([\w-]{1,40})\/importar
   creados[hist] = IMP.huella(txtHist);
   const copia = D.get(u.id, MAPA_IMP_COPIA + emp) || { lista: [] };
   copia.lista = [{ id, fecha, quien, creados, sustituidos }].concat(copia.lista || []).slice(0, MAPA_IMP_GUARDAR);
-  const jc = JSON.stringify(copia), cuenta = Object.values(t).reduce((a, b) => a + b, 0) - (t[MAPA_IMP_COPIA + emp] || 0) + Buffer.byteLength(jc) + Math.max(0, bytes - Object.entries(t).filter(([k]) => k.startsWith(pref)).reduce((a, [, b]) => a + b, 0));
+  const jc = JSON.stringify(copia), cuenta = sumaCuenta(t) - (t[MAPA_IMP_COPIA + emp] || 0) + Buffer.byteLength(jc) + Math.max(0, bytes - Object.entries(t).filter(([k]) => k.startsWith(pref)).reduce((a, [, b]) => a + b, 0));
   if (cuenta > DATA_MAX_CUENTA) throw fallo(413, `La cuenta llegaría a ${mb(cuenta)} con la copia para deshacer y el máximo es ${mb(DATA_MAX_CUENTA)}.`);
   const r = tx(() => { const w = mapaEscribir(u, emp, Object.assign({}, plan.escribir, { [hist]: txtHist })); D.set(u.id, MAPA_IMP_COPIA + emp, copia, jc); return w; });
   anotarActividad(req, 'mapa.importar', u, { despues: { empresa: emp, importacion: id, nuevos: Object.keys(creados).length - 1, sustituidos: Object.keys(sustituidos).length, conservados: plan.resumen.conflicto - plan.resumen.sustituir, iguales: plan.resumen.igual }, nota: `Empresa ${emp}: ${Object.keys(creados).length - 1} nuevos, ${Object.keys(sustituidos).length} sustituidos, ${plan.resumen.conflicto - plan.resumen.sustituir} conflictos con la versión de la cuenta` });
