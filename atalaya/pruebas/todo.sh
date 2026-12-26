@@ -67,6 +67,8 @@ suite "Navegador: Rumbo (etapa, matriz, previsión, metas en la mesa, prueba de 
 suite "Navegador: de la carpeta a la previsión (escrituras, modelos 200, Registro, balance provisional y PDF vacío; cuentas por sociedad sin IA; Rumbo)" node pruebas/navegador/carpeta-prevision.mjs
 suite "Qué documento es cada archivo (por dentro, por su nombre, trabajo o empresa)" node --test pruebas/tipo-documento.test.mjs
 suite "Navegador: biblioteca de documentos (una sola vez, enteros, sin IA, historial, tipos, límites, 390 px)" node pruebas/navegador/biblioteca.mjs
+suite "Contraste del mapa con sus documentos (qué lectura cuenta sola, fuentes, lo que no coincide)" node --test pruebas/contraste.test.mjs
+suite "Navegador: actualizar el mapa (un botón, sin ventanas, solo lo nuevo, fuentes, interrogantes, mapa revisado, sin IA, 390 px)" node pruebas/navegador/mapa-actualizar.mjs
 suite "Navegador: completar los movimientos (texto o imágenes guardadas, revisar, a mano, sin IA por hoy) y aviso de versión nueva" node pruebas/navegador/mapa-completar.mjs
 suite "Navegador: recomponer el mapa (lectura nueva, mapas de versiones anteriores, antes y después, familia, fuera del grupo, volver atrás)" node pruebas/navegador/mapa-recomponer.mjs
 if [ -n "${CAPTURAS:-}" ]; then suite "Capturas en $CAPTURAS" node pruebas/navegador/capturas.mjs "$CAPTURAS"; fi

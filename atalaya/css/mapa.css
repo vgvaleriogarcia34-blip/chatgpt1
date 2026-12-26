@@ -503,3 +503,10 @@
 .comp-l{list-style:none;margin:10px 0;padding:0;display:grid;gap:8px}.comp-l li{display:flex;gap:12px;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:8px}
 #recCompletar section{margin:18px 0}#recCompletar summary{cursor:pointer}#recCompletar h3{margin:0}
 @media (max-width:760px){.comp-f,.comp-f.s{grid-template-columns:1fr 1fr;padding-bottom:10px;border-bottom:1px solid var(--line)}.comp-f>span[aria-hidden]{display:none}.comp-l li{flex-wrap:wrap}}
+
+/* Actualizar el mapa: progreso y resultado a la vista, sin ventanas */
+.mp .act-mapa{border:1px solid var(--line-strong,#2a2f3a);border-radius:12px;padding:14px 16px;margin:14px 0 16px;display:grid;gap:8px}
+.mp .act-mapa[hidden]{display:none}
+.mp .act-mapa .act-txt{margin:0;font-size:15px}
+.mp .act-mapa details ul{margin:6px 0 0;padding-left:18px}
+.mp .act-mapa summary{cursor:pointer}
