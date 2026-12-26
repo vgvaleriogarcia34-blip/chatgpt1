@@ -2059,7 +2059,7 @@ function cambioDeTramo(req, u, nAntes, nNuevo) {
    por empresa), MAPA_MAX_DOCS (4.000 documentos por empresa), MAPA_IA_MAX_MB (12 MB por consulta de IA con imágenes) y,
    como para el resto de datos, DATA_MAX_CUENTA_MB para el total de la cuenta.
    IA: POST /api/mapa/<empresa>/ia, con la cuota de siempre (conIA) y pesos propios (pesoMapa). */
-const MAPA_COLS = ['sociedades', 'personas', 'riesgos', 'faltantes', 'movimientos', 'escrituras', 'supuestos', 'historial', 'docsoc', 'actas', 'tributaria', 'cuentas', 'fiscal', 'inmuebles', 'normas', 'estrategias', 'estrategias_hist', 'markdown', 'config', 'auditoria', 'paginas', 'notas', 'archivos', 'reparto', 'oficina'];
+const MAPA_COLS = ['sociedades', 'personas', 'riesgos', 'faltantes', 'movimientos', 'escrituras', 'supuestos', 'historial', 'docsoc', 'actas', 'tributaria', 'cuentas', 'fiscal', 'inmuebles', 'normas', 'estrategias', 'estrategias_hist', 'markdown', 'config', 'auditoria', 'paginas', 'notas', 'archivos', 'reparto', 'oficina', 'proyectos'];
 // Colecciones que la página escribe pero no necesita al abrir: no viajan en la carga inicial (el texto de las escrituras y
 // las imágenes de sus páginas, «paginas/<escritura>_<n>», pesan; el visor las pide una a una). «oficina» guarda lo importado
 // de la herramienta de oficina que aún no tiene pestaña (ver importar-mapa.mjs)
@@ -2325,7 +2325,7 @@ route('POST', /^\/api\/admin\/users\/([\w-]+)\/empresas\/([\w-]{1,40})\/importar
   Object.entries(t).forEach(([k, b]) => { if (k.startsWith(pref)) bytes += b; });
   for (const [ruta, v] of Object.entries(plan.escribir)) { const b = Buffer.byteLength(JSON.stringify(v)); bytes += b - (t[pref + ruta] || 0); if (!(ruta in existentes)) n++; }
   const limites = { bytes, maxBytes: MAPA_MAX_EMPRESA, documentos: n, maxDocumentos: MAPA_MAX_DOCS, cabe: bytes <= MAPA_MAX_EMPRESA && n <= MAPA_MAX_DOCS };
-  if (body.modo === 'simular') return { modo: 'simular', empresa: emp, huella, resumen: plan.resumen, escrituras: plan.escrituras, limites, filas: mapaImpFilas(plan), antes: IMP.resumenMapa(existentes) };
+  if (body.modo === 'simular') return { modo: 'simular', empresa: emp, huella, resumen: plan.resumen, escrituras: plan.escrituras, limites, filas: mapaImpFilas(plan), antes: IMP.resumenMapa(existentes), comprobacion: IMP.comprobar(docs, Object.assign({}, existentes, plan.escribir), plan.filas) };
   if (body.huella !== huella) throw fallo(409, 'El mapa de esta empresa ha cambiado desde la simulación. Vuelva a simular antes de aplicar.');
   if (!Object.keys(plan.escribir).length) throw fallo(409, 'No hay nada que importar: todo está ya en la cuenta o se conserva su versión.');
   const id = nid('imp', 6), fecha = now(), quien = quienDe(req), creados = {}, sustituidos = {};
@@ -2338,7 +2338,7 @@ route('POST', /^\/api\/admin\/users\/([\w-]+)\/empresas\/([\w-]{1,40})\/importar
   if (cuenta > DATA_MAX_CUENTA) throw fallo(413, `La cuenta llegaría a ${mb(cuenta)} con la copia para deshacer y el máximo es ${mb(DATA_MAX_CUENTA)}.`);
   const r = tx(() => { const w = mapaEscribir(u, emp, Object.assign({}, plan.escribir, { [hist]: txtHist })); D.set(u.id, MAPA_IMP_COPIA + emp, copia, jc); return w; });
   anotarActividad(req, 'mapa.importar', u, { despues: { empresa: emp, importacion: id, nuevos: Object.keys(creados).length - 1, sustituidos: Object.keys(sustituidos).length, conservados: plan.resumen.conflicto - plan.resumen.sustituir, iguales: plan.resumen.igual }, nota: `Empresa ${emp}: ${Object.keys(creados).length - 1} nuevos, ${Object.keys(sustituidos).length} sustituidos, ${plan.resumen.conflicto - plan.resumen.sustituir} conflictos con la versión de la cuenta` });
-  return { modo: 'aplicar', empresa: emp, importacion: id, resumen: plan.resumen, escrituras: plan.escrituras, nuevos: Object.keys(creados).length - 1, sustituidos: Object.keys(sustituidos).length, bytes: r.bytes, documentos: r.documentos, mapa: IMP.resumenMapa(mapaExistentes(u, emp)) };
+  return { modo: 'aplicar', empresa: emp, importacion: id, resumen: plan.resumen, escrituras: plan.escrituras, nuevos: Object.keys(creados).length - 1, sustituidos: Object.keys(sustituidos).length, bytes: r.bytes, documentos: r.documentos, mapa: IMP.resumenMapa(mapaExistentes(u, emp)), comprobacion: IMP.comprobar(docs, mapaExistentes(u, emp), plan.filas) };
 }, { public: true, maxBody: MAPA_MAX_EMPRESA * 2 + 1024 * 1024 });
 route('POST', /^\/api\/admin\/users\/([\w-]+)\/empresas\/([\w-]{1,40})\/deshacer-importacion$/, async (req, res, body, me, m) => {
   const { u, emp } = mapaImpDestino(req, m), copia = D.get(u.id, MAPA_IMP_COPIA + emp);

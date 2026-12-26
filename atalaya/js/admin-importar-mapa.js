@@ -27,13 +27,21 @@
       <ul class="small" style="list-style:none;padding-left:0">${lista.map(([ok, x]) => `<li>${ok ? '☑' : '☐'} ${esc2(x)}</li>`).join('')}</ul></details>`;
   }
 
+  // Lo que se dibuja en Atalaya frente a la herramienta de oficina
+  function comprobacion(C, futuro) {
+    if (!C) return ''; const f = (k, t) => `${n(C.cuenta[k][0])} de ${n(C.cuenta[k][1])} ${t}`;
+    return `<div class="mt" id="impComprueba"><b style="color:var(${C.igual ? '--go' : '--stop'})">${C.igual ? (futuro ? 'El mapa quedará igual que en la oficina.' : 'El mapa es igual que en la oficina.') : (futuro ? 'El mapa no quedaría igual que en la oficina.' : 'El mapa no es igual que en la oficina.')}</b>
+      <p class="small">${f('sociedades', 'sociedades en su sitio')} · ${f('lineas', 'líneas')} · ${f('porcentajes', 'porcentajes')} · ${f('riesgos', 'sociedades con los mismos riesgos')} · ${f('pesos', 'con el mismo riesgo máximo')}.</p>
+      ${C.diferencias.length ? `<ul class="small">${C.diferencias.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>`;
+  }
+
   async function abrir(u, openModal) {
     const el = openModal(`<div class="eyebrow">Importar mapa societario</div><h2 style="font-size:1.6rem">${esc(u.nombre || u.email)}</h2>
       <p class="small muted">Lleva a una empresa de esta cuenta el mapa hecho en la herramienta de oficina. Primero se simula: nada cambia hasta «Aplicar». Nunca se borra nada; si ya hay datos, se conserva la versión de la cuenta salvo que marque «usar la versión importada». Se puede deshacer.</p>
       <div class="row mt" style="flex-wrap:wrap;align-items:flex-end;gap:8px"><label class="small">Empresa<select class="input" id="impEmp"><option>Cargando…</option></select></label>
       <label class="small">Lote (lote.json)<input class="input" type="file" id="impFich" accept="application/json,.json"></label>
       <button class="btn solid" id="impSim" type="button" disabled>Simular</button></div>
-      <label class="small mt" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="impOfi" checked><span><b>Que el mapa quede como en la herramienta de oficina</b><br><span class="muted">Donde la cuenta y el lote no coincidan, manda el lote. Los demás datos de la cuenta se conservan.</span></span></label>
+      <label class="small mt" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="impOfi" checked><span><b>Que el mapa quede como en la herramienta de oficina</b><br><span class="muted">Donde la cuenta y el lote no coincidan, manda el lote. Las sociedades, personas y riesgos de lecturas anteriores que no estén en él se apartan del mapa, sin borrarse.</span></span></label>
       <p class="small" id="impMsg" role="status"></p><div id="impRes"></div>`);
     const msg = (t, bien) => { $('#impMsg', el).innerHTML = t ? `<span style="color:var(${bien ? '--go' : '--stop'})">${esc(t)}</span>` : ''; };
     let empresas = [], lote = null, sim = null;
@@ -76,7 +84,7 @@
       const R = sim.resumen, E = sim.escrituras, L = sim.limites, F = sim.filas;
       const porCol = {}; F.forEach((f) => { const c = porCol[f.coleccion] = porCol[f.coleccion] || { nuevo: 0, igual: 0, conflicto: 0, dudoso: 0 }; c[f.estado]++; });
       const dudas = F.filter((f) => f.estado === 'conflicto' || f.estado === 'dudoso');
-      $('#impRes', el).innerHTML = `<h4 class="mt">Simulación</h4>
+      $('#impRes', el).innerHTML = `<h4 class="mt">Simulación</h4>${comprobacion(sim.comprobacion, true)}
         <div class="mgrid"><div><span>Nuevos</span><b>${n(R.nuevo)}</b></div><div><span>Ya están igual</span><b>${n(R.igual)}</b></div><div><span>Conflictos</span><b>${n(R.conflicto)}</b></div><div><span>Dudosos</span><b>${n(R.dudoso)}</b></div><div><span>Se escribirían</span><b>${n(R.escribir)}</b></div></div>
         <p class="small mt">Escrituras: ${n(E.importadas)} en el lote; la cuenta tiene ${n(E.enLaCuenta)} (fichas y cola de lectura, con ${n(E.lecturasPendientes)} pendientes sin archivo y ${n(E.lecturasError)} sin poder leer). ${n(E.coincidenEscritura)} coinciden con una ficha de la cuenta (no se duplican), ${n(E.coincidenLectura)} con una lectura de la cola (la ficha toma el nombre de su archivo) y ${n(E.nuevas)} entran nuevas. ${n(E.lecturasSinCoincidir)} lecturas de la cola no coinciden con nada del lote y se quedan como están.</p>
         <p class="small" style="color:var(${L.cabe ? '--go' : '--stop'})">Con la importación, la empresa quedaría en ${kb(L.bytes)} de ${kb(L.maxBytes)} y ${n(L.documentos)} de ${n(L.maxDocumentos)} documentos.${L.cabe ? '' : ' No cabe: no se puede aplicar.'}</p>
@@ -93,7 +101,7 @@
         try {
           const r = await api(`/admin/users/${u.id}/empresas/${emp()}/importar-mapa`, 'POST', { lote, modo: 'aplicar', huella: sim.huella, usar, oficina: ofi() });
           msg(`Importación aplicada: ${n(r.nuevos)} documentos nuevos y ${n(r.sustituidos)} sustituidos. La empresa ocupa ${kb(r.bytes)} con ${n(r.documentos)} documentos.`, true);
-          $('#impRes', el).innerHTML = comoCliente(r.mapa, esc);
+          $('#impRes', el).innerHTML = comprobacion(r.comprobacion) + comoCliente(r.mapa, esc);
           empresas = (await api(`/admin/users/${u.id}/mapa-empresas`)).empresas; pintarDeshacer();
         } catch (x) { msg(x.message); $('#impApl', el).disabled = false; }
       };

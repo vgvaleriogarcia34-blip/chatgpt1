@@ -17,6 +17,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import '../js/mapa/motor-riesgos.js'; // el mismo motor que usa la página: globalThis.A360Motor
 
 export const FORMATO = 'atalaya-mapa-importacion';
 export const LIMITES = { doc: 512 * 1024, empresa: 12 * 1024 * 1024, docs: 4000 };
@@ -385,7 +386,13 @@ export function planificar(existentes, docs, opciones = {}) {
   // «Como en la herramienta de oficina»: el mapa importado queda marcado como revisado (Atalaya no lo recoloca solo) y los
   // avisos que dejó la lectura automática anterior sobre cambios de socios se dan por resueltos: ya están en el mapa
   if (opciones.oficina) {
-    for (const [ruta, v] of Object.entries(existentes)) if (ruta.startsWith('riesgos/') && !destinoDe[ruta] && v && v.titulo === 'Cambio de socios por comprobar' && v.estado !== 'resuelto') { escribir[ruta] = Object.assign({}, v, { estado: 'resuelto', nota: 'Resuelto al traer el mapa de la herramienta de oficina' }); }
+    // Lo que la cuenta tenía de una lectura anterior y no está en el lote se aparta: no se borra y se puede recuperar desde el mapa
+    const deLectura = (c, v) => c !== 'riesgos' || !!(v.archivo || v.clase || (v.ev && v.ev.esc));
+    for (const [ruta, v] of Object.entries(existentes)) { const c = ruta.split('/')[0]; if (['sociedades', 'personas', 'riesgos', 'notas'].includes(c) && !destinoDe[ruta] && v && !v.apartado && deLectura(c, v)) escribir[ruta] = Object.assign({}, escribir[ruta] || v, { apartado: true }); }
+    for (const ruta of Object.keys(destinoDe)) if ((escribir[ruta] || existentes[ruta] || {}).apartado) escribir[ruta] = Object.assign({}, escribir[ruta] || existentes[ruta], { apartado: false });
+    // Las promociones, que el motor de riesgos usa para saber si las existencias cubren la deuda
+    for (const [ruta, w] of Object.entries(docs)) if (ruta.startsWith(PENDIENTE + '/proyectos.') && w.datos) { const { v } = remapear('proyectos', w.id, w.datos), r = 'proyectos/' + w.id; if (!existentes[r] || !contenido(v, existentes[r])) escribir[r] = v; }
+    for (const [ruta, v] of Object.entries(existentes)) if (ruta.startsWith('riesgos/') && !destinoDe[ruta] && v && v.titulo === 'Cambio de socios por comprobar' && v.estado !== 'resuelto') { escribir[ruta] = Object.assign({}, escribir[ruta] || v, { estado: 'resuelto', nota: 'Resuelto al traer el mapa de la herramienta de oficina' }); }
     const gen = escribir['config/general'] || existentes['config/general'] || {};
     if (!gen.mapa_oficina || Object.keys(escribir).length) escribir['config/general'] = Object.assign({}, gen, { mapa_oficina: opciones.fecha || true });
   }
@@ -397,6 +404,25 @@ export function planificar(existentes, docs, opciones = {}) {
 
 // Huella del estado de la empresa: si cambia entre la simulación y la aplicación, hay que volver a simular
 export function huellaEmpresa(existentes) { return huella(Object.keys(existentes).sort().map((k) => [k, existentes[k]])); }
+
+/* Comprobación: lo que se dibuja en Atalaya frente a lo que dice la herramienta de oficina, sociedad a sociedad, línea a línea y
+   riesgo a riesgo (con el peso ya calibrado). Devuelve { igual, cuenta, diferencias }. */
+export function comprobar(docs, finales, filas) {
+  const a = Object.fromEntries(filas.map((f) => [f.ruta, f.destino])), de = (D, c) => Object.entries(D).filter(([k]) => k.startsWith(c + '/')).map(([k, v]) => Object.assign({}, v, { id: k.slice(c.length + 1) }));
+  const pro = Object.entries(docs).filter(([k, w]) => k.startsWith(PENDIENTE + '/proyectos.') && w.datos).map(([, w]) => w.datos), M = globalThis.A360Motor, vivos = (L) => L.filter((v) => !v.apartado);
+  const O = { soc: de(docs, 'sociedades').filter((c) => !c.fuera_grupo), rie: de(docs, 'riesgos'), cue: de(docs, 'cuentas'), pro, trib: [] }, T = { soc: vivos(de(finales, 'sociedades')).filter((c) => !c.fuera_grupo), rie: vivos(de(finales, 'riesgos')), cue: de(finales, 'cuentas'), pro: de(finales, 'proyectos'), trib: [] };
+  const mO = M(O), mT = M(T), dif = [], n = { sociedades: 0, lineas: 0, porcentajes: 0, riesgos: 0, pesos: 0 }, tot = Object.assign({}, n), ref = (r) => (a['sociedades/' + r] || a['personas/' + r] || '/' + r).split('/')[1], nom = (c) => c.corto || c.nombre || c.id, igualN = (x, y) => (x == null && y == null) || (x != null && y != null && Math.abs(x - y) < 0.006);
+  const vistos = new Set();
+  for (const c of O.soc) {
+    const id = (a['sociedades/' + c.id] || '/').split('/')[1], t = T.soc.find((x) => x.id === id); tot.sociedades++; vistos.add(id);
+    if (!t) { dif.push(`Falta la sociedad ${nom(c)}`); continue; } if (c.x !== t.x || c.y !== t.y) dif.push(`${nom(c)} no está en su sitio`); else n.sociedades++;
+    for (const s of (c.socios || []).filter((x) => x.ref)) { tot.lineas++; const y = (t.socios || []).find((x) => x.ref === ref(s.ref)); if (!y) { dif.push(`Falta la línea de ${s.nombre} a ${nom(c)}`); continue; } n.lineas++; if (s.pct == null) continue; tot.porcentajes++; if (igualN(s.pct, y.pct)) n.porcentajes++; else dif.push(`${s.nombre} en ${nom(c)}: ${s.pct} % en la oficina y ${y.pct == null ? 'sin dato' : y.pct + ' %'} aquí`); }
+    const ab = (L, i) => L.filter((r) => r.soc === i && r.estado !== 'resuelto'), ro = ab(O.rie, c.id), rt = ab(T.rie, id), max = (L, m) => (L.length ? Math.max(...L.map(m.peso)) : null); tot.riesgos++; tot.pesos++;
+    if (ro.length === rt.length) n.riesgos++; else dif.push(`${nom(c)}: ${ro.length} riesgos en la oficina y ${rt.length} aquí`); const p = max(ro, mO), q = max(rt, mT); if (p === q) n.pesos++; else dif.push(`${nom(c)}: riesgo máximo ${p == null ? '—' : p + ' %'} en la oficina y ${q == null ? '—' : q + ' %'} aquí`);
+  }
+  for (const t of T.soc) if (!vistos.has(t.id)) dif.push(`${nom(t)} está en el mapa y no en la oficina`);
+  return { igual: !dif.length, cuenta: Object.fromEntries(Object.keys(n).map((k) => [k, [n[k], tot[k]]])), diferencias: dif.slice(0, 60) };
+}
 
 // Recuento por pestaña, como lo verá el cliente al abrir el mapa
 export function resumenMapa(docs) {

@@ -221,10 +221,13 @@ test('«como en la herramienta de oficina»: manda el lote en los conflictos, el
   const { c, id } = await cuenta('imp-oficina@example.com'), aviso = { id: 'viejo', soc: 'sA', titulo: 'Cambio de socios por comprobar', estado: 'abierto', que: 'x' }, otro = { id: 'otro', soc: 'sA', titulo: 'Otro riesgo de la cuenta', estado: 'abierto', que: 'x' };
   const antes = { 'sociedades/sA': { id: 'sA', nombre: 'CARTERA ALCOR FICTICIA SL', cif: 'B00000001', socios: [], x: 1, y: 1 }, 'riesgos/viejo': aviso, 'riesgos/otro': otro, 'config/general': { cabecera: 'sA', cabecera_confirmada: true } };
   for (const [k, v] of Object.entries(antes)) assert.equal((await c.api('/mapa/grupo1/d/' + k, 'PUT', { v })).status, 200);
+  const sobra = { 'sociedades/vieja': { id: 'vieja', nombre: 'ALCOR SERVICIOS SL', socios: [] }, 'riesgos/leido': { id: 'leido', soc: 'sA', titulo: 'De una lectura', estado: 'abierto', que: 'x', archivo: 'a1' } }; for (const [k, v] of Object.entries(sobra)) await c.api('/mapa/grupo1/d/' + k, 'PUT', { v });
+  // Sin «como en la oficina», la comprobación dice qué no coincide; con ella, queda igual
+  const s0 = (await imp(id, 'grupo1', { lote: LOTE, modo: 'simular' })).body.comprobacion; assert.equal(s0.igual, false); assert.ok(s0.diferencias.some((x) => /ALCOR SERVICIOS SL está en el mapa y no en la oficina/.test(x)), s0.diferencias.join(' | '));
   const s = await imp(id, 'grupo1', { lote: LOTE, modo: 'simular', oficina: true }); assert.equal(s.body.resumen.sustituir, s.body.resumen.conflicto);
   const a = await imp(id, 'grupo1', { lote: LOTE, modo: 'aplicar', oficina: true, huella: s.body.huella }); assert.equal(a.status, 200);
   const d = (await c.api('/mapa/grupo1')).body.docs, L = LOTE.docs['sociedades/' + CAB];
-  assert.equal(d['sociedades/sA'].nombre, L.nombre); assert.equal(d['riesgos/viejo'].estado, 'resuelto'); assert.deepEqual(d['riesgos/otro'], otro); assert.ok(d['config/general'].mapa_oficina); assert.equal(d['config/general'].cabecera_confirmada, true);
+  assert.equal(d['sociedades/sA'].nombre, L.nombre); assert.equal(d['riesgos/viejo'].estado, 'resuelto'); assert.deepEqual(d['riesgos/otro'], otro); assert.equal(d['sociedades/vieja'].apartado, true); assert.equal(d['riesgos/leido'].apartado, true); assert.equal(d['proyectos/pr1'].nombre, 'Proyecto ficticio'); assert.deepEqual(a.body.comprobacion.diferencias.filter((x) => !/riesgo/.test(x)), []); assert.deepEqual(a.body.comprobacion.cuenta.lineas[0], a.body.comprobacion.cuenta.lineas[1]); assert.ok(d['config/general'].mapa_oficina); assert.equal(d['config/general'].cabecera_confirmada, true);
   const s2 = await imp(id, 'grupo1', { lote: LOTE, modo: 'simular', oficina: true }); assert.equal(s2.body.resumen.escribir, 0, 'repetir no escribe nada');
-  assert.equal((await deshacer(id, 'grupo1')).status, 200); const v = (await c.api('/mapa/grupo1')).body.docs; for (const [k, x] of Object.entries(antes)) assert.deepEqual(v[k], x, k);
+  assert.equal((await deshacer(id, 'grupo1')).status, 200); const v = (await c.api('/mapa/grupo1')).body.docs; for (const [k, x] of Object.entries(Object.assign({}, antes, sobra))) assert.deepEqual(v[k], x, k);
 });

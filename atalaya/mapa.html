@@ -71,6 +71,9 @@
         <select id="fEstado" aria-label="Estado"><option value="">Todos los estados</option><option value="abierto">Abiertos</option><option value="en curso">En curso</option><option value="resuelto">Resueltos</option></select>
         <select id="fSoc" aria-label="Sociedad"></select>
       </div></div>
+    <div class="caja" id="rieMapa" style="margin-bottom:14px" hidden></div>
+    <div id="rieContagio" style="margin-bottom:14px" hidden></div>
+    <h3>Lista de riesgos</h3>
     <div class="lista" id="listaRiesgos"></div>
     <div id="notasRiesgos" hidden><h3>Notas de las escrituras</h3><p class="nota">Observaciones sin incumplimiento (lo aceptó el notario, consta inscrito, una formalidad): no son riesgos, no tienen peso ni cuentan en los indicadores.</p><div class="lista" id="listaNotas"></div></div>
   </section>
@@ -186,6 +189,7 @@
 <script src="js/assistant.js"></script>
 <script src="js/mapa/reconstruir.js"></script>
 <script src="js/mapa/contraste.js"></script>
+<script src="js/mapa/motor-riesgos.js"></script>
 <script src="js/mapa/mapa.js"></script>
 <script src="js/ayuda.js"></script>
 </body>
