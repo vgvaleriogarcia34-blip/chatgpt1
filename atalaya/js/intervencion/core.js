@@ -40,6 +40,9 @@
     return st;
   }
   V.estado = () => ST;
+  /* La frase de la empresa que se puede enseñar en un informe: la que se ha montado para leerla (js/intervencion/practica.js). Lo
+     dicho hablando, tal cual, no sale en un documento para la empresa: sin repasar, vacío. La empresa modelo ya las trae escritas */
+  V.cita = (c) => { if (!c || !ST) return ''; const x = (ST.claras || {})[A.practicaCore ? A.practicaCore.clave(c) : '']; if (x) return x.t || ''; return P() && P().modelo && P().modelo.activa && P().modelo.activa() ? String(c).replace(/^[«"]|[»"]$/g, '') : ''; };
   const empresa = () => { const e = P() && P().empresas && P().empresas.activa(); return (e && e.nombre) || 'Mi empresa'; };
   const toast = (t, cls) => { $$('.iv-toast').forEach((x) => x.remove()); const d = document.createElement('div'); d.className = 'alert ' + (cls || 'ok') + ' iv-toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), cls === 'warn' ? 12000 : 6000); };
 
@@ -80,7 +83,7 @@
      El menú es el archivador común (js/archivador.js); #ivRuta e #ivTabs siguen pintándose (los leen el asistente
      y las pruebas), pero con el archivador quedan ocultos. */
   const FASES = [
-    { k: 'previa', n: 'Análisis previo al contrato', d: 'Primera sesión: escuchar, medir y priorizar' },
+    { k: 'previa', n: 'Análisis previo al contrato', d: 'Sesión preliminar: recoger, escuchar, medir y priorizar' },
     { k: 'propuesta', n: 'Propuesta y contrato', d: 'Qué se ofrece y con qué condiciones' },
     { k: 'productos', n: 'Auditorías según el producto', d: 'Un bloque por producto: se prepara aunque aún no esté contratado' },
     { k: 'acompanamiento', n: 'Acompañamiento', d: 'Implantar con sesiones quincenales' },
@@ -90,7 +93,7 @@
   // Bloques de la fase 3: un producto cada uno, con el servicio de ST.recorrido.servicios que le corresponde
   const BLOQUES = [{ k: 'dinero', n: 'El dinero', s: 's1', prop: null }, { k: 'a360', n: 'Auditoría 360', s: 's2', prop: 'propS2' }];
   const TABS = [
-    ['guion', 'Guion de la sesión', ETAPAS[0]], ['constantes', 'Constantes vitales', ETAPAS[0]], ['escucha', 'Escucha y transcripción', ETAPAS[0]], ['sintomas', 'Síntomas y causas', ETAPAS[0]], ['triaje', 'Triaje y prioridades', ETAPAS[0]], ['foto', 'Foto inicial', ETAPAS[0]],
+    ['guion', 'Información de partida', ETAPAS[0]], ['constantes', 'Constantes vitales', ETAPAS[0]], ['escucha', 'Escucha y transcripción', ETAPAS[0]], ['sintomas', 'Síntomas y causas', ETAPAS[0]], ['triaje', 'Triaje y prioridades', ETAPAS[0]], ['foto', 'Foto inicial', ETAPAS[0]],
     ['propuesta', 'Propuesta integral', ETAPAS[1]], ['contrato', 'Contrato', ETAPAS[1]], ['aceptacion', 'Aceptación y servicios', ETAPAS[1]],
     ['s1docs', 'Documentación solicitada', ETAPAS[2], 'dinero'], ['s1dinero', '¿Dónde está el dinero?', ETAPAS[2], 'dinero'], ['s1cierre', 'Informe y siguiente propuesta', ETAPAS[2], 'dinero'],
     ['documentacion', 'Documentación', ETAPAS[2], 'a360'], ['auditoria', 'Verificación por áreas', ETAPAS[2], 'a360'], ['ecosistema', 'Desviaciones del ecosistema', ETAPAS[2], 'a360'], ['foto360', 'Foto 360', ETAPAS[2], 'a360'], ['s2cierre', 'Informe y propuesta de acompañamiento', ETAPAS[2], 'a360'],
@@ -134,9 +137,9 @@
   // ver: lleva la vista hasta la pantalla del paso (desde la portada o desde Anterior/Siguiente)
   const ir = (k, o) => { tab = k; if (ST && ST.recorrido && VISTAS[k]) ST.recorrido.ultimo = { tab: k, fecha: hoy() }; if (location.hash !== '#' + k) { try { if (o && o.volver) history.replaceState(null, '', '#' + k); else history.pushState(null, '', '#' + k); } catch (e) { /* nada */ } } render(); const t = $('.ar-cab') || $('#ivRuta'); if (t && ((o && o.ver) || scrollY > t.offsetTop)) scrollTo({ top: t.offsetTop - 80, behavior: 'smooth' }); };
   const PASO_TXT = {
-    guion: 'Durante la sesión: siga el guion, recoja sus objetivos y apunte frases literales. Queda hecho al marcar la mitad de las preguntas.',
-    constantes: 'Al terminar la sesión: puntúe del 1 al 5 las seis constantes con lo que ha visto y oído.',
-    escucha: 'Suba la transcripción de la grabadora (o pegue el texto) y revise lo que delata su lenguaje.',
+    guion: 'La información que hay que recoger de la empresa en la primera toma de contacto. No hace falta seguir un orden: marque lo que ya sabe. Lo que conteste la transcripción se rellena solo.',
+    constantes: 'Se toman en las primeras reuniones: puntúe del 1 al 5 las seis constantes con lo que ha visto y oído.',
+    escucha: 'Suba las transcripciones, pulse «Analizar las transcripciones» y revise lo que sale de ellas.',
     sintomas: 'Pase los síntomas, enlace cada uno con su causa y mire qué 20 % de las causas explica el 80 %.',
     triaje: 'Confirme el triaje de cada área (urgencias, preferente o programable): de aquí sale la hoja de ruta de la auditoría.',
     propuesta: 'Prepare la propuesta comercial desde la primera sesión: valor en juego, precio, protocolo y forma de pago. Queda hecho al abrir el dossier.',
@@ -388,7 +391,7 @@
   VISTAS.guion = (host) => {
     const s = ST.sesion, hechas = Object.keys(s.hechas || {}).filter((k) => s.hechas[k]).length;
     let min = 0;
-    host.innerHTML = `<div class="glass pad stack"><div class="row iv-ses"><div class="iv-sesd"><div class="eyebrow">Primera sesión · una hora</div><p class="small" style="margin:4px 0 0">Hoy se escucha, no se juzga. Apunte las frases literales: son la materia prima del diagnóstico. Lo que el empresario repite, minimiza o coloca fuera suele ser el síntoma; la causa está detrás.</p></div>
+    host.innerHTML = `<div class="glass pad stack"><div class="row iv-ses"><div class="iv-sesd"><div class="eyebrow">Sesión preliminar</div><p class="small" style="margin:4px 0 0">Lo que necesita saber de la empresa antes de proponerle nada. Recójalo en las primeras reuniones, en el orden que salga: lo que conteste la transcripción se rellena solo y aquí ve lo que falta por preguntar.</p></div>
         <div class="iv-reloj"><b id="ivReloj">${t0 ? '' : '00:00'}</b><small id="ivBloque">${t0 ? '' : 'Sin empezar'}</small><button class="btn ${t0 ? '' : 'solid'} small" id="ivCrono">${t0 ? 'Parar' : 'Empezar la sesión'}</button></div></div>
       <div class="row iv-fil"><button class="btn ghost small" id="ivHoja">Hoja de preguntas para imprimir</button><a class="btn ghost small" href="manual.html#iv-guion">Las preguntas en el manual</a><span class="small muted">Lleve la hoja a la sesión, pregunte y anote; después suba la transcripción y se completa el expediente.</span></div>
       <div class="iv-g3"><label class="small">Fecha<input class="input" type="date" data-s="fecha" value="${esc(s.fecha)}"></label><label class="small">Consultor<input class="input" data-s="consultor" value="${esc(s.consultor)}" placeholder="Su nombre"></label><label class="small">Asistentes<input class="input" data-s="asistentes" value="${esc(s.asistentes)}" placeholder="Empresario, socio, gerente…"></label></div>
@@ -449,12 +452,9 @@
     const tr = trSel && ST.transcripciones.find((x) => x.id === trSel) || ST.transcripciones[ST.transcripciones.length - 1];
     if (tr) trSel = tr.id;
     const an = tr && E.auditable(tr) && tr.analisis; // sin quién es quién no se enseñan huecos ni síntomas (lo guardado sigue guardado)
-    host.innerHTML = `<div class="grid iv-two"><section class="glass pad stack"><div class="eyebrow">Transcripción de la sesión</div>
-        <p class="small" style="margin:0">Suba el archivo de la grabadora o de la herramienta de actas (texto, SRT, VTT, Word o PDF) o pegue el texto. Se separa quién habla y se lee lo que dice el empresario: los huecos que delata, cómo habla, lo que quiere decir de verdad y los síntomas, cada uno con su cita.</p>
-        <div class="row"><label class="btn solid small iv-file">Subir archivo<input type="file" id="ivFile" accept=".txt,.md,.srt,.vtt,.docx,.pdf,.json" hidden></label><span class="small muted">o pega el texto:</span></div>
-        <textarea class="input" id="ivPega" rows="5" placeholder="Ana: Pues mira, todo pasa por mí…&#10;Consultor: ¿Y si usted falta dos semanas?…"></textarea>
-        <div class="row"><input class="input" id="ivTrN" placeholder="Nombre (p. ej. Primera sesión con Ana)" style="flex:1"><button class="btn small" id="ivTrAdd">Analizar el texto pegado</button></div>
-        ${ST.transcripciones.length ? `<div class="row iv-fil">${ST.transcripciones.map((x) => `<button class="chip" aria-pressed="${x.id === trSel}" data-tr="${x.id}">${esc(x.nombre)} · ${fCorta(x.fecha)}</button>`).join('')}</div>` : ''}
+    host.innerHTML = `<div class="grid iv-two"><section class="glass pad stack"><div class="eyebrow">Subir transcripciones</div>
+        <p class="small" style="margin:0">Suba los archivos de la grabadora: TXT, y también SRT, VTT, Word o PDF. Puede subir varios a la vez. Solo cuenta lo que dice la empresa.</p>
+        <div class="row"><label class="btn ${ST.transcripciones.length ? '' : 'solid'} iv-file">Subir archivo<input type="file" id="ivFile" accept=".txt,.md,.srt,.vtt,.docx,.pdf,.json" hidden></label></div>
         <div class="iv-capt"><div class="eyebrow">Captura en directo</div><p class="small muted" style="margin:0">Durante la sesión: escriba o dicte la frase tal cual la dice, toque el hueco que delata y pulse Apuntar (o Ctrl + Intro). Va directa a «Síntomas y causas».</p>
         <textarea class="input" id="ivCap" rows="3" placeholder="«Eso lo llevo yo en la cabeza; si no estoy, se para»"></textarea>
         <div class="iv-pats" role="radiogroup" aria-label="Hueco que delata">${D.PATRONES.map((p, i) => `<button type="button" class="chip" role="radio" data-pat="${p.id}" aria-pressed="${p.id === patSel}" title="${esc(p.q)}">${esc(p.n)}</button>`).join('')}</div>
@@ -468,7 +468,7 @@
           ['Resignificar', String(an.resig.length), 'ivSecResig', 'Frases suyas que suelen esconder otra cosa («no tengo tiempo», «la gente no se implica»). Para cada una verá lo que puede estar diciendo de verdad y la pregunta para confirmarlo con él.'],
           ['Síntomas sugeridos', String(an.sugeridos.length), 'ivSecSug', 'Problemas concretos detectados en sus frases, cada uno con su cita. Marque los que comparte y páselos a «Síntomas y causas» para buscarles la causa.']
         ].map(([n, v, id, q]) => `<div class="iv-kpi" data-ir="${id}" role="button" tabindex="0" title="Ir a la sección"><span>${n} <button class="iv-q" type="button" aria-label="Qué significa «${n}»" data-q="${esc(q)}">?</button></span><b>${v}</b><small>Ver →</small></div>`).join('')}</div><p class="iv-qpop small" id="ivQpop" hidden></p>
-          ${E.auditable(tr) ? `<div class="row"><button class="btn solid small" id="ivIA">Lectura en profundidad con Claude</button><span class="small muted" id="ivIAm">Lee el contexto completo: lo que dice la empresa y lo que no dice.</span></div>` : ''}` : ''}` : '<div class="eyebrow">Sin transcripción</div><p class="small muted" style="margin:0">Cuando suba la transcripción, aquí verá el análisis.</p>'}</section></div>
+          ${E.auditable(tr) ? `<div class="row"><button class="btn ghost small" id="ivIA">Volver a leer solo esta con la IA</button><span class="small muted" id="ivIAm"></span></div>` : ''}` : ''}` : '<div class="eyebrow">Sin transcripción</div><p class="small muted" style="margin:0">Cuando suba la transcripción, aquí verá el análisis.</p>'}</section></div>
       ${tr ? quienHTML(tr) : ''}
       ${an ? analisisHTML(tr) : ''}`;
     if (ST.transcripciones.length) { const av = avisoRoles(); if (av) host.insertAdjacentHTML('afterbegin', av); }
@@ -478,7 +478,6 @@
       render(); avisoIngreso(t);
     };
     $('#ivFile', host).onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { nuevo(f.name.replace(/\.[^.]+$/, ''), await E.leerArchivo(f)); } catch (x) { toast(x.message); } };
-    $('#ivTrAdd', host).onclick = () => { const t = $('#ivPega', host).value.trim(); if (!t) return toast('Pegue primero el texto.'); nuevo($('#ivTrN', host).value.trim(), t); };
     $$('[data-tr]', host).forEach((b) => (b.onclick = (e) => { e.preventDefault(); trSel = b.dataset.tr; if (b.dataset.quien) { quienAbierto = trSel; irQuien = true; } render(); }));
     $$('[data-pat]', host).forEach((b) => (b.onclick = () => { patSel = b.dataset.pat; $$('[data-pat]', host).forEach((x) => x.setAttribute('aria-pressed', x === b)); }));
     $('#ivCap', host).onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('#ivCapB', host).click(); } };
@@ -512,7 +511,7 @@
     return t;
   };
   const avisoIngreso = (t) => {
-    if (E.sinEtiquetas(t)) return toast('Este archivo no separa quién habla: no se audita. Expórtelo de nuevo con los hablantes separados.', 'warn');
+    if (E.sinEtiquetas(t)) return toast('Este archivo no separa quién habla. Diga quién estaba y de qué iba, y se separan las voces.', 'warn');
     if (!E.auditable(t)) return toast('Indique quién es quién y confírmelo: hasta entonces no se sacan huecos ni síntomas.', 'warn');
     toast(`Transcripción analizada: ${pl(t.analisis.sugeridos.length, 'síntoma sugerido', 'síntomas sugeridos')}. Revise quién es quién y confírmelo.`);
   };
@@ -535,6 +534,7 @@
   };
   const muestras = (tr, h) => tr.turnos.filter((x) => x.h === h && x.t.split(/\s+/).length >= 4).slice(0, 2).map((x) => (x.t.length > 150 ? x.t.slice(0, 147).replace(/\s\S*$/, '') + '…' : x.t));
   const quienHTML = (tr) => {
+    if (E.sinEtiquetas(tr) && V.practica) return V.practica.sinVoces(tr);
     if (E.sinEtiquetas(tr)) return `<section class="glass pad stack iv-quien" id="ivQuien"><div class="eyebrow">¿Quién es quién?</div><div class="alert stop iv-sinet"><b>Este archivo no separa quién habla.</b> Todo el texto llega como un solo bloque, sin nombres ni «Speaker 1 / Speaker 2», así que no se puede saber qué dijo la empresa y qué dijo usted. Por eso no se audita: no salen huecos, síntomas ni lectura con Claude.</div><p class="small" style="margin:0">Exporte de nuevo la transcripción desde la grabadora o la herramienta de actas con los hablantes separados (por ejemplo «Speaker 1 / Speaker 2» o con sus nombres) y súbala otra vez. Después puede quitar esta.</p></section>`;
     const ok = E.rolesOk(tr), aud = E.auditable(tr);
     if (ok && quienAbierto !== tr.id) return '';
@@ -619,7 +619,7 @@
   };
 
   /* La lógica de síntomas, triaje, auditoría, plan, sesiones e informes está en vistas.js */
-  V.int = { ingerir, consultores, avisoIngreso, frases: D.frases, citaOk: D.citaOk, kw: D.kw, kwAlguna: D.kwAlguna, ETAPAS, FASES, BLOQUES, TABS, hecho, etapaDe, bloqueDe, estadoProducto, recVacio, objetivosHTML: () => objetivosHTML(), wireObjetivos: (h) => wireObjetivos(h), prioArea, PRIN_N, TERCEROS, VAGO, smartObj, evalObj, fraseObj, monitor, D, E, $, $$, esc, norm, uid, hoy, sumar, fCorta, fLarga, pl, ST_N, TRIAJE, guardar, guardarYa, toast, empresa, sintomasDe, desvDe, nivel, nivelAuto, global, cte, causaDe, pesoCausa, causasOrdenadas, veinte, veinteDe, porPeso, sugerirCausa, asegurarCausa, ruta, render, ir, VISTAS, botonesAmpliar: () => botonesAmpliar(), st: () => ST, set: (k, v) => { if (k === 'sesSel') sesSel = v; if (k === 'vistaPlan') vistaPlan = v; }, get: (k) => (k === 'sesSel' ? sesSel : k === 'vistaPlan' ? vistaPlan : null) };
+  V.int = { abrirQuien: (id) => { trSel = id; quienAbierto = id; irQuien = true; if (tab === 'escucha') render(); else ir('escucha', { ver: true }); }, ingerir, consultores, avisoIngreso, frases: D.frases, citaOk: D.citaOk, kw: D.kw, kwAlguna: D.kwAlguna, ETAPAS, FASES, BLOQUES, TABS, hecho, etapaDe, bloqueDe, estadoProducto, recVacio, objetivosHTML: () => objetivosHTML(), wireObjetivos: (h) => wireObjetivos(h), prioArea, PRIN_N, TERCEROS, VAGO, smartObj, evalObj, fraseObj, monitor, D, E, $, $$, esc, norm, uid, hoy, sumar, fCorta, fLarga, pl, ST_N, TRIAJE, guardar, guardarYa, toast, empresa, sintomasDe, desvDe, nivel, nivelAuto, global, cte, causaDe, pesoCausa, causasOrdenadas, veinte, veinteDe, porPeso, sugerirCausa, asegurarCausa, ruta, render, ir, VISTAS, botonesAmpliar: () => botonesAmpliar(), st: () => ST, set: (k, v) => { if (k === 'sesSel') sesSel = v; if (k === 'vistaPlan') vistaPlan = v; }, get: (k) => (k === 'trSel' ? trSel : k === 'sesSel' ? sesSel : k === 'vistaPlan' ? vistaPlan : null) };
 
   /* ---------- Arranque ---------- */
   V.start = async () => {
@@ -640,7 +640,7 @@
     else if (ST.recorrido && ST.recorrido.ultimo && VISTAS[ST.recorrido.ultimo.tab]) tab = ST.recorrido.ultimo.tab; // vuelve donde se quedó
     try { if (location.hash !== '#' + tab) history.replaceState(null, '', '#' + tab); } catch (e) { /* nada */ }
     // Menú: el archivador común, por fases (la fase 3 con un bloque por producto y su estado)
-    if (A.archivador) V.arch = A.archivador.montar({ mundo: 'iv', secuencial: true, recorrido: true, areas: areasArch, actual: () => tab, ir: (k) => ir(k, { ver: true }), estado: (k) => (hecho(k) ? 'hecho' : k === tab ? 'curso' : ''), antes: $('#ivHero'), portada: () => $('#ivHero'), panel: () => $('#ivPanel') });
+    if (A.archivador) V.arch = A.archivador.montar({ mundo: 'iv', secuencial: true, areas: areasArch, actual: () => tab, ir: (k) => ir(k, { ver: true }), estado: (k) => (hecho(k) ? 'hecho' : k === tab ? 'curso' : ''), antes: $('#ivHero'), portada: () => $('#ivHero'), panel: () => $('#ivPanel') });
     render();
     // Atrás y adelante del navegador: cada paso visitado es una entrada del historial
     const alVolver = () => { const k = location.hash.replace('#', ''); if (VISTAS[k] && k !== tab) ir(k, { volver: true }); };

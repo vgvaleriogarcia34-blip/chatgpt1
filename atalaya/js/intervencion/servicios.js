@@ -55,7 +55,7 @@
   };
   VISTAS.foto = (host) => {
     const st = S(), r = I.ruta(), g = I.global(), v = I.veinte ? [...I.veinte()] : [], sp = servicioPrimero(); // veinte() devuelve un Set
-    const citas = st.sintomas.filter((s) => s.cita).sort((a, b) => (b.gravedad || 0) - (a.gravedad || 0)).slice(0, 4);
+    const citas = st.sintomas.filter((s) => s.origen !== 'documentacion' && V.cita(s.cita)).sort((a, b) => (b.gravedad || 0) - (a.gravedad || 0)).slice(0, 4);
     host.innerHTML = `<div class="glass pad stack">
         <div class="row"><div><div class="eyebrow">Foto inicial · cierre de la sesión previa</div><h3 style="margin:4px 0 0">${esc(empresa())}</h3><small class="muted">Lo que ya sabe después de escucharle. Con esto se prepara la propuesta integral.</small></div><span class="spacer"></span>${luz(g)}</div>
         <div class="sv-g3">
@@ -65,11 +65,11 @@
         </div>
       </div>
       <div class="glass pad stack"><div class="eyebrow">Sus prioridades (del triaje)</div>
-        ${r.length ? `<ol class="sv-prio">${r.slice(0, 5).map((x) => `<li>${luz(x.n)}<b>${esc(x.a.n)}</b><small>${esc((I.TRIAJE[x.n] || { n: 'Sin triaje' }).n)} · ${pl(x.ss.length, 'síntoma', 'síntomas')}${x.cs.length ? ' · ' + pl(x.cs.length, 'causa', 'causas') : ''}</small></li>`).join('')}</ol>` : '<p class="small muted">Todavía no hay triaje: termina «Síntomas y causas» y «Triaje y prioridades».</p>'}
+        ${r.length ? `<ol class="sv-prio">${r.slice(0, 5).map((x) => `<li class="iv-pri">${luz(x.n)}<b>${esc(x.a.n)}</b><small>${esc((I.TRIAJE[x.n] || { n: 'Sin triaje' }).n)} · ${pl(x.ss.length, 'síntoma', 'síntomas')}${x.cs.length ? ' · ' + pl(x.cs.length, 'causa', 'causas') : ''}</small><p>${esc([...new Set(x.ss.map((s) => s.t))].slice(0, 3).join(' · '))}${x.cs.length ? `<br><span class="muted">Puede venir de: ${esc(x.cs.slice(0, 2).map((c) => c.t).join('; '))}</span>` : ''}</p><button type="button" class="btn small" data-ver="${x.a.id}">Ver el detalle</button></li>`).join('')}</ol>` : '<p class="small muted">Todavía no hay triaje: termina «Síntomas y causas» y «Triaje y prioridades».</p>'}
       </div>
       ${v.length ? `<div class="glass pad stack"><div class="eyebrow">El 20 % de causas que explica el 80 %</div><ol class="sv-prio">${v.map((id) => st.causas.find((c) => c.id === id)).filter(Boolean).map((c) => `<li>${luz(c.estado === 'confirmada' ? 'stop' : 'warn')}<b>${esc(c.t)}</b><small>${esc((D.area(c.area) || {}).n || '')} · ${c.estado === 'confirmada' ? 'confirmada' : 'hipótesis'}</small></li>`).join('')}</ol></div>` : ''}
-      <div class="glass pad stack"><div class="eyebrow">Con sus palabras</div>
-        ${citas.length ? citas.map((s) => `<blockquote class="sv-cita">«${esc(s.cita)}»<small>${esc(s.t)}</small></blockquote>`).join('') : '<p class="small muted">Sin frases literales todavía: súbalas desde la transcripción o apúntelas en el guion.</p>'}
+      <div class="glass pad stack"><div class="eyebrow">Lo que ha dicho la empresa</div>
+        ${citas.length ? citas.map((s) => `<blockquote class="sv-cita">«${esc(V.cita(s.cita))}»<small>${esc(s.t)}</small></blockquote>`).join('') : '<p class="small muted">Todavía no hay frases listas para leer. En «Escucha y transcripción», pulse «Analizar las transcripciones».</p>'}
       </div>
       <div class="glass pad stack sv-sig"><div class="eyebrow">Qué servicio le toca primero</div><p>${esc(sp.texto)}</p>
         <ol class="sv-serv"><li class="${sp.urgFin ? 'urg' : ''}"><b>Servicio 1 · ¿Dónde está el dinero que gana la empresa?</b><small>Documentación, análisis e informe completo.</small></li><li><b>Servicio 2 · Auditoría integral 360</b><small>La foto completa: de los datos a la operativa.</small></li><li><b>Servicio 3 · Acompañamiento por objetivos (6 a 12 meses)</b><small>Sesiones quincenales sobre las prioridades que revela la auditoría.</small></li></ol>
@@ -128,7 +128,7 @@
         <div class="row"><div><div class="eyebrow">Servicio 1 · documentación que se pide</div><small class="muted">${n} de ${DOCS_S1.length} recibidos o resueltos. Envíele la solicitud y marque lo que llega.</small></div><span class="spacer"></span><button class="btn solid small" id="svSolic">Solicitud para la empresa</button></div>
         <div class="iv-prog"><span style="width:${Math.round((n / DOCS_S1.length) * 100)}%"></span></div>
         <ul class="sv-docs">${DOCS_S1.map((x) => { const v = d[x.id] || {}; return `<li class="${v.e || ''}"><div><b>${esc(x.n)}</b><small>${esc(x.d)}</small></div><select class="input small" data-d="${x.id}">${DOC_E.map(([k, l]) => `<option value="${k}" ${(v.e || '') === k ? 'selected' : ''}>${l}</option>`).join('')}</select><input class="input small" data-dn="${x.id}" value="${esc(v.nota || '')}" placeholder="Nota"></li>`; }).join('')}</ul>
-        <div class="row"><button class="btn" data-ir="documentacion">Subir lo recibido en «Documentación» →</button><a class="btn ghost" href="app.html#historia">Cargar las cuentas en el simulador</a></div>
+        <div class="row"><button class="btn" data-ir="documentacion">Subir lo recibido en «Documentación» →</button></div>
       </div>`;
     $$('[data-d]', host).forEach((x) => (x.onchange = () => { d[x.dataset.d] = Object.assign(d[x.dataset.d] || {}, { e: x.value, f: hoy() }); guardar(); render(); }));
     $$('[data-dn]', host).forEach((x) => (x.oninput = () => { d[x.dataset.dn] = Object.assign(d[x.dataset.dn] || {}, { nota: x.value }); guardar(); }));
@@ -147,100 +147,64 @@
     In.open({ titulo: 'Solicitud de documentación', html, paginado: true }); marca('solicitud');
   };
 
-  /* Dónde acabó el beneficio de cada año (misma lógica que el «Flujo del dinero» del sistema estratégico) */
-  const g = (o, k) => +((o || {})[k]) || 0;
-  const flujo = (Y, i) => {
-    const a = Y[i], p = Y[i - 1]; if (!a || !p) return null;
-    const d = (k) => g(a, k) - g(p, k);
-    const ebitda = g(a, 'ventas') - g(a, 'costeVentas') - g(a, 'personal') - g(a, 'otrosGastos');
-    const bn = a.beneficio != null && String(a.beneficio).trim() !== '' && isFinite(+a.beneficio) ? +a.beneficio : ebitda - g(a, 'amortizacion') - g(a, 'gastosFinancieros') - g(a, 'impuestos');
-    const capex = d('inmovilizado') + g(a, 'amortizacion'), deuda = d('deudaLP') + d('deudaCP'), div = g(a, 'dividendos');
-    const usos = [['Clientes que aún no han pagado', Math.max(0, d('clientes'))], ['Stock en el almacén', Math.max(0, d('existencias'))], ['Inversión en activos', Math.max(0, capex)], ['Devolución de préstamos', Math.max(0, -deuda)], ['Dividendos a los socios', div], ['Pagar antes a proveedores', Math.max(0, -d('proveedores'))], ['Aumento de la caja', Math.max(0, d('tesoreria'))]].filter((x) => x[1] > 0);
-    const tot = usos.reduce((s, x) => s + x[1], 0) || 1, cien = a100(usos.map((x) => (x[1] / tot) * 100));
-    return { anio: a.anio, ventas: g(a, 'ventas'), ebitda, bn, recursos: bn + g(a, 'amortizacion'), caja: d('tesoreria'), atrapado: Math.max(0, d('clientes')) + Math.max(0, d('existencias')) - Math.max(0, d('proveedores')), capex, deuda, div,
-      dso: g(a, 'ventas') ? (g(a, 'clientes') / g(a, 'ventas')) * 365 : null, dio: g(a, 'costeVentas') ? (g(a, 'existencias') / g(a, 'costeVentas')) * 365 : null, dpo: g(a, 'costeVentas') ? (g(a, 'proveedores') / g(a, 'costeVentas')) * 365 : null,
-      usos: usos.map(([n, v], i) => ({ n, v, pct: (v / tot) * 100, e: cien[i] })) };
-  };
-  // Redondeo que suma exactamente 100 (mayor resto): cada uso se lleva sus euros enteros y los que faltan van a los de más decimales
-  const a100 = (l) => { const b = l.map(Math.floor); let f = 100 - b.reduce((s, x) => s + x, 0); l.map((x, i) => [x - b[i], i]).sort((p, q) => q[0] - p[0]).forEach(([, i]) => { if (f > 0 && l.length) { b[i]++; f--; } }); return b; };
-  // Año que se mira: el elegido si existe en las cuentas; si no, el último
-  const anioSel = (an, dn) => { const i = dn.anio == null ? -1 : an.F.findIndex((f) => f.anio === dn.anio); return an.F[i < 0 ? an.F.length - 1 : i]; };
-  const barras100 = (f) => `<div class="eyebrow">¿Adónde fue el dinero en ${f.anio}? De cada 100 € que se movieron</div>
-            <div class="sv-barras">${f.usos.map((u) => `<div><span>${esc(u.n)}</span><i style="width:${Math.max(2, u.pct)}%"></i><b>${u.e} €</b></div>`).join('') || '<small class="muted">Sin usos que mostrar.</small>'}</div>
-            <small class="muted">Solo lo que se hizo con el dinero; de dónde salió (beneficio, recursos generados, deuda) está en la tabla.</small>`;
-  const leerSim = async () => cargar('simulador', 'atalaya.v1');
-  const aniosDe = (sim) => ((sim && sim.historico && Array.isArray(sim.historico.anios)) ? sim.historico.anios.slice().sort((a, b) => a.anio - b.anio) : []);
-  const analisisDinero = (Y) => {
-    const F = Y.map((_, i) => flujo(Y, i)).filter(Boolean); if (!F.length) return null;
-    const benAc = F.reduce((s, f) => s + f.bn, 0), cajaAc = F.reduce((s, f) => s + f.caja, 0), atrAc = F.reduce((s, f) => s + f.atrapado, 0), capAc = F.reduce((s, f) => s + f.capex, 0), divAc = F.reduce((s, f) => s + f.div, 0), deuAc = F.reduce((s, f) => s + f.deuda, 0);
-    const u = F[F.length - 1], lect = [];
-    lect.push(`Entre ${F[0].anio} y ${u.anio} la empresa ganó ${eur(benAc)}, pero la caja ${cajaAc >= 0 ? 'solo subió' : 'bajó'} ${eur(Math.abs(cajaAc))}.`);
-    if (atrAc > 0) lect.push(`${eur(atrAc)} del beneficio están atrapados en el circulante: clientes que pagan más tarde y stock que crece${benAc > 0 ? ` (${pct((atrAc / benAc) * 100)} de lo ganado)` : ''}.`);
-    if (capAc > 0) lect.push(`${eur(capAc)} se convirtieron en inversiones en activos.`);
-    if (divAc > 0) lect.push(`${eur(divAc)} salieron hacia los socios en dividendos.`);
-    if (deuAc > 0) lect.push(`La deuda bancaria creció ${eur(deuAc)}: parte del día a día se está financiando con el banco.`); else if (deuAc < 0) lect.push(`Se devolvieron ${eur(-deuAc)} de préstamos.`);
-    if (u.dso && F[0].dso && u.dso - F[0].dso > 7) lect.push(`Los clientes tardan ${Math.round(u.dso)} días en pagar (eran ${Math.round(F[0].dso)}): cada día de más es caja que financia a otros.`);
-    return { F, benAc, cajaAc, atrAc, capAc, divAc, deuAc, lect, st: cajaAc < 0 && benAc > 0 ? 'stop' : atrAc > benAc * 0.4 ? 'warn' : 'ok' };
-  };
   // Las vistas que leen otros mundos pintan dentro de su propia caja: la cabecera del paso y la navegación se quedan
   const caja = (host, txt) => { host.innerHTML = `<div class="sv-async stack"><div class="glass pad"><small class="muted">${txt}</small></div></div>`; return host.querySelector('.sv-async'); };
+  /* Dónde está el dinero: js/conjunto-core.js con las cuentas de cada sociedad (V.cuentas) */
+  const J = A.conjunto, sd = V.sinDato, anioSel = (an, dn) => an.F.find((f) => f.anio === dn.anio) || an.F[an.F.length - 1];
+  const barras = (l, t) => (l.length ? `<div class="eyebrow">${t}</div><div class="sv-barras">${l.map((u) => `<div><span>${esc(u.n)}</span><i style="width:${Math.max(2, u.pct)}%"></i><b>${eur(u.v)}</b></div>`).join('')}</div>` : '');
+  const faltaDoc = (K) => `${K.sinDoc.length ? `Hay cuentas sin su documento y no se usan: ${K.sinDoc.map((x) => `${x.n} (${x.anios.join(', ')})`).join(' · ')}. ` : ''}${K.sin.length ? `Sin cuentas: ${J.lista(K.sin)}. ` : ''}Hacen falta dos cierres seguidos de cada sociedad.`;
   VISTAS.s1dinero = (host0) => {
-    const host = caja(host0, 'Leyendo las cuentas del simulador…');
-    leerSim().then((sim) => {
+    const host = caja(host0, 'Leyendo las cuentas de cada sociedad…');
+    V.cuentas().then((K) => {
       if (!host.isConnected) return; // la vista ya cambió mientras se leían las cuentas
-      const Y = aniosDe(sim), an = Y.length >= 2 ? analisisDinero(Y) : null, dn = R().dinero;
-      if (!an) {
-        host.innerHTML = `<div class="glass pad stack"><div class="eyebrow">Servicio 1 · ¿Dónde está el dinero?</div><div class="alert warn">Faltan las cuentas de al menos dos años. Cárguelas en el simulador (cuentas históricas) o súbalas en «Documentación»; Atalaya no inventa cifras.</div><div class="row"><a class="btn solid" href="app.html#historia">Cargar las cuentas</a><button class="btn" data-ir="s1docs">Ver la documentación pedida</button></div></div>${notasHTML(dn)}`;
-      } else {
-        const f = anioSel(an, dn);
-        host.innerHTML = `<div class="glass pad stack">
-            <div class="row"><div><div class="eyebrow">Servicio 1 · ¿Dónde está el dinero que gana la empresa?</div><small class="muted">Beneficio frente a caja, año a año, con las cuentas cargadas en el simulador.</small></div><span class="spacer"></span>${luz(an.st)}</div>
-            <div class="sv-g4"><div class="sv-kpi"><span>Beneficio acumulado</span><b>${eur(an.benAc)}</b></div><div class="sv-kpi"><span>Variación de la caja</span><b>${eur(an.cajaAc)}</b></div><div class="sv-kpi ${an.atrAc > 0 ? 'warn' : ''}"><span>Atrapado en circulante</span><b>${eur(an.atrAc)}</b></div><div class="sv-kpi"><span>Invertido en activos</span><b>${eur(an.capAc)}</b></div></div>
-            <ul class="sv-lect">${an.lect.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
-          </div>
-          <div class="glass pad stack"><div class="eyebrow">Año a año</div>
-            <div class="rp-tw"><table class="sv-tab"><thead><tr><th>Año</th><th>Beneficio</th><th>Recursos generados</th><th>Variación de caja</th><th>Atrapado en circulante</th><th>Inversión</th><th>Deuda</th><th>Dividendos</th><th>Días cobro</th></tr></thead><tbody>
-              ${an.F.map((x) => `<tr class="${x === f ? 'on' : ''}" data-an="${x.anio}" tabindex="0" role="button" aria-pressed="${x === f}" aria-label="Ver ${x.anio}"><td>${x.anio}</td><td>${eur(x.bn)}</td><td>${eur(x.recursos)}</td><td class="${x.caja < 0 ? 'neg' : ''}">${eur(x.caja)}</td><td>${eur(x.atrapado)}</td><td>${eur(x.capex)}</td><td>${eur(x.deuda)}</td><td>${eur(x.div)}</td><td>${x.dso ? Math.round(x.dso) : '—'}</td></tr>`).join('')}</tbody></table></div>
-            ${barras100(f)}
-            <small class="muted">Toque un año en la tabla (o elíjalo con el teclado y pulse Intro) para verlo.</small>
-          </div>${notasHTML(dn)}`;
-        $$('[data-an]', host).forEach((tr) => { tr.onclick = () => { dn.anio = +tr.dataset.an; guardar(); render(); }; tr.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tr.onclick(); } }; });
+      const an = K.an, dn = R().dinero;
+      if (!an) host.innerHTML = `<div class="glass pad stack"><div class="eyebrow">Servicio 1 · ¿Dónde está el dinero?</div>${V.sectorHTML(K)}<div class="alert warn">${esc(faltaDoc(K))} Atalaya no inventa cifras.</div><div class="row"><a class="btn solid" href="${K.es ? 'mapa.html#cuentas' : 'estrategia.html#origen'}">Cargar las cuentas</a><button class="btn" data-ir="s1docs">Ver la documentación pedida</button></div></div>${notasHTML(dn)}`;
+      else {
+        const f = anioSel(an, dn), T = [['Resultado', an.benAc], ['Cambio del dinero en bancos', an.cajaAc], ['En cobros y existencias', an.atrAc], ['Cambio de la deuda', an.deuAc]];
+        host.innerHTML = `<div class="glass pad stack"><div class="row"><div><div class="eyebrow">Servicio 1 · ¿Dónde está el dinero que gana la empresa?</div>${V.sectorHTML(K)}</div><span class="spacer"></span>${luz(an.st)}</div>
+            <div class="sv-g4">${T.map(([k, v]) => `<div class="sv-kpi"><span>${k}</span><b>${sd(v)}</b></div>`).join('')}</div>
+            <ul class="sv-lect">${an.lect.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>${K.es ? `<small class="muted">Entran: ${esc(J.lista(an.socs))}.${an.fuera.concat(K.sin).length ? ` No entran, por falta de dos cierres seguidos: ${esc(J.lista(an.fuera.concat(K.sin)))}.` : ''}</small>` : ''}</div>
+          <div class="glass pad stack"><div class="row"><div class="eyebrow">Año a año</div><span class="spacer"></span>${an.F.map((x) => `<button type="button" class="chip" data-an="${x.anio}" aria-pressed="${x === f}">${x.anio}</button>`).join('')}</div>
+            <div class="sv-2">${`<div class="stack">${barras(f.origenes, `De dónde salió en ${f.anio}`)}</div><div class="stack">${barras(f.usos, `Adónde fue en ${f.anio}`)}</div>`}</div><small class="muted">Las dos columnas suman lo mismo: es el balance entero, sin repartir nada a ojo.${f.falta.length ? ' Lo que las cuentas no detallan está en «Otros movimientos».' : ''}</small></div>
+          ${K.es ? `<div class="glass pad stack"><div class="eyebrow">Sociedad a sociedad</div>${K.porSoc.map(({ s, an: a }) => `<details class="iv-plega"><summary><b>${esc(s.n)}</b><small>${a ? `resultado ${sd(a.benAc)} · bancos ${sd(a.cajaAc)}` : 'le falta un segundo cierre'}</small></summary>${a ? `<ul class="sv-lect">${a.lect.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}<small class="muted">${esc(s.fuente || '')}</small></details>`).join('')}</div>` : ''}${notasHTML(dn)}`;
+        $$('[data-an]', host).forEach((b) => { b.onclick = () => { dn.anio = +b.dataset.an; guardar(); render(); }; });
       }
-      wireNotas(host, dn);
+      V.sectorOir(host); wireNotas(host, dn);
       $$('[data-ir]', host).forEach((b) => (b.onclick = () => ir(b.dataset.ir, { ver: true })));
       if (I.botonesAmpliar) I.botonesAmpliar();
-    });
+    }).catch((e) => { host.innerHTML = `<div class="alert warn">No se han podido leer las cuentas: ${esc(e.message)}</div>`; });
   };
   const notasHTML = (dn) => `<div class="glass pad stack"><div class="eyebrow">Sus conclusiones (van al informe)</div><textarea class="input" rows="5" id="svDinNotas" placeholder="Qué explica la diferencia entre beneficio y caja, qué decisión la causa y qué propone atacar primero…">${esc(dn.notas || '')}</textarea><div class="row"><button class="btn solid" data-ir="s1cierre">Informe y siguiente propuesta →</button></div></div>`;
   const wireNotas = (host, dn) => { const t = $('#svDinNotas', host); if (t) t.oninput = () => { dn.notas = t.value; guardar(); }; };
 
+  // Qué se haría primero, según lo que más dinero se ha llevado
+  const PRIO = {
+    cobrar: (v) => `Cobrar antes: ${eur(v)} se han quedado en cobros pendientes. El primer paso es la lista de quién debe, cuánto y desde cuándo.`,
+    existencias: (v) => `Vender antes de comprar más: ${eur(v)} han ido a existencias e inmuebles por vender. El primer paso es un calendario de venta de cada uno, con precio y fecha.`,
+    fijo: (v) => `Ligar cada inversión a cómo se paga: se han invertido ${eur(v)}. El primer paso es ver qué parte se pagó con beneficio y qué parte con deuda.`,
+    deuda: (v) => `Ordenar la deuda: ha subido ${eur(v)}. El primer paso es un calendario con cada acreedor, su importe, su fecha y la venta o el cobro que lo paga.`,
+    grupo: (v) => `Poner por escrito los préstamos entre sociedades: ${eur(v)} han pasado a otras del grupo. A validar con su asesoría.`
+  };
   const informeDinero = async () => {
-    const In = A.informe; In.reset();
-    const sim = await leerSim(), Y = aniosDe(sim), an = Y.length >= 2 ? analisisDinero(Y) : null, dn = R().dinero;
-    const nl = (t) => esc(t || '').replace(/\n+/g, '</p><p>');
-    let html = In.cover({ tipo: 'Informe', kicker: 'Análisis de beneficio y caja', titulo: '¿Dónde está el dinero que gana su empresa?', subtitulo: 'Beneficio frente a caja: adónde ha ido cada euro.' + (an ? ` Ejercicios ${Y[0].anio} a ${an.F[an.F.length - 1].anio}.` : ''), empresa: empresa() });
-    if (!an) html += In.summary('Resumen ejecutivo', '<p>A la fecha de este informe no se dispone de las cuentas de al menos dos ejercicios, por lo que no puede reconstruirse el destino del beneficio de la empresa. El anexo detalla la información necesaria.</p>');
+    const In = A.informe, K = await V.cuentas(true), an = K.an, dn = R().dinero, con = (v, l) => sd(v) + (v != null && l.length ? ` (sin ${J.lista(l)})` : ''); In.reset();
+    const nl = (t) => esc(t || '').replace(/\n+/g, '</p><p>'), quien = K.es ? 'las sociedades del grupo' : 'la empresa';
+    let html = In.cover({ tipo: 'Informe', kicker: 'Análisis de beneficio y caja', titulo: K.es ? '¿Dónde está el dinero que gana el grupo?' : '¿Dónde está el dinero que gana su empresa?', subtitulo: 'Lo que se ha ganado frente a lo que hay en el banco.', empresa: empresa(), sector: K.sector, ambito: K.es ? `${K.todas.length} sociedades` : '', periodo: an ? `Cierres de ${an.desde} a ${an.hasta}` : '' });
+    if (!an) html += In.summary('Resumen', `<p>No se dispone de las cuentas de dos cierres seguidos de ${quien}: no puede reconstruirse dónde está el dinero. ${esc(faltaDoc(K))}</p>`);
     else {
-      const F = an.F, f0 = F[0], u = F[F.length - 1], nNeg = F.filter((x) => x.caja < 0).length, todosBen = F.every((x) => x.bn > 0), fs = anioSel(an, dn), topU = fs.usos.slice().sort((p, q) => q.e - p.e)[0];
-      const cobro = f0.dso && u.dso && u.dso - f0.dso > 7 && u.ventas ? (u.dso - f0.dso) * u.ventas / 365 : 0;
-      const prio = [];
-      if (cobro) prio.push(`Reducir el plazo medio de cobro de ${Math.round(u.dso)} a ${Math.round(f0.dso)} días, el de ${f0.anio}: libera en torno a ${eur(cobro)} de caja.`);
-      if (an.capAc > 0 && an.benAc > 0 && an.capAc > an.benAc * 0.5) prio.push(`Ligar las inversiones a la caja disponible: las del periodo suman ${eur(an.capAc)}, el ${pct((an.capAc / an.benAc) * 100)} del beneficio.`);
-      if (an.divAc > 0 && an.cajaAc < 0) prio.push(`Condicionar el reparto de dividendos (${eur(an.divAc)} en el periodo) a la recuperación de la caja.`);
-      if (an.deuAc > 0) prio.push(`Frenar el recurso a la deuda bancaria para financiar el día a día: ha crecido ${eur(an.deuAc)} en el periodo.`);
-      html += In.summary('Resumen ejecutivo', `<p><b>${esc(an.lect[0])}</b></p><ul>${an.lect.slice(1).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`, an.st)
-        + In.kpis([{ k: 'Beneficio acumulado', v: eur(an.benAc), d: `${f0.anio}-${u.anio}` }, { k: 'Variación de la caja', v: eur(an.cajaAc), st: an.cajaAc < 0 ? 'stop' : 'ok' }, { k: 'Retenido en clientes y existencias', v: eur(an.atrAc), st: an.atrAc > an.benAc * 0.4 ? 'warn' : 'ok' }, { k: 'Invertido en activos', v: eur(an.capAc) }])
-        + In.section(nNeg ? `La caja baja en ${nNeg === F.length ? (F.length === 1 ? 'el ejercicio analizado' : 'los ' + F.length + ' ejercicios') : nNeg + ' de los ' + F.length + ' ejercicios'}${todosBen ? ', aunque todos cierran con beneficio' : ''}` : 'La caja acompaña al beneficio en todos los ejercicios', In.table(['Año', 'Beneficio', 'Recursos generados', 'Variación de caja', 'Retenido en clientes y existencias', 'Inversión', 'Variación de deuda', 'Dividendos', 'Días de cobro'], an.F.map((x) => [String(x.anio), eur(x.bn), eur(x.recursos), eur(x.caja), eur(x.atrapado), eur(x.capex), eur(x.deuda), eur(x.div), x.dso ? String(Math.round(x.dso)) : '—']), { num: [1, 2, 3, 4, 5, 6, 7, 8] }), 'Recursos generados: beneficio más amortizaciones. Retenido: aumento de clientes y existencias menos la financiación de proveedores.')
-        + (topU ? In.section(`En ${fs.anio}, ${topU.e} de cada 100 € se destinaron a ${topU.n.charAt(0).toLowerCase() + topU.n.slice(1)}`, In.table(['Destino', 'De cada 100 € que se movieron'], fs.usos.map((x) => [x.n, x.e + ' €']), { num: [1] }), 'Solo lo que se hizo con el dinero; de dónde salió está en la tabla anterior.') : '')
-        + In.section('Qué significa para la empresa', '<p><b>La liquidez genera rentabilidad y la rentabilidad genera crecimiento.</b> Cuando se crece financiando a los clientes, al stock o a las inversiones con la caja del día a día, el beneficio se queda en el papel y la empresa depende del banco.</p>'
-          + (cobro ? `<p><b>Oportunidad.</b> Cada día de cobro equivale a ${eur(u.ventas / 365)} de caja: los ${Math.round(u.dso - f0.dso)} días que se han perdido desde ${f0.anio} suman ${eur(cobro)}.</p>` : ''))
-        + (prio.length ? In.section('Prioridades de actuación', `<ol>${prio.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>`, 'Por orden: primero lo que devuelve caja a la empresa.') : '');
+      const u = an.F[an.F.length - 1], acum = (k) => an.F.reduce((s, x) => s + (x.v[k] || 0), 0), prio = ['deuda', 'cobrar', 'existencias', 'fijo', 'grupo'].map((k) => [k, k === 'deuda' ? acum(k) : -acum(k)]).filter((x) => x[1] > 1000).sort((a, b) => b[1] - a[1]).slice(0, 3);
+      const filas = (l) => l.filter((x) => x.v >= 1).map((x) => [x.n, eur(x.v), x.e ? x.e + ' de cada 100 €' : 'Menos de 1 de cada 100 €']);
+      html += In.summary('En pocas palabras', `<p><b>${esc(an.lect[0])}</b></p><ul>${an.lect.slice(1).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`, an.st)
+        + (K.es ? In.section('Las sociedades, una a una', In.table(['Sociedad', 'Resultado', 'Cambio del dinero en bancos', 'En cobros y existencias', 'Cambio de la deuda'], K.porSoc.map(({ s, an: a }) => [s.n].concat(a ? [sd(a.benAc), sd(a.cajaAc), sd(a.atrAc), sd(a.deuAc)] : ['Falta un cierre', '—', '—', '—'])).concat(an.n > 1 ? [[{ h: '<b>Juntas</b>' }, sd(an.benAc), sd(an.cajaAc), con(an.atrAc, an.sin.atr), con(an.deuAc, an.sin.deu)]] : []), { num: [1, 2, 3, 4] }) + (K.sin.length ? `<p class="rp-muted">Sin cuentas todavía: ${esc(J.lista(K.sin))}.</p>` : ''), 'Lo que ha cambiado en el periodo. No se descuenta lo que se venden o se prestan entre ellas.') : '')
+        + (u.origenes.length ? In.section(`De dónde salió el dinero en ${u.anio}`, In.table(['Origen', 'Importe', 'Peso'], filas(u.origenes), { num: [1] })) : '')
+        + (u.usos.length ? In.section(`Adónde fue en ${u.anio}`, In.table(['Destino', 'Importe', 'Peso'], filas(u.usos), { num: [1] }), 'Suma lo mismo que la tabla anterior: es el balance entero.') : '')
+        + (an.F.length > 1 ? In.section('Cómo ha ido cada año', In.table(['Año', 'Resultado', 'Cambio del dinero en bancos', 'En cobros y existencias', 'Inversión', 'Cambio de la deuda'], an.F.map((x) => [String(x.anio), sd(x.bn), sd(x.caja), sd(x.atrapado), sd(x.inversion), sd(x.deuda)]), { num: [1, 2, 3, 4, 5] })) : '')
+        + (prio.length ? In.section('Por dónde empezar', `<ol>${prio.map(([k, v]) => `<li>${esc(PRIO[k](v))}</li>`).join('')}</ol>`, 'Primero, lo que más dinero ha movido.') : '');
     }
-    if ((dn.notas || '').trim()) html += In.section('Conclusiones del consultor', `<p>${nl(dn.notas)}</p>`);
-    html += In.section('Siguiente paso', '<p>Este informe dice <b>dónde</b> está el dinero. La auditoría integral 360 explica <b>por qué</b>: cómo funcionan las operaciones, los clientes y los productos, la estructura de costes y el sistema financiero, y qué hay que cambiar primero.</p>')
-      + In.section('Anexo: metodología, fuentes y limitaciones', an ? `<ul><li>El análisis reconstruye, con el balance y la cuenta de resultados de los ejercicios ${Y[0].anio} a ${an.F[an.F.length - 1].anio}, el destino del beneficio de cada año: variación de clientes, existencias y proveedores, inversión, deuda, dividendos y caja.</li><li>Las cifras proceden de las cuentas facilitadas por la empresa y no han sido auditadas.</li><li>El análisis dice dónde está el dinero, no por qué: las causas se estudian en la auditoría integral.</li></ul>` : '<ul><li>No se ha dispuesto del balance y la cuenta de resultados de al menos dos ejercicios consecutivos: sin ellos no puede calcularse adónde fue el beneficio de cada año.</li><li>Con las cuentas de los últimos tres a cinco ejercicios el análisis cubre clientes, existencias, proveedores, inversión, deuda, dividendos y caja.</li></ul>')
-      + In.foot('Informe para la empresa. Las cifras proceden de las cuentas facilitadas por la empresa.');
-    In.open({ titulo: 'Dónde está su dinero', html, paginado: true }); marca('dinero');
+    if ((dn.notas || '').trim()) html += In.section('Nuestra valoración', `<p>${nl(dn.notas)}</p>`);
+    html += In.section('Siguiente paso', '<p>Este informe dice dónde está el dinero. La auditoría 360 explica por qué está ahí y qué hay que cambiar primero.</p>')
+      + In.section('De dónde salen las cifras', `${K.soc.length ? In.table(['Sociedad', 'Documento'], K.soc.map((s) => [s.n, [...new Set(s.serie.map((x) => x.fuente))].join('; ')])) : ''}<p class="rp-muted">Son las cuentas que nos ha entregado ${K.es ? 'el grupo' : 'la empresa'}; no se han auditado.${an && an.F.some((x) => x.falta.length) ? ' Lo que esas cuentas no detallan está en «Otros movimientos del balance».' : ''}</p>`)
+      + In.foot('Informe para la empresa, con las cuentas que ha entregado.');
+    In.open({ titulo: 'Dónde está su dinero', html, clave: 'iv:dinero', calidad: V.calidadDe('iv:dinero', K) }); marca('dinero');
   };
 
   /* ---------- Propuestas de cada servicio (S2 tras el dinero, S3 tras la 360) ---------- */
@@ -252,14 +216,14 @@
       alcance: ['Arranque: las reglas básicas de funcionamiento de una empresa y el método SMART', 'Objetivos SMART que dependen solo de quien los ejecuta, con su acción diaria', 'Sesiones quincenales sobre las prioridades que revela la auditoría', 'Formación de apoyo en cada tema y acción directa del empresario', 'Acta y manual de formación de cada sesión'],
       entregables: ['Actas de cada sesión con acuerdos, responsables y fechas', 'Manuales de formación de los temas trabajados', 'Seguimiento de objetivos y del plan de intervención'], plazo: '6 a 12 meses' }
   };
-  const hallazgosS1 = async () => { const sim = await leerSim(), Y = aniosDe(sim), an = Y.length >= 2 ? analisisDinero(Y) : null; return an ? an.lect : []; };
+  const hallazgosS1 = async () => { const K = await V.cuentas(); return K.an ? K.an.lect : []; };
   const informePropuesta = async (k) => {
     const In = A.informe, T = PROP[k], pr = prop(k); In.reset();
-    const visto = k === 'propS2' ? await hallazgosS1() : I.ruta().filter((x) => x.n === 'stop' || x.n === 'warn').slice(0, 5).map((x) => `${x.a.n} (prioridad ${x.n === 'stop' ? 'alta' : 'media'})${x.cs[0] ? ': ' + x.cs[0].t.charAt(0).toLowerCase() + x.cs[0].t.slice(1) : ''}`);
+    const K = await V.cuentas(), visto = k === 'propS2' ? await hallazgosS1() : I.ruta().filter((x) => x.n === 'stop' || x.n === 'warn').slice(0, 5).map((x) => `${x.a.n} (prioridad ${x.n === 'stop' ? 'alta' : 'media'})${x.cs[0] ? ': ' + x.cs[0].t.charAt(0).toLowerCase() + x.cs[0].t.slice(1) : ''}`);
     const meses = k === 'propS3' ? (+pr.meses || +R().servicios.s3.meses || 6) : 0;
     // Mismo cálculo que el calendario de sesiones (plan.js): meses contratados y frecuencia de la propuesta
     const paso = +pr.frecuencia || 14, nSes = Math.floor(Math.round(meses * 52 / 12) * 7 / paso), CADA = { 7: 'cada semana', 14: 'cada quince días', 21: 'cada tres semanas', 28: 'cada mes' };
-    let html = In.cover({ tipo: 'Propuesta', kicker: T.kicker, titulo: T.titulo, subtitulo: T.sub, empresa: empresa() })
+    let html = In.cover({ tipo: 'Propuesta', kicker: T.kicker, titulo: T.titulo, subtitulo: T.sub, empresa: empresa(), sector: K.sector, ambito: K.es ? `${K.todas.length} sociedades` : '' })
       + In.summary('Por qué ahora', `<p>${k === 'propS2' ? 'Ya sabemos dónde está el dinero. Ahora toca entender por qué se queda ahí y qué hay que cambiar para que no vuelva a pasar.' : 'La auditoría ha ordenado las prioridades. El acompañamiento las convierte en objetivos que usted alcanza, quincena a quincena.'}</p>`)
       + (visto.length ? In.section('Lo que hemos visto', `<ul>${visto.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`) : '')
       + In.section('Qué haremos', `<ul>${T.alcance.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`)
@@ -268,7 +232,7 @@
       + (pr.precio ? In.section('Inversión', `<p><b>${esc(pr.precio)}</b>${pr.forma ? ' · ' + esc(pr.forma) : ''}</p>`) : '')
       + (pr.notas ? In.section('Notas', `<p>${esc(pr.notas)}</p>`) : '')
       + In.foot('Propuesta para la empresa.');
-    In.open({ titulo: T.titulo, html, paginado: true }); marca(k); if (!pr.estado || pr.estado === 'borrador') { pr.estado = 'presentada'; pr.fecha = pr.fecha || hoy(); guardar(); }
+    In.open({ titulo: T.titulo, html, clave: 'iv:' + k, calidad: V.calidadDe('iv:' + k, K, { importe: !!pr.precio }) }); marca(k);
   };
   const propForm = (k) => { const pr = prop(k), T = PROP[k]; return `<div class="glass pad stack"><div class="row"><div><div class="eyebrow">${esc(T.titulo)}</div><small class="muted">${esc(T.sub)}</small></div></div>
       <div class="sv-g3"><label class="small">Honorarios<input class="input" data-pf="precio" value="${esc(pr.precio || '')}" placeholder="${k === 'propS3' ? 'p. ej. 1.200 € al mes' : 'p. ej. 4.500 €'}"></label><label class="small">Forma de pago<input class="input" data-pf="forma" value="${esc(pr.forma || '')}" placeholder="50 % al inicio, 50 % a la entrega"></label>${k === 'propS3' ? `<label class="small">Duración<select class="input" data-pf="meses">${[6, 9, 12].map((m) => `<option value="${m}" ${(+pr.meses || 6) === m ? 'selected' : ''}>${m} meses</option>`).join('')}</select></label><label class="small">Frecuencia<select class="input" data-pf="frecuencia">${[[7, 'Semanal'], [14, 'Quincenal'], [28, 'Mensual']].map(([v, t]) => `<option value="${v}" ${(+pr.frecuencia || 14) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : `<label class="small">Estado<select class="input" data-pf="estado">${ESTADO_PROP.map(([v, n]) => `<option value="${v}" ${(pr.estado || 'borrador') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`}</div>
@@ -310,33 +274,23 @@
   ];
   const peor = (l) => (l.includes('stop') ? 'stop' : l.includes('warn') ? 'warn' : l.length ? 'ok' : '');
   const datos360 = async () => {
-    const cuenta = V.cruce && V.cruce.leerCuenta ? await V.cruce.leerCuenta() : null, sim = await leerSim(), Y = aniosDe(sim), u = Y[Y.length - 1];
+    const cuenta = V.cruce && V.cruce.leerCuenta ? await V.cruce.leerCuenta() : null, K = await V.cuentas();
     const estado = V.cruce && V.cruce.estadoDatos ? await V.cruce.estadoDatos() : null;
     const out = {};
     BLOQUES.forEach((b) => { out[b.id] = []; b.areas.forEach((a) => ((cuenta && cuenta.out ? cuenta.out[a] : cuenta && cuenta[a]) || { datos: [] }).datos.forEach((x) => out[b.id].push(x))); });
-    if (estado) Object.entries(estado).forEach(([k, v]) => out.datos.unshift({ k: k[0].toUpperCase() + k.slice(1), v: v.det, st: v.ok ? 'ok' : 'stop' }));
-    out.datos.push({ k: 'Documentos subidos', v: String((S().documentacion || []).length) });
-    // Ventas, EBITDA, deuda, caja y plantilla: de la fuente única (js/cifras.js), como en el simulador, el tablero y la cartera
-    const c = A.cifras ? await A.cifras.actual() : null;
-    out._cifras = c;
-    if (c && !c.sinDatos) {
-      const sem = A.cifras.semaforos(c), luzDe = (k) => (sem.find((x) => x.k === k) || {}).st;
-      const v = c.ventas, fijos = (c.personal || 0) + (c.fijos || 0), pe = c.margen > 0 ? fijos / (c.margen / 100) : null;
-      out.economica.push({ k: 'Margen bruto', v: c.margen == null ? '—' : pct(c.margen), st: c.margen == null ? '' : c.margen < 30 ? 'warn' : 'ok' }, { k: 'Peso del personal', v: c.personal == null ? '—' : pct(c.personal / v * 100), st: c.personal == null ? '' : c.personal / v * 100 > 35 ? 'warn' : 'ok' }, { k: 'Otros gastos', v: c.fijos == null ? '—' : pct(c.fijos / v * 100) }, { k: 'Beneficio del negocio (EBITDA)', v: c.ebitda == null ? '—' : `${eur(c.ebitda)} · ${pct(c.ebitdaPct)} de las ventas`, st: luzDe('ebitda') || '' });
-      if (pe) out.economica.push({ k: 'Punto de equilibrio', v: eur(pe), st: v < pe * 1.1 ? 'stop' : v < pe * 1.25 ? 'warn' : 'ok' });
-      out.financiero.push({ k: 'Deuda bancaria', v: c.deuda == null ? '— (sin dato)' : eur(c.deuda) }, { k: 'Deuda neta (deuda − caja)', v: c.deudaNeta == null ? '—' : eur(c.deudaNeta), st: luzDe('deudaEbitda') || '' });
-      if (u) { const deuda = g(u, 'deudaLP') + g(u, 'deudaCP'), activo = g(u, 'inmovilizado') + g(u, 'existencias') + g(u, 'clientes') + g(u, 'tesoreria'); out.financiero.push({ k: 'Deuda a corto sobre el total', v: deuda ? pct(g(u, 'deudaCP') / deuda * 100) : '—', st: deuda && g(u, 'deudaCP') / deuda > 0.6 ? 'warn' : deuda ? 'ok' : '' }, { k: 'Autonomía (fondos propios / activo)', v: activo ? pct(g(u, 'fondosPropios') / activo * 100) : '—', st: activo && g(u, 'fondosPropios') / activo < 0.3 ? 'warn' : activo ? 'ok' : '' }); }
-      if (u && Y.length >= 2) { const an = analisisDinero(Y); if (an) out.caja.unshift({ k: 'Beneficio frente a caja (periodo)', v: `${eur(an.benAc)} ganados · caja ${eur(an.cajaAc)}`, st: an.st }, { k: 'Atrapado en circulante', v: eur(an.atrAc), st: an.atrAc > an.benAc * 0.4 ? 'warn' : 'ok' }); }
-    } else if (u) {
-      const v0 = g(u, 'ventas'), v = v0 || 1, mb = (v - g(u, 'costeVentas')) / v * 100, per = g(u, 'personal') / v * 100, otros = g(u, 'otrosGastos') / v * 100, ebitda = (v - g(u, 'costeVentas') - g(u, 'personal') - g(u, 'otrosGastos'));
-      const fijos = g(u, 'personal') + g(u, 'otrosGastos'), pe = mb > 0 ? fijos / (mb / 100) : null;
-      // Sin ventas no hay porcentajes sobre ventas: se dice que falta el dato, sin semáforo
-      if (!v0) out.economica.push({ k: 'Ventas del último año', v: '— (sin dato)' }, { k: 'Margen bruto', v: '—' }, { k: 'Peso del personal', v: '—' }, { k: 'Beneficio del negocio (EBITDA) sobre ventas', v: '—' });
-      else out.economica.push({ k: 'Margen bruto', v: pct(mb), st: mb < 30 ? 'warn' : 'ok' }, { k: 'Peso del personal', v: pct(per), st: per > 35 ? 'warn' : 'ok' }, { k: 'Otros gastos', v: pct(otros) }, { k: 'Beneficio del negocio (EBITDA) sobre ventas', v: pct(ebitda / v * 100), st: ebitda <= 0 ? 'stop' : ebitda / v < 0.06 ? 'warn' : 'ok' });
-      if (pe && v0) out.economica.push({ k: 'Punto de equilibrio', v: eur(pe), st: v < pe * 1.1 ? 'stop' : v < pe * 1.25 ? 'warn' : 'ok' });
-      const deuda = g(u, 'deudaLP') + g(u, 'deudaCP'), activo = g(u, 'inmovilizado') + g(u, 'existencias') + g(u, 'clientes') + g(u, 'tesoreria');
-      out.financiero.push({ k: 'Deuda bancaria', v: eur(deuda) }, { k: 'Deuda / EBITDA', v: ebitda > 0 ? (deuda / ebitda).toFixed(1).replace('.', ',') + ' veces' : '—', st: ebitda <= 0 || deuda / ebitda > 4 ? 'stop' : deuda / ebitda > 3 ? 'warn' : 'ok' }, { k: 'Deuda a corto sobre el total', v: deuda ? pct(g(u, 'deudaCP') / deuda * 100) : '—', st: deuda && g(u, 'deudaCP') / deuda > 0.6 ? 'warn' : 'ok' }, { k: 'Autonomía (fondos propios / activo)', v: activo ? pct(g(u, 'fondosPropios') / activo * 100) : '—', st: activo && g(u, 'fondosPropios') / activo < 0.3 ? 'warn' : 'ok' });
-      if (Y.length >= 2) { const an = analisisDinero(Y); if (an) out.caja.unshift({ k: 'Beneficio frente a caja (periodo)', v: `${eur(an.benAc)} ganados · caja ${eur(an.cajaAc)}`, st: an.st }, { k: 'Atrapado en circulante', v: eur(an.atrAc), st: an.atrAc > an.benAc * 0.4 ? 'warn' : 'ok' }); }
+    // Los avisos de otros mundos llevan su nombre como valor: aquí se dice qué está mal. Las ventas de cada sociedad ya están en su tabla
+    BLOQUES.forEach((b) => { out[b.id] = out[b.id].filter((x) => !/^Ventas de \d{4}| · ventas \d{4}$|^Sociedades sin cuentas/.test(x.k)).map((x) => (/^En rojo: /.test(x.k) ? Object.assign({}, x, { k: x.k.replace(/^En rojo: /, ''), v: 'Nivel crítico' }) : x)); });
+    if (estado) [['Personas', estado.personas], ['Clientes, ventas y documentos', estado.estrategia]].forEach(([k, v]) => out.datos.unshift({ k, v: v.det, st: v.ok ? 'ok' : 'stop' }));
+    out.datos.unshift({ k: 'Cuentas con su documento', v: K.es ? `${K.soc.length} de ${pl(K.todas.length, 'sociedad', 'sociedades')}` : K.soc.length ? `Hasta ${K.c.anio}` : 'Ninguna', st: !K.soc.length ? 'stop' : K.sin.length ? 'warn' : 'ok' });
+    // Las cifras son las de las cuentas con documento; en un grupo, la suma de sus sociedades (V.cuentas). Sin dato no hay semáforo
+    const c = K.c, an = K.an; out._k = K;
+    if (!c.sinDatos) {
+      const sem = A.cifras ? A.cifras.semaforos(c) : [], luzDe = (k) => (sem.find((x) => x.k === k) || {}).st, eco = out.economica, fin = out.financiero, qui = K.es ? ` · ${pl(c.n, 'sociedad', 'sociedades')}` : '';
+      eco.push({ k: `Ventas de ${c.anio}${qui}`, v: sd(c.ventas) }, { k: 'Resultado', v: sd(c.resultado), st: c.resultado == null ? '' : c.resultado < 0 ? 'stop' : 'ok' }, { k: 'Beneficio del negocio (EBITDA)', v: c.ebitda == null ? 'Sin dato' : `${eur(c.ebitda)}${c.ebitdaPct == null ? '' : ` · ${pct(c.ebitdaPct)} de las ventas`}`, st: luzDe('ebitda') || '' });
+      if (c.personal != null && c.ventas > 0) eco.push({ k: 'Personal', v: `${eur(c.personal)} · ${pct(c.personal / c.ventas * 100)} de las ventas` }); if (c.fijos != null && c.ventas > 0) eco.push({ k: 'Otros gastos', v: `${eur(c.fijos)} · ${pct(c.fijos / c.ventas * 100)} de las ventas` });
+      fin.push({ k: 'Dinero en bancos', v: sd(c.caja), st: luzDe('caja') || '' }, { k: 'Deuda (bancos, inversores y otros)', v: V.deudaTxt(c), st: luzDe('deudaEbitda') || '' });
+      if (c.deuda > 0) fin.push({ k: 'Deuda a corto sobre el total', v: pct(c.deudaCP / c.deuda * 100), st: c.deudaCP / c.deuda > 0.6 ? 'warn' : 'ok' }); if (c.activo > 0 && c.patrimonio != null) fin.push({ k: 'Dinero propio sobre lo que tiene', v: pct(c.patrimonio / c.activo * 100), st: c.patrimonio / c.activo < 0.15 ? 'stop' : c.patrimonio / c.activo < 0.3 ? 'warn' : 'ok' });
+      if (an) out.caja.unshift({ k: `Resultado y dinero en bancos, ${an.desde} a ${an.hasta}`, v: `${eur(an.benAc)} · bancos ${eur(an.cajaAc)}`, st: an.st }, { k: 'En cobros y existencias', v: sd(an.atrAc) });
     }
     BLOQUES.forEach((b) => b.areas.forEach((a) => { const n = I.desvDe(a); if (n) out[b.id].push({ k: 'Desviaciones en la verificación (' + D.area(a).n + ')', v: String(n), st: n > 2 ? 'stop' : 'warn' }); }));
     return out;
@@ -350,7 +304,7 @@
     datos360().then((dat) => {
       if (!host.isConnected) return; // la vista ya cambió mientras se reunían los datos
       const F = R().foto360, pr = prioridades360();
-      host.innerHTML = `<div class="glass pad stack"><div class="eyebrow">Servicio 2 · Foto 360</div><small class="muted">De los datos a la operativa. Cada bloque toma sus cifras de los mundos; ponga su semáforo y su nota. Lo que falte, pídalo: el bloque lo dice.</small>${A.cifras ? `<div class="sv-cifras" id="svCifras">${A.cifras.html(dat._cifras)}</div>` : ''}</div>
+      host.innerHTML = `<div class="glass pad stack"><div class="eyebrow">Servicio 2 · Foto 360</div><small class="muted">De los datos a la operativa. Las cifras salen de las cuentas con documento; ponga su semáforo y su nota. Lo que falte, pídalo: el bloque lo dice.</small>${V.sectorHTML(dat._k)}</div>${dat._k.es ? `<div class="glass pad stack" id="svConj"><div class="eyebrow">Las sociedades del grupo, una a una y juntas</div>${V.tablaSociedades(dat._k)}<small class="muted">${esc(V.deQuien(dat._k))}</small></div>` : ''}
         <div class="sv-360">${BLOQUES.map((b, i) => { const l = dat[b.id] || [], auto = peor(l.map((x) => x.st).filter(Boolean)), f = F[b.id] || {}; return `<section class="glass pad stack sv-bl"><div class="row"><span class="sv-n">${i + 1}</span><div><b>${esc(b.n)}</b><small class="muted">${esc(b.q)}</small></div><span class="spacer"></span>${luz(f.st || auto)}</div>
           ${l.length ? `<ul class="sv-dat">${l.map((x) => `<li>${luz(x.st)}<span>${esc(x.k)}</span><b>${esc(x.v)}</b></li>`).join('')}</ul>` : '<small class="muted">Sin datos de los mundos: pida la documentación de este bloque.</small>'}
           <div class="row"><select class="input small" data-fs="${b.id}"><option value="">Semáforo: automático${auto ? ' (' + ({ ok: 'verde', warn: 'ámbar', stop: 'rojo' })[auto] + ')' : ''}</option>${[['ok', 'Verde'], ['warn', 'Ámbar'], ['stop', 'Rojo']].map(([v, n]) => `<option value="${v}" ${f.st === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
@@ -358,6 +312,7 @@
         <div class="glass pad stack"><div class="eyebrow">Prioridades que revela la foto</div><small class="muted">Ordenadas por la regla base: primero la liquidez, después la rentabilidad, después el crecimiento.</small>
           ${pr.length ? `<ol class="sv-prio">${pr.map(({ x, p }) => `<li>${luz(x.n)}<b>${esc(x.a.n)}</b><small>${esc(I.PRIN_N && I.PRIN_N[p] ? I.PRIN_N[p] : p)}${x.cs[0] ? ' · ' + esc(x.cs[0].t) : ''}</small></li>`).join('')}</ol>` : '<p class="small muted">Sin áreas en urgencias o preferentes.</p>'}
           <div class="row"><button class="btn solid" data-ir="s2cierre">Informe y propuesta de acompañamiento →</button></div></div>`;
+      V.sectorOir(host);
       $$('[data-fs]', host).forEach((x) => (x.onchange = () => { F[x.dataset.fs] = Object.assign(F[x.dataset.fs] || {}, { st: x.value }); guardar(); render(); }));
       $$('[data-fn]', host).forEach((x) => (x.oninput = () => { F[x.dataset.fn] = Object.assign(F[x.dataset.fn] || {}, { nota: x.value }); guardar(); }));
       $$('[data-ir]', host).forEach((b) => (b.onclick = () => ir(b.dataset.ir, { ver: true })));
@@ -384,5 +339,5 @@
     { k: 'propS2', n: 'Propuesta de la Auditoría 360', d: 'Tras el Servicio 1', fn: () => informePropuesta('propS2'), para: 'empresa' },
     { k: 'propS3', n: 'Propuesta de acompañamiento', d: 'Tras la Auditoría 360 · 6 a 12 meses', fn: () => informePropuesta('propS3'), para: 'empresa' }
   ];
-  V.servicios = { DOCS_S1, BLOQUES, analisisDinero, aniosDe, leerSim, datos360, informeDinero, informePropuesta, informeSolicitud };
+  V.servicios = { DOCS_S1, BLOQUES, datos360, informeDinero, informePropuesta, informeSolicitud };
 })();

@@ -39,9 +39,8 @@ try {
   await p.goto('/intervencion.html#escucha'); await listo(p);
 
   await T.paso('el consultor propone metas y fechas y la empresa dice «Sí»: ningún objetivo con sus palabras ni su fecha', async () => {
-    await p.fill('#ivPega', OBJ); await p.fill('#ivTrN', 'Objetivos de prueba');
     if (await p.locator('#ivFase').count()) await p.selectOption('#ivFase', 'primera');
-    await p.click('#ivTrAdd'); await espera(1500);
+    await p.setInputFiles('#ivFile', { name: 'Objetivos de prueba.txt', mimeType: 'text/plain', buffer: Buffer.from(OBJ) }); await espera(2000);
     const st = await estado(p), tr = st.transcripciones[0];
     afirmar(tr.roles['Speaker 1'] === 'consultor' && tr.roles['Speaker 2'] === 'empresa', 'papeles: ' + JSON.stringify(tr.roles));
     afirmar(tr.turnos.find((x) => x.h === 'Speaker 2').m === 12, 'el turno debe guardar su minuto');

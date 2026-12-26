@@ -331,71 +331,55 @@
     const ST = S(); ST.informes = ST.informes || {}; ST.informes.auditoria = new Date().toISOString(); guardar();
     toast('Preparando el informe…');
     const SV = V.servicios || {};
-    const [sim, mesa, cuenta, est, c0, d360] = await Promise.all([cargar('simulador'), cargar('agenda'), V.cruce.leerCuenta ? V.cruce.leerCuenta().catch(() => null) : null, V.cruce.estadoDatos ? V.cruce.estadoDatos().catch(() => null) : null, A.cifras && A.cifras.actual ? A.cifras.actual().catch(() => null) : null, SV.datos360 ? SV.datos360().catch(() => null) : null]);
+    const [K, mesa, cuenta, est, d360] = await Promise.all([V.cuentas(true), cargar('agenda'), V.cruce.leerCuenta ? V.cruce.leerCuenta().catch(() => null) : null, V.cruce.estadoDatos ? V.cruce.estadoDatos().catch(() => null) : null, SV.datos360 ? SV.datos360().catch(() => null) : null]);
     const hoyD = V.int.hoy(), r = ruta(), l = causasOrdenadas(), v20 = veinte(), conf = ST.causas.filter((x) => x.estado === 'confirmada');
     const trs = ST.transcripciones.filter((t) => (t.momento || 'primera') !== 'comercial'), FN = (V.cruce && V.cruce.FASE_N) || {}, F360 = (ST.recorrido && ST.recorrido.foto360) || {};
-    const c = c0 && !c0.sinDatos && !c0.ejemplo && c0.ventas > 0 ? c0 : null, sem = c ? A.cifras.semaforos(c) : [], luzDe = (k) => sem.find((x) => x.k === k);
-    const Y = sim && sim.historico && !sim.historico.ejemplo && SV.aniosDe ? SV.aniosDe(sim) : [], an = c && Y.length >= 2 && SV.analisisDinero ? SV.analisisDinero(Y) : null;
+    const c = K.c.sinDatos ? null : K.c, sem = c ? A.cifras.semaforos(c) : [], luzDe = (k) => sem.find((x) => x.k === k);
+    const an = c ? K.an : null, sd = V.sinDato;
     const pill = (st, t) => (st ? { h: In.pill(st, t || ST_N[st] || '') } : '—');
     const porArea = {}; D.AREAS.forEach((a) => { porArea[a.id] = limpiarDatos(cuenta && cuenta.out[a.id] ? cuenta.out[a.id].datos : [], est); });
     const indDe = (a, k) => (porArea[a].ind.find((x) => x.k === k) || null);
     const p1 = indDe('com', 'Peso del primer cliente'), p3 = indDe('com', 'Peso de los tres primeros');
     const acc = (ST.plan && ST.plan.acciones) || [], oc = clasificar(), top = r[0];
     const cts = D.CONSTANTES.filter((x) => cte(x.id)), crit = cts.filter((x) => cte(x.id) >= 4);
-    const a0 = an ? an.F[0].anio : null, a1 = an ? an.F[an.F.length - 1].anio : null;
+    const a0 = an ? an.desde : null, a1 = an ? an.hasta : null;
     const ambito = [c ? 'finanzas y caja' : '', ...r.map((x) => x.a.n.toLowerCase())].filter((x, i, arr) => x && arr.indexOf(x) === i);
-    const periodo = an ? `ejercicios ${Y[0].anio}-${a1}` : c && c.anio ? `ejercicio ${c.anio}` : '';
-    let h = In.cover({ empresa: empresa(), tipo: 'Auditoría integral', kicker: 'Informe de diagnóstico', titulo: 'Diagnóstico integral de la empresa', subtitulo: [`Situación a ${fLarga(hoyD)}`, ambito.length ? 'Ámbito: ' + ambito.slice(0, 6).join(', ') : '', periodo ? 'Periodo analizado: ' + periodo : ''].filter(Boolean).join(' · ') });
+    const periodo = an ? `ejercicios ${a0}-${a1}` : c && c.anio ? `ejercicio ${c.anio}` : '';
+    let h = In.cover({ empresa: empresa(), sector: K.sector || 'Sin indicar', tipo: 'Auditoría 360', kicker: 'Informe de diagnóstico', titulo: K.es ? 'Diagnóstico del grupo' : 'Diagnóstico de la empresa', ambito: K.es ? `${K.todas.length} sociedades` : '', subtitulo: [`Situación a ${fLarga(hoyD)}`, ambito.length ? 'Ámbito: ' + ambito.slice(0, 6).join(', ') : '', periodo ? 'Periodo analizado: ' + periodo : ''].filter(Boolean).join(' · ') });
 
     /* Resumen ejecutivo: la conclusión primero y de tres a cinco mensajes, cada uno con su cifra */
     const sinNada = !c && !r.length && !l.length && !cts.length && !oc.smart.length && !oc.trabajar.length;
     const rojo = sem.filter((x) => x.st === 'stop');
     const lead = sinNada ? 'A la fecha de este informe no se dispone de información económica ni de entrevistas con la dirección que permitan emitir un diagnóstico. El anexo detalla la información necesaria para elaborarlo.'
-      : an && an.cajaAc < 0 && an.benAc > 0 ? 'La empresa gana dinero, pero no lo convierte en caja. La prioridad es la liquidez: cobrar antes y dejar de financiar el crecimiento con la tesorería.'
+      : an && an.ajeno ? `${K.es ? 'El grupo' : 'La empresa'} crece con dinero de otros: la deuda ha subido mucho más que lo que gana. Lo primero es saber cuándo hay que devolverla y con qué se va a pagar.`
+      : an && an.cajaAc < 0 && an.benAc > 0 ? `${K.es ? 'El grupo' : 'La empresa'} gana dinero, pero tiene menos en el banco. Lo primero es la liquidez.`
+      : K.primero && K.primero[0] && K.primero[0].st === 'stop' ? `Lo primero: ${K.es ? K.primero[0].socN + '. ' : ''}${sinPunto(A.foto.corta(K.primero[0]))}.`
       : rojo.length ? 'La situación económica exige actuar a corto plazo. ' + rojo.map((x) => x.d).filter(Boolean).join(' ')
       : top ? `La prioridad de la empresa está en ${top.a.n.toLowerCase()}${top.cs[0] ? ': ' + minus(sinPunto(top.cs[0].t)) : ''}.`
       : c && sem.length && sem.every((x) => x.st === 'ok') ? 'Las magnitudes económicas analizadas están dentro de los umbrales de referencia.' : '';
     const msgs = [];
-    if (an && !(an.cajaAc < 0 && an.benAc > 0)) msgs.push(an.lect[0]);
-    if (an && an.cajaAc < 0 && an.benAc > 0) msgs.push(`Entre ${a0} y ${a1} el beneficio acumulado fue de ${eurA(an.benAc)} y la caja bajó ${eurA(Math.abs(an.cajaAc))}${an.atrAc > 0 ? `; ${eurA(an.atrAc)} quedaron retenidos en clientes y existencias` : ''}.`);
-    if (c && c.ebitda != null) msgs.push(`Las ventas anuales son de ${eurA(c.ventas)} y el beneficio del negocio (EBITDA), de ${eurA(c.ebitda)}: el ${dec1(c.ebitdaPct)} % de las ventas.`);
-    if (c && c.mesesCaja != null) msgs.push(`La caja de ${eurA(c.caja)} cubre ${dec1(c.mesesCaja)} meses de costes${c.deudaEbitda != null ? ` y la deuda neta equivale a ${dec1(c.deudaEbitda)} veces el EBITDA` : ''}.`);
+    if (an) msgs.push(an.lect[0]);
+    if (c && c.ventas != null) msgs.push(`${K.es ? `Las ${c.n} sociedades con cuentas de ${c.anio} vendieron` : `En ${c.anio} vendió`} ${eurA(c.ventas)}${c.ebitda != null ? ` y su negocio dejó ${eurA(c.ebitda)}` : ''}.`);
+    if (c && (c.deuda != null || c.deudaDe) && c.caja != null) msgs.push(`${K.es ? 'Deben' : 'Debe'} ${V.deudaTxt(c)} y ${K.es ? 'tienen' : 'tiene'} ${eurA(c.caja)} en el banco.`);
     if (p1) msgs.push(`El primer cliente concentra el ${p1.v} de las ventas${p3 ? ` y los tres primeros, el ${p3.v}` : ''}.`);
     if (l.length) msgs.push(`El diagnóstico identifica ${pl(l.length, 'causa', 'causas')} de fondo${conf.length ? `, ${conf.length} de ellas ${conf.length === 1 ? 'confirmada' : 'confirmadas'} con evidencia` : ', pendientes de contraste documental'}${top ? `. El área prioritaria es ${top.a.n.toLowerCase()}` : ''}.`);
     if (acc.length) msgs.push(`Se proponen ${pl(acc.length, 'acción', 'acciones')}, ${acc.filter((a) => a.clave).length} de ellas prioritarias, con horizonte en ${fMes(acc.reduce((m, a) => (a.fecha > m ? a.fecha : m), ''))}.`);
-    const kp = c ? [{ k: 'Ventas anuales', v: eurA(c.ventas), d: c.anio ? 'Ejercicio ' + c.anio : '' }, { k: 'Beneficio del negocio (EBITDA)', v: c.ebitda == null ? '—' : eurA(c.ebitda), d: c.ebitdaPct == null ? '' : dec1(c.ebitdaPct) + ' % de las ventas', st: (luzDe('ebitda') || {}).st }, { k: 'Caja', v: c.caja == null ? '—' : eurA(c.caja), d: c.mesesCaja == null ? '' : dec1(c.mesesCaja) + ' meses de costes', st: (luzDe('caja') || {}).st }, { k: 'Deuda neta / EBITDA', v: c.deudaEbitda == null ? '—' : dec1(c.deudaEbitda) + ' veces', d: c.deuda == null ? '' : 'Deuda bancaria de ' + eurA(c.deuda), st: (luzDe('deudaEbitda') || {}).st }]
+    const kp = c ? [{ k: 'Ventas', v: sd(c.ventas), d: 'Ejercicio ' + c.anio }, { k: 'Beneficio del negocio', v: sd(c.ebitda), d: c.ebitdaPct == null ? '' : dec1(c.ebitdaPct) + ' % de las ventas', st: (luzDe('ebitda') || {}).st }, { k: 'Dinero en bancos', v: sd(c.caja), d: c.mesesCaja == null ? '' : dec1(c.mesesCaja) + ' meses de gastos', st: (luzDe('caja') || {}).st }, { k: 'Deuda', v: c.deuda == null && c.deudaDe ? eurA(c.deudaDe.v) : sd(c.deuda), d: c.deuda == null && c.deudaDe ? 'Sin ' + esc(c.deudaDe.sin.join(', ')) : c.deudaEbitda == null ? '' : dec1(c.deudaEbitda) + ' años de beneficio', st: (luzDe('deudaEbitda') || {}).st }]
       : r.length ? [{ k: 'Áreas con prioridad alta', v: String(r.filter((x) => x.n === 'stop').length), d: `de ${r.length} analizadas` }, { k: 'Causas identificadas', v: String(l.length), d: pl(conf.length, 'confirmada', 'confirmadas') }, { k: 'Objetivos de la dirección', v: String(oc.smart.length + oc.trabajar.length), d: oc.smart.length ? pl(oc.smart.length, 'definido', 'definidos') + ' por completo' : 'en definición' }] : [];
     h += In.summary('Resumen ejecutivo', (lead ? `<p><b>${esc(lead)}</b></p>` : '') + (msgs.length ? `<ul>${msgs.slice(0, 5).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''), sinNada ? '' : rojo.length || (an && an.st === 'stop') ? 'stop' : '') + In.kpis(kp);
 
     /* Situación económico-financiera */
     if (c) {
-      const e = sim.empresa || {}, eco = (d360 && d360.economica) || [], fin = (d360 && d360.financiero) || [], de = (lista, k) => lista.find((x) => x.k.indexOf(k) === 0);
-      const pe = de(eco, 'Punto de equilibrio'), mb = de(eco, 'Margen bruto'), pp = de(eco, 'Peso del personal'), dc = de(fin, 'Deuda a corto'), au = de(fin, 'Autonomía');
-      const filas = [['Ventas anuales', eurA(c.ventas), '—']];
-      if (c.margen != null) filas.push(['Margen bruto', dec1(c.margen) + ' %', pill(mb && mb.st)]);
-      if (c.personal != null) filas.push(['Coste de personal', `${eurA(c.personal)} (${dec1(c.personal / c.ventas * 100)} % de las ventas)`, pill(pp && pp.st)]);
-      if (c.fijos != null) filas.push(['Gastos fijos', `${eurA(c.fijos)} (${dec1(c.fijos / c.ventas * 100)} % de las ventas)`, '—']);
-      if (c.ebitda != null) filas.push(['Beneficio del negocio (EBITDA)', `${eurA(c.ebitda)} (${dec1(c.ebitdaPct)} % de las ventas)`, pill((luzDe('ebitda') || {}).st)]);
-      if (pe) filas.push(['Punto de equilibrio', pe.v + (c.ventas ? ` (las ventas lo superan en un ${dec1((c.ventas - parseFloat(String(pe.v).replace(/[^\d]/g, ''))) / c.ventas * 100)} %)` : ''), pill(pe.st)]);
-      if (c.caja != null) filas.push(['Caja', eurA(c.caja) + (c.mesesCaja != null ? ` (${dec1(c.mesesCaja)} meses de costes)` : ''), pill((luzDe('caja') || {}).st)]);
-      if (c.deuda != null) filas.push(['Deuda bancaria', eurA(c.deuda), '—']);
-      if (c.deudaEbitda != null) filas.push(['Deuda neta / EBITDA', dec1(c.deudaEbitda) + ' veces', pill((luzDe('deudaEbitda') || {}).st)]);
-      if (dc && dc.v !== '—') filas.push(['Deuda a corto plazo sobre el total', dc.v, pill(dc.st)]);
-      if (au && au.v !== '—') filas.push(['Autonomía financiera (fondos propios / activo)', au.v, pill(au.st)]);
-      if (+e.polizaLimite > 0) filas.push(['Póliza de crédito', `${eurA(e.polizaDispuesta || 0)} dispuestos de ${eurA(e.polizaLimite)} (${Math.round((e.polizaDispuesta || 0) / e.polizaLimite * 100)} %)`, pill((e.polizaDispuesta || 0) / e.polizaLimite > 0.8 ? 'stop' : (e.polizaDispuesta || 0) / e.polizaLimite > 0.5 ? 'warn' : 'ok')]);
-      if (+e.dso > 0) filas.push(['Plazos de cobro · existencias · pago', `${e.dso || 0} · ${e.dio || 0} · ${e.dpo || 0} días`, '—']);
-      const rent = c.ebitda == null ? '' : c.ebitda <= 0 ? 'El negocio no genera resultado operativo' : c.ebitdaPct < 5 ? `El margen operativo es estrecho (EBITDA del ${dec1(c.ebitdaPct)} % de las ventas)` : `El negocio es rentable (EBITDA del ${dec1(c.ebitdaPct)} % de las ventas)`;
-      const liq = c.mesesCaja == null ? '' : c.mesesCaja < 1 ? 'la caja no cubre un mes de costes' : c.mesesCaja < 2 ? `la caja cubre solo ${dec1(c.mesesCaja)} meses de costes` : `la caja cubre ${dec1(c.mesesCaja)} meses de costes`;
-      const titulo = an && an.cajaAc < 0 && an.benAc > 0 ? `La empresa ganó ${eurA(an.benAc)} entre ${a0} y ${a1}, pero la caja bajó ${eurA(Math.abs(an.cajaAc))}` : rent && liq ? `${rent}${(c.ebitda > 0) === (c.mesesCaja >= 2) ? ' y ' : ', pero '}${liq}` : rent || 'Situación económico-financiera';
-      const notas = ['caja', 'economica', 'financiero'].map((k) => (F360[k] || {}).nota).filter(Boolean);
-      h += In.section(titulo, In.table(['Magnitud', 'Valor', 'Valoración'], filas)
-        + (sem.filter((x) => x.d).length ? `<p style="margin:8px 0 2px"><b>Qué significa para la empresa</b></p><ul style="margin:0">${sem.filter((x) => x.d).map((x) => `<li>${esc(x.t)} (${esc(x.v)}): ${esc(minus(x.d))}</li>`).join('')}</ul>` : '')
-        + (an ? `<h4 style="margin:14px 0 6px">Beneficio frente a caja, ${a0}-${a1}</h4><ul style="margin:0 0 8px">${an.lect.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`
-          + (In.columnas ? In.columnas(an.F.map((x) => String(x.anio)), [{ n: 'Beneficio', v: an.F.map((x) => x.bn) }, { n: 'Variación de caja', v: an.F.map((x) => x.caja), c: '#b8955a' }], { titulo: `Beneficio y variación de caja por año, ${a0}-${a1}`, nota: 'Cada año, lo que ganó la empresa frente a lo que se movió su caja. La distancia entre las dos columnas es el dinero que no llegó a la tesorería.', fmt: eurA })
-            + In.barras([{ k: 'Beneficio acumulado', v: an.benAc, c: '#6e7d14' }, { k: 'Retenido en clientes y existencias', v: an.atrAc, c: '#b8955a' }, { k: 'Invertido en activos', v: an.capAc, c: '#4a5470' }, { k: 'Dividendos a los socios', v: an.divAc, c: '#8e98b3' }, { k: 'Aumento de la deuda bancaria', v: an.deuAc, c: '#a6c13a' }].filter((x) => x.v > 0), { titulo: `Adónde fue el beneficio, ${a0}-${a1}`, nota: 'Cifras acumuladas del periodo. El beneficio y la nueva deuda financiaron el circulante, las inversiones y los dividendos.', fmt: eurA, pie: `Variación de la caja en el periodo: ${eurA(an.cajaAc)}.` }) : '')
-          + In.table(['Año', 'Beneficio', 'Variación de caja', 'Retenido en clientes y existencias', 'Inversión', 'Variación de deuda', 'Días de cobro'], an.F.map((x) => [String(x.anio), eurA(x.bn), eurA(x.caja), eurA(x.atrapado), eurA(x.capex), eurA(x.deuda), x.dso ? String(Math.round(x.dso)) : '—']), { num: [1, 2, 3, 4, 5, 6] }) : '')
-        + (notas.length ? `<p style="margin:10px 0 2px"><b>Valoración del consultor</b></p>${notas.map((t) => `<p style="margin:0 0 4px">${esc(t)}</p>`).join('')}` : ''),
-        `Cifras ${c.anio ? 'del ejercicio ' + c.anio : 'facilitadas por la empresa'}${an ? `, con la evolución desde ${Y[0].anio}` : ''}.`);
+      const fin = (d360 && d360.financiero) || [], de = (k) => fin.find((x) => x.k.indexOf(k) === 0), dc = de('Deuda a corto'), au = de('Dinero propio'), notas = ['caja', 'economica', 'financiero'].map((k) => (F360[k] || {}).nota).filter(Boolean);
+      const filas = [['Ventas', sd(c.ventas), '—'], ['Beneficio del negocio', sd(c.ebitda) + (c.ebitdaPct == null ? '' : ` (${dec1(c.ebitdaPct)} % de las ventas)`), pill((luzDe('ebitda') || {}).st)], ['Resultado después de todo', sd(c.resultado), pill(c.resultado == null ? '' : c.resultado < 0 ? 'stop' : 'ok')], ['Dinero en bancos', sd(c.caja) + (c.mesesCaja == null ? '' : ` (${dec1(c.mesesCaja)} meses de gastos)`), pill((luzDe('caja') || {}).st)], ['Deuda con bancos, inversores y otros', V.deudaTxt(c), pill((luzDe('deudaEbitda') || {}).st)]];
+      if (dc) filas.push(['Deuda que vence antes de un año', dc.v, pill(dc.st)]); if (au) filas.push(['Dinero propio, de cada 100 € que tiene', au.v, pill(au.st)]);
+      const juntas = In.table(['Qué miramos', 'Cuánto', 'Valoración'], filas);
+      if (K.es) h += In.section('Las sociedades del grupo', In.table(['Sociedad', 'Ventas', 'Resultado', 'En bancos', 'Deuda'], V.filasSociedades(K).map((x) => [{ h: `<b>${esc(x.s.n)}</b><br><span class="rp-muted">${[x.s.sector, x.anio].filter(Boolean).map(esc).join(' · ')}</span>` }].concat(x.v)).concat(c.n > 1 ? [[{ h: `<b>Las ${c.n} de ${c.anio}, juntas</b>` }, sd(c.ventas), sd(c.resultado), sd(c.caja), V.deudaTxt(c)]] : []), { num: [1, 2, 3, 4] }) + (K.sin.length ? `<p class="rp-muted">Sin cuentas todavía: ${esc(K.sin.join(', '))}.</p>` : ''), 'La suma no quita lo que se venden o se deben entre ellas.');
+      const H = (K.hechos || []).filter((x) => !x.menor && !x.declarado && (x.st === 'stop' || x.st === 'warn')), PN = K.pilares || [];
+      h += In.section(K.es ? 'El grupo en conjunto' : 'Cómo está la empresa', juntas + (an ? `<h4 style="margin:14px 0 6px">Dónde está el dinero, ${a0} a ${a1}</h4><ul style="margin:0">${an.lect.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>${K.es ? `<p class="rp-muted">Entran: ${esc(an.socs.join(', '))}.</p>` : ''}` : '') + (notas.length ? `<p style="margin:10px 0 2px"><b>Nuestra valoración</b></p>${notas.map((t) => `<p style="margin:0 0 4px">${esc(t)}</p>`).join('')}` : ''), `Cuentas de ${c.anio}${an ? ` y su evolución desde ${a0}` : ''}.`);
+      // Lo que dicen los documentos, por el orden en que se trabaja: la familia, la liquidez, la rentabilidad y el crecimiento
+      const PL = PN.map((p) => { const l = p.hechos.filter((x) => H.includes(x)).slice(0, 4); return l.length ? `<div class="pdf-keep"><h4 style="margin:12px 0 4px">${In.pill(l[0].st)} ${esc(p.n)}</h4><ul style="margin:0">${l.map((x) => `<li><b>${K.es ? esc(x.socN) + '. ' : ''}${esc(sinPunto(A.foto.corta(x)))}.</b> ${esc(x.d || '')}${x.hacer ? `<br><b>Qué hacer:</b> ${esc(x.hacer)}` : ''}${x.prueba && x.prueba.txt ? `<br><span class="rp-muted">${esc(x.prueba.txt)}${x.prueba.pagina ? `, pág. ${esc(x.prueba.pagina)}` : ''}</span>` : ''}</li>`).join('')}</ul></div>` : ''; }).join('');
+      if (PL) h += In.section('Qué hay que atender', PL, 'Por este orden: proteger a la familia, poder pagar, ganar dinero y crecer.');
     }
 
     /* Señales de la dirección y la organización (valoración cualitativa de las entrevistas) */
@@ -405,7 +389,7 @@
 
     /* Diagnóstico por áreas: conclusión en el título, evidencia y lo que significa */
     const PRIO = { stop: 'alta (actuar en un plazo de 0 a 14 días)', warn: 'media (resolver este trimestre)', ok: 'baja (programable)' }, NOTA_A = { com: 'abc', ope: 'operativo' };
-    const yaFin = /^(Facturación|Margen bruto|Beneficio del negocio|Años de beneficio|Caja|Deuda)/;
+    const yaFin = /( · ventas \d{4}$)|^(Ventas de|Resultado|Dinero en bancos|Sociedades |Facturación|Margen bruto|Beneficio del negocio|Años de beneficio|Caja|Deuda)/;
     const pendV = [], riesgosOp = [];
     const areas = r.map((x) => x.a.id).concat(D.AREAS.map((a) => a.id)).filter((id, i, arr) => arr.indexOf(id) === i);
     areas.forEach((id) => {
@@ -420,13 +404,13 @@
       const cc = cs.find((y) => y.estado === 'confirmada'), peor = ind.find((d) => d.st === 'stop');
       const concl = cc ? minus(sinPunto(cc.t)) : hs.length ? minus(sinPunto(hT(hs[0].t))) : cs.length ? minus(sinPunto(cs[0].t)) + ' (hipótesis por contrastar)' : peor ? minus(peor.k) + (peor.v && peor.v !== 'Nivel crítico' ? ' de ' + peor.v : ' en nivel crítico') : ind.some((d) => d.st === 'warn') ? 'indicadores que conviene vigilar' : 'sin incidencias relevantes';
       const mc = cc || cs.find((y) => y.estado !== 'descartada'), ct = mc && mc.ref && V.primeraInterno && V.primeraInterno.causaTxt ? V.primeraInterno.causaTxt(mc.ref) : null, pt = mc && mc.patron && !(mc.patron === 'limite' && id !== 'ope') ? D.patron(mc.patron) : null;
-      const signif = [ct && ct.q, pt && pt.cuesta].filter(Boolean).join(' '), citas = ss.filter((s) => s.cita).slice(0, 3);
+      const signif = [ct && ct.q, pt && pt.cuesta].filter(Boolean).join(' '), citas = ss.filter((s) => s.origen !== 'documentacion' && V.cita(s.cita)).slice(0, 3);
       h += In.section(`${a.n}: ${concl}`,
         (x && x.n ? `<p><b>Prioridad ${esc(PRIO[x.n])}.</b> ${x.pr && PRIN_A[x.pr.p] ? esc(PRIN_A[x.pr.p]) : ''}</p>` : '')
         + (ind.length ? In.table(['Indicador', 'Valor', 'Valoración'], ind.map((d) => [d.k, d.v, pill(d.st)])) : '')
         + (hs.length ? In.table(['Hallazgo', 'Gravedad', 'Fuente'], hs.map((hh) => [hT(hh.t), (hh.gravedad || '—') + '/5', hh.origen === 'ecosistema' ? 'Datos de la empresa' : 'Comprobación documental'])) : '')
         + (hechas.length ? In.table(['Comprobación realizada', 'Resultado', 'Evidencia'], hechas.map((y) => [y.q, pill(y.e === 'ok' ? 'ok' : 'stop', y.e === 'ok' ? 'Conforme' : 'Desviación'), y.nota || '—'])) : '')
-        + (citas.length ? `<p style="margin:8px 0 2px"><b>Lo que dice la dirección</b></p><ul style="margin:0">${citas.map((s) => `<li><i>«${esc(s.cita.replace(/^[«"]|[»"]$/g, ''))}»</i></li>`).join('')}</ul>` : '')
+        + (citas.length ? `<p style="margin:8px 0 2px"><b>Lo que dice la dirección</b></p><ul style="margin:0">${citas.map((s) => `<li><i>«${esc(V.cita(s.cita))}»</i></li>`).join('')}</ul>` : '')
         + (cs.length ? `<p style="margin:8px 0 2px"><b>Causas</b></p><ul style="margin:0">${cs.map((y) => `<li>${esc(y.t)} · ${y.estado === 'confirmada' ? 'confirmada' : y.estado === 'descartada' ? 'descartada' : 'hipótesis por contrastar'}</li>`).join('')}</ul>` : '')
         + (signif ? `<p style="margin:8px 0 0"><b>Qué significa para la empresa:</b> ${esc(aUsted(signif))}</p>` : '')
         + (nota ? `<p style="margin:8px 0 0"><b>Valoración del consultor:</b> ${esc(nota)}</p>` : ''));
@@ -445,7 +429,7 @@
     ST.hallazgos.filter((hh) => +hh.gravedad >= 4).forEach((hh) => riesgos.push([hT(hh.t), (hh.origen === 'ecosistema' ? 'Datos de la empresa · ' : 'Comprobación documental · ') + ((D.area(hh.area) || {}).n || ''), +hh.gravedad >= 5 ? 'stop' : 'warn']));
     crit.forEach((x) => riesgos.push([aUsted(x.e[cte(x.id) - 1]), `Entrevistas con la dirección · ${x.n.toLowerCase()} ${cte(x.id)}/5`, cte(x.id) >= 5 ? 'stop' : 'warn']));
     const opos = [];
-    if (an) { const f0 = an.F[0], u = an.F[an.F.length - 1]; if (f0.dso && u.dso && u.dso - f0.dso > 7 && u.ventas) opos.push(`Volver al plazo de cobro de ${f0.anio} (${Math.round(f0.dso)} días frente a los ${Math.round(u.dso)} actuales) liberaría en torno a ${eurA((u.dso - f0.dso) * u.ventas / 365)} de caja.`); }
+    // Ningún importe estimado: aquí solo van los objetivos de la dirección con su beneficio, tal como lo ha dado
     oc.smart.concat(oc.trabajar).forEach((y) => { if (y.o.beneficio && !/^sin cuantificar/i.test(y.o.beneficio)) opos.push(`${sinPunto(y.o.especifica || y.o.dice)}: ${minus(sinPunto(aUsted(y.o.beneficio)))}.`); });
     if (riesgos.length || opos.length) h += In.section('Riesgos y oportunidades',
       (riesgos.length ? In.table(['Riesgo', 'Evidencia', 'Nivel'], riesgos.slice(0, 12).map((x) => [x[0], x[1], pill(x[2], x[2] === 'stop' ? 'Alto' : 'Medio')])) : '')
@@ -474,18 +458,20 @@
     }
     if (fut.length) hr += `<p style="margin:10px 0 2px"><b>Próximas sesiones de trabajo</b></p>` + In.table(['Fecha', 'Sesión', 'Objetivo'], fut.map((s) => [fDia(s.fecha), D.TIPOS_SESION[s.tipo] || s.tipo, aUsted(s.obj) || '—']));
     if (metas.length) hr += `<p style="margin:10px 0 2px"><b>Metas en curso</b></p>` + In.table(['Meta', 'Indicador', 'Fecha'], metas.slice(0, 8).map((m) => [m.especifica || m.objetivo, m.indicador ? `${m.indicador}: ${m.actual || 'por medir'} → ${m.valor || 'por fijar'} ${m.unidad || ''}` : '—', m.fecha ? fDia(m.fecha) : '—']));
-    if (!hr) hr = `<ol>${[!trs.length ? 'Sesión de diagnóstico con la dirección: situación, prioridades y objetivos.' : '', !c ? 'Análisis económico-financiero con las cuentas de los últimos ejercicios.' : '', l.some((x) => x.c.estado !== 'confirmada' && x.c.estado !== 'descartada') ? 'Contraste documental de las hipótesis por áreas.' : '', 'Plan de actuación con responsables, fechas y resultados esperados.'].filter(Boolean).map((t) => `<li>${t}</li>`).join('')}</ol>`;
+    if (!hr) hr = `<ol>${(K.primero || []).slice(0, 3).map((x) => `${K.es ? esc(x.socN) + ': ' : ''}${esc(x.hacer)}`).concat([!trs.length ? 'Sesión de diagnóstico con la dirección: situación, prioridades y objetivos.' : '', !c ? 'Análisis económico-financiero con las cuentas de los últimos ejercicios.' : '', l.some((x) => x.c.estado !== 'confirmada' && x.c.estado !== 'descartada') ? 'Contraste documental de las hipótesis por áreas.' : '', 'Plan de actuación con responsables, fechas y resultados esperados.']).filter(Boolean).map((t) => `<li>${t}</li>`).join('')}</ol>`;
     h += In.section('Hoja de ruta y próximos pasos', hr, acc.length ? 'Las fechas son orientativas y se revisan en cada sesión de seguimiento.' : '');
 
     /* Anexo: metodología, fuentes y limitaciones */
     const docs = [...new Set(D.AREAS.flatMap((a) => (cuenta && cuenta.out[a.id] ? cuenta.out[a.id].docs : []).map((d) => String(d.n).replace(/\.(txt|pdf|docx?|xlsx?|csv|md)$/i, ''))))];
     const fu = [];
     if (trs.length) fu.push(['Entrevistas con la dirección', trs.map((t) => `${FN[t.momento || 'primera'] || 'Sesión'} (${fDia(t.fecha)})`).join('; ')]);
-    if (c) fu.push(['Información económico-financiera', an ? `Cuentas de los ejercicios ${Y[0].anio} a ${a1}` : c.anio ? `Cuentas del ejercicio ${c.anio}` : 'Cifras facilitadas por la empresa']);
+    if (c) K.soc.forEach((s) => fu.push([`Cuentas de ${s.n}`, [...new Set(s.serie.map((x) => x.fuente))].join('; ')]));
     if (est && est.estrategia.ok && porArea.com.ind.length) fu.push(['Clientes y ventas', 'Relación de clientes con sus ventas, márgenes y plazos de cobro']);
     if (est && est.personas.ok) fu.push(['Plantilla y organización', 'Relación de personas, puestos y equipos']);
     if (docs.length) fu.push(['Documentos aportados por la empresa', docs.join('; ')]);
     const lim = [];
+    if (K.sin.length) lim.push(`Sin cuentas de ${K.sin.join(', ')}: no entran en las cifras.`);
+    if (c && c.otras.length) lim.push(`Las cuentas de ${c.otras.join(', ')} son de otro año y no entran en la suma.`);
     if (!trs.length) lim.push('No se han mantenido todavía entrevistas con la dirección: el informe no recoge sus prioridades ni sus objetivos.');
     if (!c) lim.push('No se ha dispuesto de las cuentas de la empresa (balance y cuenta de resultados): el informe no incluye análisis económico-financiero.');
     else if (!an) lim.push('No se ha dispuesto de cuentas de al menos dos ejercicios: no se analiza la evolución del beneficio frente a la caja.');
@@ -499,7 +485,7 @@
       + (fu.length ? `<p style="margin:8px 0 2px"><b>Fuentes</b></p>` + In.table(['Fuente', 'Detalle'], fu) : '')
       + `<p style="margin:8px 0 2px"><b>Alcance y limitaciones</b></p><ul style="margin:0">${lim.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`);
     h += In.foot('Informe de diagnóstico de la auditoría integral. Las causas no confirmadas son hipótesis de trabajo; las cifras proceden de la información facilitada por la empresa.');
-    In.open({ titulo: 'Auditoría integral · ' + empresa(), html: h, clave: 'iv:auditoria' });
+    In.open({ titulo: 'Auditoría integral · ' + empresa(), html: h, clave: 'iv:auditoria', calidad: V.calidadDe('iv:auditoria', K) });
   };
   const PRIN_A = { liquidez: 'Afecta a la liquidez: a que la empresa pueda pagar.', rentabilidad: 'Afecta a la rentabilidad: a que la empresa gane dinero con lo que hace.', crecimiento: 'Afecta al crecimiento.', organizacion: 'Afecta a la organización, que sostiene la liquidez, la rentabilidad y el crecimiento.' };
   // La tarjeta del informe integral explica que recoge todo

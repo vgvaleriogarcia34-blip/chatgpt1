@@ -301,6 +301,8 @@
   // Al entrar en un mundo con la vista de grupo: los que no se pueden sumar piden la sociedad; los demás llevan su franja
   V.entrar = async () => {
     const pg = pagina(), b = barra();
+    // La auditoría de un cliente que es un grupo es una sola y está en su ficha: se abre directamente
+    const cabG = V.cabecera(); if (pg === 'intervencion.html' && cabG && cabG.cliente) { P().ponerEmpresa(cabG.id); location.reload(); return false; }
     if (PIDEN[pg] || PROPIAS[pg]) {
       P().mountAccount(document.getElementById('account'));
       const m = document.createElement('main'); m.className = 'wrap vg-pide';

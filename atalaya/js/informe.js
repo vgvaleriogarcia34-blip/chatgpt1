@@ -515,6 +515,7 @@ ${estilos}
     if (o.after) o.after(ov.querySelector('#paper'));
     if (!o.paginado) I.maquetar(ov.querySelector('#paper'));
     ov.scrollTop = 0;
+    if (A.calidad) A.calidad.vigilar(ov, o);
     return ov;
   };
 })();

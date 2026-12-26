@@ -62,12 +62,11 @@ async function fotoMovil(p, sel, nombre) {
   } finally { await p.setViewportSize({ width: 1440, height: 900 }); await espera(300); }
 }
 const pegar = async (p, texto, nombre) => {
-  await ir(p, 'escucha'); await p.waitForSelector('#ivPega');
-  await p.fill('#ivPega', texto); await p.fill('#ivTrN', nombre);
+  await ir(p, 'escucha'); await p.waitForSelector('#ivFile', { state: 'attached' });
   if (await p.locator('#ivFase').count()) await p.selectOption('#ivFase', 'primera');
-  await p.click('#ivTrAdd'); await espera(900);
+  await p.setInputFiles('#ivFile', { name: nombre + '.txt', mimeType: 'text/plain', buffer: Buffer.from(texto) }); await espera(1500);
 };
-const textoAnalisis = (p) => p.evaluate(() => ['#ivSecHuecos', '#ivSecComo', '#ivSecResig', '#ivSecSug', '.iv-ia'].map((s) => [...document.querySelectorAll(s)].map((e) => e.innerText).join('\n')).join('\n'));
+const textoAnalisis = (p) => p.evaluate(() => ['#ivSecHuecos', '#ivSecComo', '#ivSecResig', '#ivSecSug', '.iv-ia'].map((s) => [...document.querySelectorAll(s)].map((e) => e.textContent).join('\n')).join('\n'));
 const sinCentinela = (x, donde) => afirmar(!JSON.stringify(x).includes(CENT), `la frase del consultor aparece en ${donde}`);
 
 try {
@@ -125,7 +124,8 @@ try {
   await T.paso('el informe de la primera sesión para la empresa no cita al consultor', async () => {
     const txt = await p.evaluate(() => { Atalaya.interv.informes.primera(); return document.querySelector('#paper').innerText; });
     sinCentinela(txt, 'el informe para la empresa');
-    afirmar(txt.includes('EMPRESA-CENTINELA'), 'el informe debe citar a la empresa');
+    afirmar(!txt.includes('EMPRESA-CENTINELA'), 'una frase sin repasar no puede ir en el informe para la empresa');
+    const int = await p.evaluate(() => { Atalaya.interv.informes.primeraDetalle(); return document.querySelector('#paper').innerText; }); sinCentinela(int, 'el informe interno'); afirmar(int.includes('EMPRESA-CENTINELA'), 'el informe interno sí la cita');
     await p.click('#rpClose');
   });
 

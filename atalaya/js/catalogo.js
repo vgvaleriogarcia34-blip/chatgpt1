@@ -38,7 +38,7 @@
     // Fases, bloques y pasos de js/intervencion/core.js (FASES, BLOQUES y TABS). Un área con bloques lleva
     // [clave, nombre, [], [[clave del bloque, nombre del bloque, pasos], …]]: la fase 3 tiene un bloque por producto
     iv: { href: 'intervencion.html', secuencial: true, areas: [
-      ['previa', 'Análisis previo al contrato', [['guion', 'Guion de la sesión'], ['constantes', 'Constantes vitales'], ['escucha', 'Escucha y transcripción'], ['sintomas', 'Síntomas y causas'], ['triaje', 'Triaje y prioridades'], ['foto', 'Foto inicial']]],
+      ['previa', 'Análisis previo al contrato', [['guion', 'Información de partida'], ['constantes', 'Constantes vitales'], ['escucha', 'Escucha y transcripción'], ['sintomas', 'Síntomas y causas'], ['triaje', 'Triaje y prioridades'], ['foto', 'Foto inicial']]],
       ['propuesta', 'Propuesta y contrato', [['propuesta', 'Propuesta integral'], ['contrato', 'Contrato', 'El contrato de prestación de servicios con sus anexos, generado desde la propuesta aceptada.'], ['aceptacion', 'Aceptación y servicios']]],
       ['productos', 'Auditorías según el producto', [], [
         ['dinero', 'El dinero', [['s1docs', 'Documentación solicitada'], ['s1dinero', '¿Dónde está el dinero?'], ['s1cierre', 'Informe y siguiente propuesta']]],

@@ -1666,6 +1666,7 @@
         <div class="eyebrow">${opts.nuevo ? (grupo && d.rol !== 'cliente' ? 'Nueva sociedad' : grupo ? 'Nueva empresa cliente' : 'Nueva empresa') : d.grupo ? 'Ficha de la sociedad · ' + escH((lista.find((x) => x.id === d.grupo) || {}).nombre || '') : 'Ficha de la empresa'}</div>
         ${(() => { const ia = !opts.nuevo && e && P.iaEmpresa(e.id); return ia ? `<p class="small muted" style="margin:0">IA este mes: ${ia.n} de ${ia.lim} consultas de esta empresa${ia.n >= ia.lim * 0.8 ? ' · <b style="color:var(--warn)">cerca del límite</b>' : ''}. Se renueva el día 1.</p>` : ''; })()}
         <label class="ef-name"><span>Nombre o razón social</span><input name="nombre" ${opts.nuevo ? 'required' : ''} value="${escH(d.nombre === 'Mi empresa' ? '' : d.nombre)}" placeholder="Por ejemplo: Transportes Ruiz, S.L."></label>
+        ${plan.clientes && !d.grupo && !(e && e.id === 'principal') ? `<fieldset class="ef-tipo"><legend>Qué es este cliente</legend><label><input type="radio" name="tipoCliente" value="empresa" ${d.tipoCliente === 'grupo' || (e && P.empresas.delCliente(e.id).length) ? '' : 'checked'}> Una sociedad</label><label><input type="radio" name="tipoCliente" value="grupo" ${d.tipoCliente === 'grupo' || (e && P.empresas.delCliente(e.id).length) ? 'checked' : ''}> Un grupo de sociedades <small class="muted">Las cifras y los informes se miran sociedad a sociedad, y todas cuentan como un solo cliente.</small></label></fieldset>` : ''}
         <div class="ef-grid">
           <label><span>Forma jurídica</span><select class="input" name="forma">${P.FORMAS.map((f) => `<option ${f === d.forma ? 'selected' : ''}>${f}</option>`).join('')}</select></label>
           <label><span>CIF o NIF</span><input class="input" name="cif" value="${escH(d.cif)}" placeholder="B12345678"></label>
@@ -1710,12 +1711,14 @@
       back.querySelector('.ef-x').onclick = () => close(null); f.querySelector('[data-cancel]').onclick = () => close(null);
       back.addEventListener('click', (ev) => { if (ev.target === back) close(null); });
       setTimeout(() => f.nombre.focus(), 30);
+      const cambiaModoYa = () => !opts.nuevo && ((f.querySelector('[name=modoDatos]:checked') || {}).value === 'real') !== !!d.datosReales;
       f.onsubmit = async (ev) => {
         ev.preventDefault();
         const socios = Array.from(f.querySelectorAll('.ef-socio')).map((r) => ({ nombre: r.querySelector('[data-sn]').value.trim(), pct: parseFloat(r.querySelector('[data-sp]').value) })).filter((s) => s.nombre || isFinite(s.pct)).map((s) => ({ nombre: s.nombre || 'Socio', pct: isFinite(s.pct) ? s.pct : null }));
         const v = (n) => (f[n] ? f[n].value.trim() : undefined);
         const datos = { nombre: v('nombre') || (e && e.nombre) || 'Mi empresa', forma: v('forma'), cif: v('cif').toUpperCase(), constitucion: v('constitucion') ? +v('constitucion') : '', sector: v('sector'), actividad: v('actividad'), provincia: v('provincia'), plantilla: v('plantilla') ? +v('plantilla') : '', hubspotId: (v('hubspotId') || '').replace(/\s+/g, ''), socios };
         if (f.contacto) datos.contacto = v('contacto');
+        const tc = f.querySelector('[name=tipoCliente]:checked'); if (tc) datos.tipoCliente = tc.value; const abreSocs = !!tc && tc.value === 'grupo' && d.tipoCliente !== 'grupo' && !(e && P.empresas.delCliente(e.id).length);
         const quiereReal = (f.querySelector('[name=modoDatos]:checked') || {}).value === 'real', cambiaModo = quiereReal !== !!d.datosReales;
         if (opts.nuevo && quiereReal) Object.assign(datos, { datosReales: true, datosRealesDesde: new Date().toISOString().slice(0, 10), datosRealesTs: new Date().toISOString(), datosRealesOrigen: 'ficha' });
         if (f.rol) { datos.rol = v('rol'); datos.matriz = datos.rol !== 'filial' ? '' : v('matriz'); datos.participacion = datos.rol !== 'filial' ? 100 : +(v('participacion') || 100); }
@@ -1729,7 +1732,7 @@
         }
         try { const r = opts.nuevo ? await P.empresas.crear(datos) : await P.empresas.editar(e.id, datos);
           if (!opts.nuevo && cambiaModo) { const act = P.empresas.activa(); if (act && act.id === e.id) { if (quiereReal) await P.activarModoReal('ficha'); else await P.desactivarModoReal(); setTimeout(() => location.reload(), 50); } else await P.empresas.editar(e.id, quiereReal ? { datosReales: true, datosRealesDesde: new Date().toISOString().slice(0, 10), datosRealesTs: new Date().toISOString(), datosRealesOrigen: 'ficha' } : { datosReales: false }); }
-          try { window.dispatchEvent(new CustomEvent('atalaya:empresa', { detail: r })); } catch (x) { /* sin eventos */ } close(r); }
+          try { window.dispatchEvent(new CustomEvent('atalaya:empresa', { detail: r })); } catch (x) { /* sin eventos */ } if (abreSocs && r && r.id && !cambiaModoYa()) { back.remove(); await P.sociedadesCliente(r.id); } close(r); }
         catch (x) { f.querySelector('[data-msg]').textContent = x.message; }
       };
     });

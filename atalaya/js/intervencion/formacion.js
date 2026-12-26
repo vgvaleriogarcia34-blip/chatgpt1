@@ -154,7 +154,7 @@
   });
   const cifraRegla = () => {
     const an = V.servicios && V.servicios._ultimo; if (!an) return '';
-    return `Con sus cifras: entre ${an.F[0].anio} y ${an.F[an.F.length - 1].anio} ganó ${an.benAc.toLocaleString('es-ES')} € y la caja varió ${an.cajaAc.toLocaleString('es-ES')} €.`;
+    return `Con sus cifras: ${an.lect[0].charAt(0).toLowerCase() + an.lect[0].slice(1)}`;
   };
   VISTAS.arranque = (host) => {
     const ar = R().arranque;
@@ -169,7 +169,7 @@
     $$('[data-am]', host).forEach((b) => (b.onclick = () => informeManual([b.dataset.am, ...(b.dataset.am === 'regla' ? [] : [])], { kicker: 'Arranque del acompañamiento' })));
     $$('[data-ir]', host).forEach((b) => (b.onclick = () => ir(b.dataset.ir, { ver: true })));
     // Cifras del Servicio 1 para el ejemplo de la regla (si hay cuentas)
-    if (V.servicios && !V.servicios._ultimo) V.servicios.leerSim().then((sim) => { const Y = V.servicios.aniosDe(sim); if (Y.length >= 2) { V.servicios._ultimo = V.servicios.analisisDinero(Y); render(); } });
+    if (V.servicios && !V.servicios._ultimo) V.cuentas().then((K) => { if (K.an) { V.servicios._ultimo = K.an; render(); } });
   };
 
   /* ================= OBJETIVOS SMART CON SU PIEDRA DIARIA ================= */

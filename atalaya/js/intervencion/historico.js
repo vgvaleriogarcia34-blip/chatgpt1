@@ -32,7 +32,7 @@
   const palabrasClave = (t) => [...new Set(norm(t).split(/[^a-zñ]+/).filter((w) => w.length > 4 && !/^(hacer|tener|sobre|entre|desde|hasta|para|quiero|queremos|empresa|pasando|antes|horas|semana)$/.test(w)))].slice(0, 8);
 
   const calcular = () => {
-    const trs = S().transcripciones.filter((t) => t.usar !== false && A.intervEscucha.auditable(t)).slice() // sin quién es quién, no cuenta.sort((a, b) => (a.fecha || '').localeCompare(b.fecha || '') || 0);
+    const trs = S().transcripciones.filter((t) => t.usar !== false && A.intervEscucha.auditable(t)).slice().sort((a, b) => (a.fecha || '').localeCompare(b.fecha || '') || 0);
     const objs = (S().objetivos || []).filter((o) => (o.especifica || o.dice) && !(V.objSmart && V.objSmart.esContrato(o)));
     const filas = trs.map((tr, i) => {
       const fr = frasesE(tr), txt = norm(fr.join(' ')), an = tr.analisis || {}, est = C().estimar ? C().estimar(tr) : {};
@@ -61,7 +61,7 @@
     }
     if (H.objs.length) h += `<div class="eyebrow">Alineamiento con sus objetivos</div><p class="small muted" style="margin:0">Si cada objetivo sigue apareciendo en lo que dice la empresa. Un objetivo que desaparece del lenguaje en las sesiones de trabajo conviene revisarlo con él.</p>` + tab(['Objetivo'].concat(f.map((x) => String(x.i + 1))).concat(['Sesiones de trabajo']), H.objs.map((o, k) => { const tr = f.filter((x) => x.fase === 'intervencion'); const n = tr.filter((x) => x.alin[k]).length; return [esc(o.especifica || o.dice)].concat(f.map((x) => (x.alin[k] ? '●' : '·'))).concat([tr.length ? `${n}/${tr.length}${n === 0 ? ' · revisar' : ''}` : '—']); }));
     const bs = f.flatMap((x) => x.benef.map((b) => ({ x, b })));
-    h += `<div class="eyebrow">Beneficios detectados en el lenguaje</div>` + (bs.length ? tab(['Lo que dijo la empresa', 'Fecha', 'Fase'], bs.slice(0, compacto ? 5 : 20).map(({ x, b }) => [`«${esc(b)}»`, fCorta(x.tr.fecha), esc(F[x.fase] || x.fase)])) : '<p class="small muted" style="margin:0">La empresa no ha contado todavía logros en las sesiones.</p>');
+    h += `<div class="eyebrow">Beneficios detectados en el lenguaje</div>` + (bs.length ? tab(['Lo que dijo la empresa', 'Fecha', 'Fase'], bs.slice(0, compacto ? 5 : 20).map(({ x, b }) => [V.cita(b) ? `${esc(V.cita(b))}<details><summary class="small muted">Tal como se dijo</summary><small class="muted">«${esc(b)}»</small></details>` : `<span class="muted">«${esc(b)}»</span><br><small class="muted">Sin repasar: pulse «Analizar las transcripciones»</small>`, fCorta(x.tr.fecha), esc(F[x.fase] || x.fase)])) : '<p class="small muted" style="margin:0">La empresa no ha contado todavía logros en las sesiones.</p>');
     return h;
   };
   // Versión para la empresa: sin métricas de lenguaje ni la conversación comercial; sus temas, sus objetivos y sus logros
@@ -69,8 +69,8 @@
     if (!f.length) return '<p class="rp-muted" style="margin:0">Aún no hay conversaciones.</p>';
     let h = tab(['#', 'Fecha', 'Conversación', 'De qué hablamos'], f.map((x, k) => [String(k + 1), fCorta(x.tr.fecha), esc(F[x.fase] || x.fase), esc(x.temas.join(', ') || '—')]));
     if (H.objs.length) h += `<p style="margin:10px 0 4px"><b>Sus objetivos en cada conversación</b></p>` + tab(['Objetivo'].concat(f.map((x, k) => String(k + 1))), H.objs.map((o, k) => [esc(o.especifica || o.dice)].concat(f.map((x) => (x.alin[k] ? '●' : '·')))));
-    const bs = f.flatMap((x) => x.benef.map((b) => ({ x, b })));
-    if (bs.length) h += `<p style="margin:10px 0 4px"><b>Logros que usted ha contado</b></p>` + tab(['Lo que nos dijo', 'Fecha'], bs.slice(0, 12).map(({ x, b }) => [`«${esc(b)}»`, fCorta(x.tr.fecha)]));
+    const bs = f.flatMap((x) => x.benef.map((b) => ({ x, b: V.cita(b) }))).filter((y) => y.b);
+    if (bs.length) h += `<p style="margin:10px 0 4px"><b>Logros que usted ha contado</b></p>` + tab(['Lo que nos dijo', 'Fecha'], bs.slice(0, 12).map(({ x, b }) => [esc(b), fCorta(x.tr.fecha)]));
     return h;
   };
   V.historico = { calcular, html: htmlHistorico };

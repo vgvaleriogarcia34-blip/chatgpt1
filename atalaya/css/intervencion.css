@@ -461,3 +461,50 @@ body.arch-on #ivPanel { margin-top: 18px; }
 .iv-voz-f { display: grid; gap: 6px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); }
 .iv-voz-f label { display: grid; gap: 4px; }
 @media (max-width: 860px) { .iv-voz { grid-template-columns: minmax(0, 1fr); } }
+
+/* Sesión preliminar práctica (js/intervencion/practica.js) */
+.iv-analiza { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between; padding: 14px 16px; border: 1px solid var(--gold); border-radius: 14px; background: rgba(201, 242, 77, 0.06); }
+.iv-analiza > div { flex: 1 1 320px; min-width: 0; }
+#ivMarcha { color: var(--gold-soft); font-weight: 600; margin: 6px 0 0; }
+.iv-trn { background: none; border: 0; padding: 4px 0; font: 600 var(--t-s) var(--font-text, inherit); color: var(--ink, inherit); text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+button.iv-rolest { cursor: pointer; white-space: nowrap; }
+.iv-pers { display: grid; gap: 8px; }
+.iv-per { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 0.8fr) auto; gap: 8px; align-items: center; }
+.iv-plega { border: 1px solid var(--line); border-radius: 14px; padding: 4px 14px; }
+.iv-plega > summary { cursor: pointer; padding: 10px 0; }
+.iv-plega > summary small { color: var(--muted); margin-left: 8px; }
+.iv-plega[open] > summary { margin-bottom: 8px; }
+.iv-plega > :not(summary) { margin-bottom: 14px; }
+button.iv-tcard { width: 100%; text-align: left; font: inherit; color: inherit; border-width: 0 0 0 4px; cursor: pointer; }
+button.iv-tcard:hover, .iv-toca button:hover { outline: 1px solid var(--gold); }
+.iv-toca { display: grid; gap: 4px; }
+.iv-toca > small { color: var(--muted); font-size: var(--t-xs); }
+.iv-toca button { text-align: left; font: inherit; font-size: var(--t-s); color: inherit; background: rgba(255, 255, 255, 0.04); border: 0; border-radius: 8px; padding: 7px 10px; cursor: pointer; }
+.iv-hrq { margin: 0; padding-left: 18px; display: grid; gap: 2px; font-size: var(--t-s); }
+.iv-hrq > li { display: list-item !important; padding: 0 !important; border: 0 !important; }
+.iv-hrq .ok::marker { color: var(--go); content: "✓ "; }
+.iv-hrq .stop::marker { color: var(--stop); content: "! "; }
+.iv-hrq .warn::marker { color: var(--warn); content: "? "; }
+.iv-yaesta { display: grid; gap: 2px; padding: 8px 10px; border-radius: 10px; border: 1px dashed var(--line); }
+.iv-yaesta .iv-ok { color: var(--go); }
+.iv-areaV { width: min(860px, 100%); }
+.iv-areaV h4 { margin: 14px 0 4px; }
+.iv-cosas { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.iv-cosas > li { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.iv-cosas p { margin: 0; }
+.iv-cosas summary, .iv-mods summary { cursor: pointer; color: var(--muted); font-size: var(--t-xs); }
+.iv-pri { flex-wrap: wrap; }
+.iv-pri > p { flex-basis: 100%; margin: 4px 0; font-size: var(--t-s); }
+.ef-tipo { border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; display: grid; gap: 6px; }
+@media (max-width: 640px) { .iv-per { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .iv-per > :first-child { grid-column: 1 / -1; } .iv-analiza .btn { width: 100%; } }
+
+.iv-sector { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: var(--t-s); }
+.iv-suma td { border-top: 2px solid var(--gold); }
+.sv-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; } @media (max-width: 760px) { .sv-2 { grid-template-columns: minmax(0, 1fr); } }
+
+.sv-prio li.iv-pri { grid-template-columns: auto minmax(0, 1fr); } .sv-prio li.iv-pri > p, .sv-prio li.iv-pri > .btn { grid-column: 2; justify-self: start; }
+.sv-barras div { grid-template-columns: minmax(110px, 200px) minmax(0, 1fr) auto; } .sv-barras b { white-space: nowrap; } .sv-2 .sv-barras div { grid-template-columns: minmax(0, 1fr) auto; row-gap: 3px; } .sv-2 .sv-barras i { grid-column: 1 / -1; grid-row: 2; }
+.sv-dat li { grid-template-columns: auto minmax(0, 1fr) minmax(0, auto); } .sv-dat li b { max-width: 24ch; overflow-wrap: break-word; }
+.iv-trt th, .iv-trt td { padding-left: 6px; padding-right: 6px; } .iv-trt select.input { max-width: 150px; } .iv-trt input[type=date] { width: 132px; }
+/* Básico: sin medidas del lenguaje ni lo que ya hace el botón de analizar */
+.iv-basico .iv-kpi:not([data-ir="ivSecSug"]), .iv-basico #ivLenD, .iv-basico #ivHistD { display: none; }

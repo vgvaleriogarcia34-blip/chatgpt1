@@ -160,7 +160,7 @@
     causa: (c, n) => `${n > 1 ? `Varias de las cosas que nos ha contado (${n}) parecen venir del mismo sitio` : 'Lo que nos ha contado parece venir de aquí'}: ${aUsted(min1(c.t))}. ${c.estado === 'confirmada' ? 'Al resolverlo, se alivian a la vez.' : 'Todavía es una idea nuestra: queremos comprobarla con usted.'}`,
     hallazgo: (h) => `Al revisar la documentación hemos visto que ${aUsted(min1(h.t))}. ${+h.gravedad >= 4 ? 'Conviene ponerle solución pronto.' : 'Lo incluimos en el plan para resolverlo.'}`
   };
-  V.comoDecir = DECIR;
+  V.comoDecir = DECIR; V.carenciaU = carenciaU;
   const caja = (t) => (nivelC() === 'basico' ? `<div class="iv-decir"><b>Cómo decírselo</b> «${esc(t)}»</div>` : `<details class="iv-decir"><summary>Cómo decírselo</summary>«${esc(t)}»</details>`);
 
   const ponerDecir = (host, tab) => {
@@ -185,7 +185,7 @@
     let ves = []; try { ves = F.ves(); } catch (e) { ves = []; }
     const sig = F.sig.map((x) => `<li>${foco(x.f)}<span>${esc(x.t)}${x.q && (nv === 'basico' || x.f === 'coa') ? `<em>«${esc(x.q)}»</em>` : ''}</span></li>`).join('');
     el.innerHTML = on ? `<div class="iv-fh"><b>Ficha de recorrido</b><span class="spacer"></span><button class="iv-fx" data-fcerrar aria-label="Plegar la ficha" title="Plegar">⟩</button></div>
-      <div class="iv-fnv" role="group" aria-label="Nivel"><button data-nv="basico" aria-pressed="${nv === 'basico'}">Básico</button><button data-nv="experto" aria-pressed="${nv === 'experto'}">Experto</button></div>
+      <div class="iv-fnv" role="group" aria-label="Nivel"><button data-nv="basico" aria-pressed="${nv === 'basico'}">Básico</button><button data-nv="experto" aria-pressed="${nv === 'experto'}">Experto</button></div><p class="small muted" style="margin:0">${nv === 'experto' ? 'Se ve todo: también las medidas del lenguaje y las notas técnicas.' : 'Solo lo necesario para trabajar. Las medidas del lenguaje y el histórico no se enseñan.'}</p>
       ${nv === 'basico' ? `<div class="iv-fs"><span class="iv-fk">Dónde está</span><p>${esc(F.donde)}</p></div>` : ''}
       ${ves.length ? `<div class="iv-fs"><span class="iv-fk">Qué significa lo que ve</span>${ves.map((t) => `<p>${esc(t)}</p>`).join('')}</div>` : ''}
       <div class="iv-fs"><span class="iv-fk">Siguiente paso</span><ol class="iv-fsig">${sig}</ol></div>

@@ -24,6 +24,21 @@ function respuesta(body) {
   if (/Convierte esta respuesta en el JSON/i.test(t)) { const m = t.slice(t.indexOf('RESPUESTA:') + 10), a = m.indexOf('{'), z = m.lastIndexOf('}'); return a >= 0 && z > a ? m.slice(a, z + 1) : '{}'; }
   if (/escritura notarial/i.test(t)) return JSON.stringify(PROPUESTA_ESCRITURA);
   if (/cuentas anuales de una sociedad/i.test(t)) return JSON.stringify(CUENTAS);
+  /* Auditoría integral (POST /api/auditoria-ia). Control de calidad: la primera lectura suspende (7) y reescribe un párrafo, además de
+     proponer uno con una cifra inventada; cuando el documento trae ese párrafo («Así queda claro»), aprueba con un 9,4 */
+  if (/PÁRRAFOS QUE SE PUEDEN REESCRIBIR/.test(t)) {
+    const n = /SIEMPRE SUSPENDE/.test(t) ? 7 : /Así queda claro/.test(t) ? 9.4 : 7, B = [...t.slice(t.indexOf('PÁRRAFOS QUE SE PUEDEN')).matchAll(/^\[(\d+)\] (.+)$/gm)], b = B.find((x) => x[2].length > 60) || B[0];
+    return JSON.stringify({ criterios: { claro: n, concreto: n, respaldado: n, util: n, profesional: n }, fallos: n < 9 ? ['El segundo apartado no se entiende sin leerlo dos veces.'] : [], faltan: n < 9 ? ['Las fechas de pago de cada deuda.'] : [], cambios: n < 9 && b ? [{ i: +b[1], t: b[2] + ' Así queda claro.' }, { i: +(B[B.length - 1] || b)[1], t: 'Se ganarán 987654 euros el año que viene, seguro.' }] : [] });
+  }
+  // Voces: las preguntas, de la consultoría; lo demás, de la empresa; y un tramo de alguien que no estaba (se tiene que descartar)
+  if (/no separa quién habla\. Estaban:/.test(t)) {
+    const g = (t.match(/Estaban: ([^\n]+?)\.(?: De qué iba|\s|$)/) || [])[1] || '', de = (r) => ((g.split('; ').find((x) => x.endsWith(r)) || '').match(/^[^,(]+/) || [''])[0].trim(), c = de('consultoría'), e = de('empresa');
+    const L = [...t.matchAll(/^\[(\d+)\] (.+)$/gm)].map((x) => ({ de: +x[1], a: +x[1], quien: x[2].includes('¿') ? c : e })); return JSON.stringify({ tramos: L.concat({ de: 1, a: 1, quien: 'Persona Inventada' }) });
+  }
+  // Documentos: el primer punto, con una frase que sí está; el segundo, «correcto» con una frase inventada (tiene que quedar sin prueba)
+  if (/"ok" si el documento está y no se ve problema/.test(t)) { const m = t.match(/### Documento: (.+)\n([^\n]+)/) || []; return JSON.stringify({ puntos: [{ i: 1, estado: 'ok', documento: m[1], cita: String(m[2] || '').slice(0, 80), nota: 'Consta en el documento.' }, { i: 2, estado: 'ok', documento: m[1], cita: 'Una frase que no está en ningún documento de la empresa', nota: 'Todo correcto.' }] }); }
+  if (/dichas en voz alta por la empresa y transcritas/.test(t)) { let l = []; try { l = JSON.parse(t.slice(t.lastIndexOf('\n[{') + 1)); } catch (x) { l = []; } return JSON.stringify({ frases: l.map((x) => ({ i: x.i, clara: x.frase.replace(/^(Pues mire|Pues|Bueno|Mire),? /i, '').replace(/^./, (c) => c.toUpperCase()) })) }); }
+  if (/Redacte para el gerente el informe de la sesión previa/.test(t)) { let d = { areas: [] }; try { d = JSON.parse(t.slice(t.lastIndexOf('\n{') + 1)); } catch (x) { d = { areas: [] }; } return JSON.stringify({ resumen: 'Por lo que nos ha contado, hay que empezar por ordenar cómo se decide y cómo se compra en la empresa.', areas: d.areas.map((a) => ({ area: a.area, situacion: 'Por lo que nos ha contado, en esta parte de la empresa casi todo depende de una sola persona.', importa: 'Si esa persona falta, el trabajo se para y los clientes lo notan.', haremos: 'Vamos a mirar con usted quién decide cada cosa y dónde está escrito.' })) }); }
   // Escucha de la auditoría integral: una lectura «descuidada» que cita tanto al consultor como a la empresa, para comprobar
   // que la aplicación descarta lo que no dijo la empresa. Toma las líneas marcadas CONSULTOR (…) y EMPRESA (…).
   const linea = (rol) => { const m = t.match(new RegExp('^' + rol + ' \\([^)]*\\): (.+)$', 'm')); return m ? m[1].trim() : ''; };

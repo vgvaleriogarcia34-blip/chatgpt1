@@ -120,7 +120,7 @@
 
   // Para la empresa: solo lo que lo indica, sin «por confirmar» ni quién lo valoró
   const indicioConstante = (c) => { if (!cte(c.id)) return 'Se valorará en la próxima sesión.'; const ap = apoyos(c.id); const x = ap.citas[0]; return x ? `Lo que usted nos contó: «${x.cita}»` : 'Lo observado en la sesión.'; };
-  V.primeraInterno = { razonConstante: (c) => razonConstante(c), causaTxt: (ref) => CAUSA_TXT[ref] || null };
+  V.primeraInterno = { localizar, paraUsted, revisar, razonConstante: (c) => razonConstante(c), causaTxt: (ref) => CAUSA_TXT[ref] || null };
 
   /* ---------- Hitos de los objetivos ---------- */
   const HITOS = {
@@ -198,7 +198,7 @@
     }
     h += In.section('Anexo: alcance y limitaciones', `<ul><li>Este informe recoge lo expresado por la dirección en la sesión del ${fLarga(ST.sesion.fecha)}${trs.length > 1 ? ' y en las conversaciones relacionadas' : ''}; no sustituye al análisis de las cuentas ni de la documentación.</li><li>Las causas son probables hasta su contraste documental en la auditoría integral: las que los datos no confirmen se descartan.</li>${ctsV.length < D.CONSTANTES.length ? `<li>${ctsV.length ? 'Parte de las constantes de la empresa se valorará' : 'Las constantes de la empresa se valorarán'} en la próxima sesión.</li>` : ''}<li>Las cuestiones jurídicas, fiscales y laborales requieren la validación de los asesores de la empresa.</li></ul>`);
     h += In.foot('Informe de la primera sesión de la auditoría integral. Las causas son probables hasta su verificación; las cuestiones jurídicas requieren validación externa.');
-    In.open({ titulo: 'Primera sesión · ' + empresa(), html: h, clave: 'iv:primera' });
+    In.open({ titulo: 'Primera sesión · ' + empresa(), html: h, clave: 'iv:primeraDetalle' });
   };
 
   /* ---------- Seguimiento: los hitos de cada objetivo ---------- */
