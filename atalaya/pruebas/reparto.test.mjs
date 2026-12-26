@@ -102,3 +102,12 @@ test('plan: nunca escribe en una empresa cliente ni toma una cliente como cabece
   const reg = [{ id: 'principal', nombre: 'X' }, { id: 'c1', nombre: 'Alcor Sur (ficticia), S.L.', rol: 'cliente' }], est = { registro: reg, dato: () => null };
   const p = planificarReparto(est, LOTE, { cabecera: 'principal' }); assert.ok(!Object.keys(p.escribir).some((k) => k.endsWith('--c1'))); assert.throws(() => planificarReparto(est, LOTE, { cabecera: 'c1' }));
 });
+
+test('con más de un año de inmuebles sin vender no se alarga el crecimiento, y un reparto anterior sin tocar se corrige solo', () => {
+  const X = exportacionReparto(); Object.values(X.cuentas).filter((c) => c.soc === 'norte').forEach((c) => { c.existencias = 1500000; });
+  assert.equal(LOTE.empresas.norte.simulador.empresa.crecimiento, 25); const L2 = convertirReparto(X); assert.equal(L2.empresas.norte.simulador.empresa.crecimiento, 0);
+  const viejo = (mas) => { const s = j(L2.empresas.norte.simulador); s.empresa.crecimiento = 25; s.dados = { ...s.dados, 'empresa.crecimiento': 'cuentas' }; return { ...s, ...mas }; };
+  const plan = (sim) => { const mem = {}, est = { registro: [{ id: 'principal', nombre: 'X' }], dato: (k) => mem[k] || null }, p0 = planificarReparto(est, L2, { cabecera: 'principal' }), k = Object.keys(p0.escribir).find((x) => /^simulador--.*norte/.test(x)); Object.assign(mem, j(p0.escribir), { [k]: sim }); est.registro = p0.registro; return [planificarReparto(est, L2, { cabecera: 'principal' }), k]; };
+  let [p, k] = plan(viejo()); assert.equal(p.escribir[k].empresa.crecimiento, 0); assert.ok(p.filas.some((f) => f.que === 'simulador' && f.estado === 'completa'));
+  [p, k] = plan(viejo({ dados: {} })); assert.ok(!p.escribir[k], 'si lo puso una persona, se respeta');
+});

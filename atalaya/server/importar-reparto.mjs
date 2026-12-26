@@ -265,7 +265,10 @@ export function planificarReparto(estado, lote, op = {}) {
     }
     if (D.simulador) {
       const v = leer('simulador', emp), libre = !v || !v.empresa || (v.ejemplo !== false && !v.sinDatos) || !(+v.empresa.ventas > 0), id = `${emp}/simulador/cuentas`, mismo = v && v.empresa && huella([v.empresa, v.historico]) === huella([D.simulador.empresa, D.simulador.historico]), n = `Cuentas de ${D.simulador.historico.anios.map((a) => a.anio).join(', ')}`;
+      // Las mismas cuentas de un reparto anterior con otro crecimiento automático: se corrige solo si nadie lo ha tocado
+      const sinC = (e) => { const x = Object.assign({}, e); delete x.crecimiento; return x; }, auto = !mismo && v && v.empresa && v.dados && v.dados['empresa.crecimiento'] === 'cuentas' && huella([sinC(v.empresa), v.historico]) === huella([sinC(D.simulador.empresa), D.simulador.historico]);
       if (mismo) fila(emp, 'simulador', 'cuentas', n, 'igual');
+      else if (auto) { const d = Object.assign({}, v.dados); delete d['empresa.crecimiento']; escribir[claveDato('simulador', emp)] = Object.assign(v, { empresa: Object.assign({}, v.empresa, { crecimiento: D.simulador.empresa.crecimiento }), dados: d }); fila(emp, 'simulador', 'cuentas', n, 'completa', `crecimiento anual: ${v.empresa.crecimiento} % → ${D.simulador.empresa.crecimiento} %`); }
       else if (libre || usar.has(id)) { const ej = !v || !v.empresa || (v.ejemplo !== false && !v.sinDatos); escribir[claveDato('simulador', emp)] = ej ? clon(D.simulador) : Object.assign(v, clon({ empresa: D.simulador.empresa, historico: D.simulador.historico, dados: D.simulador.dados || {}, ejemplo: false, sinDatos: D.simulador.sinDatos })); fila(emp, 'simulador', 'cuentas', n, libre ? 'nuevo' : 'sustituye'); }
       else fila(emp, 'simulador', 'cuentas', n, 'conflicto', `ventas: ${Math.round(+v.empresa.ventas)} → ${D.simulador.empresa.ventas}`);
     }
