@@ -40,7 +40,7 @@ try {
   await T.paso('lo que queda se escribe a mano; se corrige, se da por bueno y vuelve al mapa con los porcentajes exactos', async () => {
     await abrir(); await p.click('#recCompletarBtn'); await p.waitForSelector('[data-comp]'); // la propuesta sigue ahí al volver
     igual(await p.locator('[data-comp="h1"]').getByLabel('Sociedad a la que pertenecen').inputValue(), AL, 'aportación a la holding'); igual(await p.locator('[data-mano]').count(), 1);
-    { await p.locator('#compFaltan').evaluate((x) => { x.open = true; }); const id = await p.locator('[data-mano]').first().getAttribute('data-mano'), c = p.locator(`[data-comp="${id}"]`); await p.locator('[data-mano]').first().click(); await c.waitFor(); igual(id, 'a2');
+    { await p.locator('#compFaltan').evaluate((x) => { x.open = true; }); const id = await p.locator('[data-mano]').first().getAttribute('data-mano'), c = p.locator(`[data-comp="${id}"]`); await p.evaluate(() => { document.querySelector('#compFaltan').open = true; document.querySelector('[data-mano]').click(); }); /* de una vez: un repintado cierra el desplegable */ await c.waitFor(); igual(id, 'a2');
       { await c.getByLabel('Quién transmite').fill(LUIS); await c.getByLabel('Quién recibe').fill(EVA); await c.getByLabel('Participaciones').fill('10'); igual(await c.getByText('Hay un movimiento sin cantidad').isVisible(), false, 'el aviso se quita al escribirla'); }
     }
     await foto('3-revisar'); const v = p.locator('[data-comp="a2"]').getByLabel('Participaciones'); await v.fill('100'); await p.click('#compTodas'); await p.waitForSelector('#recArbol', { timeout: 10000 });
