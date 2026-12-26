@@ -81,7 +81,7 @@ const radioPer=p=>Math.max(18,Math.min(32,Math.round(String(p.nombre||'').length
 const letraPer=p=>{const n=String(p.nombre||'').length||1;return Math.max(8.5,Math.min(11.5,Math.floor((2*radioPer(p)-8)/(n*0.62)*10)/10))};
 function pintarMapa(){
   const svg=$('#red');svg.replaceChildren();
-  autoPos();const ancho=anchoMapa();svg.setAttribute('viewBox','0 0 '+ancho+' '+altoMapa());
+  autoPos();separarCajas();const ancho=anchoMapa();svg.setAttribute('viewBox','0 0 '+ancho+' '+altoMapa());
   // Letra legible: el dibujo no baja del 90 % de su tamaño (si no cabe, se desliza dentro del lienzo)
   svg.style.minWidth=(ancho>1000?Math.round(ancho*0.9):760)+'px';ajustarAncho(ancho);
   const W=150,H=50, fam=participacionFamilia(ST.soc);
@@ -102,7 +102,7 @@ function pintarMapa(){
       onclick:()=>elegir(c.id),onkeydown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();elegir(c.id)}}});
     g.append(s('rect',{class:'caja',width:W,height:H,rx:9,stroke:col,'stroke-dasharray':c.documentada?null:'5 4'}));
     g.append(s('rect',{x:0,y:0,width:5,height:H,rx:2,fill:col}));
-    g.append(s('text',{x:13,y:21,class:'t1',text:(t=>t.length>20?t.slice(0,19).trim()+'…':t)(bonito(c.corto))}));
+    g.append((t=>s('text',{x:13,y:21,class:'t1',style:t.length>20?`font-size:${t.length>23?9.5:11}px`:null,text:t.length>27?t.slice(0,26).trim()+'…':t}))(bonito(c.corto||c.nombre)));
     g.append(s('text',{x:13,y:37,class:'t2',text:verFam?('Familia: '+pc(fam[c.id])):(c.documentada?(n?(ps?`${n} ${n===1?'riesgo':'riesgos'} · máx. ${ps} %`:`${n} a revisar`):'Sin riesgos abiertos'):'Sin escrituras')}));
     if(n){g.append(s('circle',{cx:W-4,cy:4,r:10,fill:col}));g.append(s('text',{x:W-4,y:8,'text-anchor':'middle',style:'font-size:11px;font-weight:700;fill:#fff',text:String(n)}))}
     gN.append(g)}
@@ -155,7 +155,7 @@ function abrirRiesgo(id){
     h('div',{class:'fila'},r.clase?chipClase(r.clase,r.norma):null,r.clase==='revisar'?null:h('span',{class:'chip',style:`background:${colT(pesoR(r))};color:#fff`,text:`${pesoR(r)} % · ${tramo(pesoR(r))[3]}`}),h('span',{class:'chip neutro',text:r.alcance==='grupo'?'Pone en riesgo el conjunto':'Fisura local'}),r.area?h('span',{class:'chip neutro',id:'rArea',text:'Área: '+r.area}):null),r.registro_rechaza?h('p',{class:'nota',text:'El Registro Mercantil lo rechazaría (calificación negativa).'}):null,
     h('div',{class:'bloque'},h('b',{text:'Qué pasa'}),h('div',{text:r.que})),h('div',{class:'bloque'},h('b',{text:'Por qué importa'}),h('div',{text:r.porque})),
     h('div',{class:'bloque'},h('b',{text:'Acción correctora'}),h('div',{text:r.accion})),
-    r.ev?h('div',{class:'bloque'},h('b',{text:'Dónde está'}),h('div',{text:`${r.ev.nombre}${r.ev.pagina?' · página '+r.ev.pagina:(r.ev.hoja?' · '+r.ev.hoja:'')}`}),r.ev.cita?h('div',{style:'margin-top:4px'},h('mark',{class:'subraya',text:'«'+r.ev.cita+'»'})):null,fuenteDeEv(r.ev)?h('button',{class:'btn',type:'button',id:'rVerPagina',style:'margin-top:6px',onclick:()=>verEv(r.ev,true)},`Ver la página ${r.ev.pagina||1} de la escritura`):h('div',{class:'nota',text:'De este documento no hay páginas guardadas en Atalaya.'})):h('div',{class:'bloque'},h('b',{text:'Fuente'}),h('div',{text:r.fuente||'—'})),
+    r.ev?h('div',{class:'bloque'},h('b',{text:'Dónde está'}),h('div',{text:`${r.ev.nombre}${r.ev.pagina?' · página '+r.ev.pagina:(r.ev.hoja?' · '+r.ev.hoja:'')}`}),r.ev.cita?h('div',{style:'margin-top:4px'},h('mark',{class:'subraya',text:'«'+r.ev.cita+'»'})):null,fuenteDeEv(r.ev)?h('button',{class:'btn',type:'button',id:'rVerPagina',style:'margin-top:6px',onclick:()=>verEv(r.ev,true)},`Ver la página ${r.ev.pagina||1} de la escritura`):h('div',{class:'nota',text:'De este documento no hay páginas guardadas en Atalaya.'}),dondeEv(r.ev)):h('div',{class:'bloque'},h('b',{text:'Fuente'}),h('div',{text:r.fuente||'—'})),
     h('div',{class:'bloque'},h('b',{text:'Peso del riesgo y plazo'}),h('div',{class:'fila'},h('span',{class:'chip',id:'rPesoChip',style:`background:${colT(pesoR(r))};color:#fff`,text:`${pesoR(r)} % · ${tramo(pesoR(r))[2]} · ${tramo(pesoR(r))[3]}`})),h('input',{type:'range',id:'rPeso',min:0,max:100,step:1,value:pesoR(r),style:'width:100%;accent-color:var(--gold)',oninput:e=>{const v=+e.target.value,t=tramo(v),c=$('#rPesoChip');c.textContent=`${v} % · ${t[2]} · ${t[3]}`;c.style.background=colT(v)}}),h('p',{class:'nota',text:r.peso_motivo||'Ajuste el peso si cambia la situación; el plazo se recalcula solo.'})),
     h('div',{class:'bloque'},h('b',{text:'Estado'}),h('select',{id:'rEstado'},['abierto','en curso','resuelto'].map(o=>h('option',{value:o,selected:r.estado===o,text:o})))),
     h('div',{class:'bloque'},h('b',{text:'Notas'}),h('textarea',{id:'rNota',placeholder:'Qué se ha hecho, quién lo lleva…'},r.nota||'')),
@@ -265,7 +265,7 @@ function pintarGuardados(){$('#sGuardados').replaceChildren(...(ST.sup.length?ST
 /* ---------- documentación ---------- */
 function filaFaltante(f){
   const ok=f.estado==='recibido';
-  return h('div',{class:'accion'},h('span',{},h('b',{text:f.documento}),h('br'),h('span',{class:'nota',text:`${nombreSoc(f.soc)} · ${f.para}${ok&&f.archivo?' · recibido: '+f.archivo:''}${f.origen==='automático'?' · añadido por el actualizador':''}`}),ok&&f.esc?h('span',{},' ',h('button',{class:'enlace-p',type:'button',onclick:()=>verEscritura(f.esc)},'Ver la escritura')):null),
+  return h('div',{class:'accion'},h('span',{},h('b',{text:f.documento}),h('br'),h('span',{class:'nota',text:`${nombreSoc(f.soc)} · ${f.para}${ok&&f.archivo?' · recibido: '+f.archivo:''}${f.origen==='automático'?' · añadido por el actualizador':''}`}),ok&&f.esc?h('span',{},' ',h('button',{class:'enlace-p',type:'button',onclick:()=>verEscritura(f.esc)},'Ver la escritura')):null,ok?dondeEsta(f):null),
     ok?h('span',{class:'chip verde',text:'Recibido'}):h('button',{class:'btn oro',onclick:()=>elegirFichero({faltante:f,soc:f.soc})},'Subir'));
 }
 function pintarDocs(){
@@ -274,7 +274,7 @@ function pintarDocs(){
   const ord={alta:0,media:1,baja:2};
   $('#listaFalt').replaceChildren(...[...ST.fal].sort((a,b)=>(a.estado==='recibido')-(b.estado==='recibido')||ord[a.prioridad]-ord[b.prioridad]).map(filaFaltante));
   const porSoc={};for(const e of ST.esc){(porSoc[e.soc]=porSoc[e.soc]||[]).push(e)}
-  $('#listaEsc').replaceChildren(...Object.entries(porSoc).map(([sid,es])=>h('details',{},h('summary',{text:`${nombreSoc(sid)} · ${es.length}`}),h('ul',{},es.slice().sort((a,b)=>(a.fecha||'9999').localeCompare(b.fecha||'9999')).map(e=>h('li',{},e.fecha||e.acto?h('span',{class:'nota',text:`${fechaEs(e.fecha)} · prot. ${e.protocolo||'—'} · ${e.acto||''} — `}):null,h('span',{text:e.nombre}),e.nueva?h('span',{class:'chip ambar',style:'margin-left:6px',text:'nueva'}):null,' ',e.paginas?h('button',{class:'enlace-p',type:'button','data-esc':e.id,onclick:()=>verEscritura(e.id)},'Ver · '+textoPaginas(e.paginas)):h('span',{class:'nota',text:'· sin páginas guardadas'})))))));
+  $('#listaEsc').replaceChildren(...Object.entries(porSoc).map(([sid,es])=>h('details',{},h('summary',{text:`${nombreSoc(sid)} · ${es.length}`}),h('ul',{},es.slice().sort((a,b)=>(a.fecha||'9999').localeCompare(b.fecha||'9999')).map(e=>h('li',{},e.fecha||e.acto?h('span',{class:'nota',text:`${fechaEs(e.fecha)} · prot. ${e.protocolo||'—'} · ${e.acto||''} — `}):null,h('span',{text:e.nombre}),e.nueva?h('span',{class:'chip ambar',style:'margin-left:6px',text:'nueva'}):null,' ',e.paginas?h('button',{class:'enlace-p',type:'button','data-esc':e.id,onclick:()=>verEscritura(e.id)},'Ver · '+textoPaginas(e.paginas)):h('span',{class:'nota',text:'· sin páginas guardadas'}),dondeEsta(e)))))));
   $('#historial').replaceChildren(...(ST.his.length?[...ST.his].sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||'')).slice(0,30).map(x=>h('div',{text:`${(x.fecha||'').slice(0,16).replace('T',' ')} · ${x.texto}`})):[h('span',{text:'Sin cambios todavía.'})]));
 }
 async function log(texto){try{if(db)await db.collection('historial').add({texto,fecha:new Date().toISOString()})}catch(e){}}
@@ -458,9 +458,9 @@ function editarCuentas(socId,c){
   const selS=h('select',{},ST.soc.filter(x=>x.documentada).map(x=>h('option',{value:x.id,selected:x.id===socId,text:x.corto})));
   const inp={};const grupo=(t,campos)=>h('div',{},h('h3',{text:t}),h('div',{class:'form-g',style:'grid-template-columns:repeat(auto-fit,minmax(200px,1fr))'},campos.map(([k,l])=>h('label',{},l.trim(),inp[k]=h('input',{type:'number',step:'0.01',value:c[k]??''})))));
   const ej=h('input',{type:'number',value:c.ejercicio}),es=h('select',{},['provisional','cerrado'].map(o=>h('option',{value:o,selected:c.estado===o,text:o})));
-  $('#dlgCuerpo').replaceChildren(h('div',{class:'modal-txt'},h('h2',{style:'font-family:var(--f-display);font-size:26px;margin:4px 0',text:'Cuentas de una sociedad'}),h('div',{class:'form-g',style:'grid-template-columns:repeat(auto-fit,minmax(180px,1fr))'},h('label',{},'Sociedad',selS),h('label',{},'Ejercicio',ej),h('label',{},'Estado',es)),
+  $('#dlgCuerpo').replaceChildren(h('div',{class:'modal-txt'},h('h2',{style:'font-family:var(--f-display);font-size:26px;margin:4px 0',text:'Cuentas de una sociedad'}),h('div',{class:'form-g',style:'grid-template-columns:repeat(auto-fit,minmax(180px,1fr))'},h('label',{},'Sociedad',selS),h('label',{},'Ejercicio',ej),h('label',{},'Estado',es)),c.fuente?h('p',{class:'nota',text:'Fuente: '+c.fuente}):null,dondeEsta(c)||'',
     grupo('Balance',CAMPOS_BAL),grupo('Pérdidas y ganancias',CAMPOS_PYG),grupo('Otros datos',CAMPOS_OTROS),
-    h('div',{class:'fila',style:'margin-top:12px'},h('button',{class:'btn oro',onclick:async()=>{if(!db)return;const d={soc:selS.value,ejercicio:+ej.value,estado:es.value,fuente:c.fuente||'Introducido a mano'};for(const[k,el]of Object.entries(inp))d[k]=el.value===''?null:+el.value;
+    h('div',{class:'fila',style:'margin-top:12px'},h('button',{class:'btn oro',onclick:async()=>{if(!db)return;const d={soc:selS.value,ejercicio:+ej.value,estado:es.value,fuente:c.fuente||'Introducido a mano'};if(c.drive){d.drive=c.drive;d.drive_carpeta=c.drive_carpeta||null}for(const[k,el]of Object.entries(inp))d[k]=el.value===''?null:+el.value;
       try{await db.doc(`cuentas/${d.soc}_${d.ejercicio}`).set(d);await log(`Cuentas ${d.ejercicio} de ${nombreSoc(d.soc)} guardadas`);toast('Guardado');$('#dlg').close();ctaSoc=d.soc}catch(e){toast('No se ha podido guardar: '+(e.message||e.code))}}},'Guardar'))));
   $('#dlg').showModal();
 }
@@ -1444,6 +1444,8 @@ function autoPos(){
     F.sort((a,b)=>bar(a)-bar(b)).forEach((c,n)=>{x[c.id]=ancho*(n+0.5)/F.length;poner(c,x[c.id],y0+i*135)});if(k===99)sinEnlazar=y0+i*135-44});
   const cx=cab&&cab.x!=null?cab.x:ancho/2,paso=Math.min(130,(ancho-60)/Math.max(PER.length,1));PER.forEach((p,i)=>poner(p,cx+(i-(PER.length-1)/2)*paso,60));
 }
+// Dos sociedades guardadas en el mismo sitio se taparían: la segunda se dibuja justo a la derecha (150 × 50 cada caja)
+function separarCajas(){const P=[];for(const c of socDibujo().slice().sort((a,b)=>a.y-b.y||a.x-b.x)){let q;while((q=P.find(o=>Math.abs(o.y-c.y)<54&&Math.abs(o.x-c.x)<154)))c.x=q.x+162;P.push(c)}}
 // Ancho del dibujo: 1000 o lo que pidan las posiciones guardadas (un grupo grande no se amontona)
 function anchoMapa(){return Math.max(1000,...socDibujo().map(c=>(c.x||0)+95),...perDibujo().map(p=>(p.x||0)+70))}
 function altoMapa(){const ys=[...socDibujo().map(c=>c.y||0),...perDibujo().map(p=>p.y||0),600];return Math.max(...ys)+80}
@@ -1554,6 +1556,13 @@ function localizar(lineas,cita){
   return cub.size>=pals.size*0.6?lineas.slice(a,b+1).map(l=>l.slice(0,4)):null}
 const cajaValida=c=>Array.isArray(c)&&c.length===4&&c.every(v=>typeof v==='number'&&v>=0&&v<=1)&&c[2]>c[0]&&c[3]>c[1];
 
+// Abre un PDF o una foto en el navegador: sus páginas, su texto y qué páginas casi no lo tienen (sin IA)
+async function abrirArchivo(f){
+  if(!/pdf/i.test(f.type||'')&&!/\.pdf$/i.test(f.name))return {tipo:'imagen',paginas:1,conTexto:false,md:null,chars:0,lineas:[[]]};
+  const L=await pdfjs();const pdf=await L.getDocument({data:await f.arrayBuffer()}).promise;const lineas=[],textos=[],sinTexto=[];let md=`# ${f.name}\n`,chars=0;
+      for(let i=1;i<=pdf.numPages;i++){const pg=await pdf.getPage(i),vp=pg.getViewport({scale:1}),tc=await pg.getTextContent();
+        const t=tc.items.map(x=>x.str+(x.hasEOL?'\n':' ')).join('').replace(/[ \t]+/g,' ').trim();chars+=t.length;if(t.length<SIN_TEXTO)sinTexto.push(i);textos.push(`\n## Página ${i}\n\n${t}\n`);md+=textos[i-1];lineas.push(lineasDe(tc.items,vp,L))}
+      return {tipo:'pdf',pdf,paginas:pdf.numPages,conTexto:chars/pdf.numPages>300,md,chars,lineas,textos,sinTexto}}
 /* Preparación en el navegador: páginas, texto, posición de las líneas, fecha y tipo aproximados (sin IA) */
 async function analizar(it){
   const f=it.file;it.estado='preparando';pintarCola();
@@ -1564,16 +1573,12 @@ async function analizar(it){
     if(otro.file){toast(`«${it.nombre}» ya está en la cola.`);pintarCola();return}
     otro.file=f;otro.nombre=it.nombre;otro.sinArchivo=false;if(!otro.ctx.archivo&&it.ctx.archivo)otro.ctx=it.ctx;it=otro}
   try{
-    if(!/pdf/i.test(f.type||'')&&!/\.pdf$/i.test(f.name))it.ana={tipo:'imagen',paginas:1,conTexto:false,md:null,chars:0,lineas:[[]]};
-    else{const L=await pdfjs();const pdf=await L.getDocument({data:await f.arrayBuffer()}).promise;const lineas=[],textos=[],sinTexto=[];let md=`# ${f.name}\n`,chars=0;
-      for(let i=1;i<=pdf.numPages;i++){const pg=await pdf.getPage(i),vp=pg.getViewport({scale:1}),tc=await pg.getTextContent();
-        const t=tc.items.map(x=>x.str+(x.hasEOL?'\n':' ')).join('').replace(/[ \t]+/g,' ').trim();chars+=t.length;if(t.length<SIN_TEXTO)sinTexto.push(i);textos.push(`\n## Página ${i}\n\n${t}\n`);md+=textos[i-1];lineas.push(lineasDe(tc.items,vp,L))}
-      it.ana={tipo:'pdf',pdf,paginas:pdf.numPages,conTexto:chars/pdf.numPages>300,md,chars,lineas,textos,sinTexto}}
+    it.ana=await abrirArchivo(f);
     const txt=(it.ana.md||'').slice(0,8000);it.fecha=fechaDeTexto(f.name)||fechaDeTexto(txt);it.constitucion=/constituci[oó]n/i.test(f.name+' '+txt.slice(0,3000));if(!it.anio)it.anio=anioDeRuta(it.ruta||f.name);
     it.paginas=it.ana.paginas;it.error='';
     const g=lecturaGuardada(it.lecId);
     if(it.r&&['propuesta','saltada'].includes(it.estado)){/* lectura recuperada: se le devuelve el archivo */}
-    else if(g&&g.r&&['propuesta','saltada'].includes(g.estado)){it.r=g.r;it.estado=g.estado}
+    else if(g&&g.r&&['propuesta','saltada'].includes(g.estado)){it.r=g.r;it.estado=g.estado;it.sinLeer=g.sinLeer||null}
     else{it.estado='pendiente';if(!it.parcial&&g&&g.parcial)it.parcial=g.parcial;if(!g||g.estado!=='pendiente')guardarLectura(it)}
   }catch(e){it.estado='error';it.error='No se ha podido abrir el archivo: '+(e.message||e);guardarLectura(it)}
   ordenarCola();pintarCola();trabajarCola();
@@ -1586,6 +1591,7 @@ async function huellaDe(f){
 const lecturaGuardada=id=>(ST.lec||[]).find(x=>x.id===id)||null;
 function guardarLectura(it){const p=(it._guarda||Promise.resolve()).then(()=>guardarLectura1(it));it._guarda=p;return p}
 async function guardarLectura1(it){
+  if(it.guarda)return it.guarda(it);
   if(!db||!it.lecId||SIMULANDO)return;
   const cx=it.ctx||{};
   // Una lectura a medias se guarda como pendiente (con lo leído en «parcial»): si se cierra la página, vuelve a la cola
@@ -1599,7 +1605,7 @@ function reconstruirCola(){
   let n=0;
   for(const g of ST.lec||[]){if(!['propuesta','saltada','error','pendiente'].includes(g.estado)||COLA.some(x=>x.lecId===g.id))continue;
     // Una escritura que quedó sin leer (la IA se acabó y se cerró la página) espera a que se vuelva a añadir su archivo
-    COLA.push({id:'q'+(++colaN),n:colaN,file:null,sinArchivo:true,lecId:g.id,nombre:g.nombre||'Escritura',bytes:g.bytes,tipo:g.tipo||'escritura',estado:g.estado==='pendiente'?'falta_archivo':g.estado,r:g.r||null,parcial:g.parcial||null,error:g.error||'',fecha:g.fecha||null,constitucion:!!g.constitucion,paginas:g.paginas||null,ctx:Object.assign({},g.ctx||{}),lote:true});n++}
+    COLA.push({id:'q'+(++colaN),n:colaN,file:null,sinArchivo:true,lecId:g.id,nombre:g.nombre||'Escritura',bytes:g.bytes,tipo:g.tipo||'escritura',estado:g.estado==='pendiente'?'falta_archivo':g.estado,r:g.r||null,parcial:g.parcial||null,sinLeer:g.sinLeer||null,error:g.error||'',fecha:g.fecha||null,constitucion:!!g.constitucion,paginas:g.paginas||null,ctx:Object.assign({},g.ctx||{}),lote:true});n++}
   if(n){ordenarCola();pintarCola()}}
 /* Lectura completa: la IA lee TODAS las páginas de cada escritura, por partes. Un PDF escaneado va en partes de
    LECT_PAGINAS páginas como imagen (el máximo que admite el servidor en una consulta); uno con texto, en partes de páginas
@@ -1628,6 +1634,7 @@ function ordenarCola(){COLA.sort((a,b)=>claveCola(a).localeCompare(claveCola(b))
 /* Imagen de una página (JPEG que cabe holgado en un documento del mapa), con caché por elemento de la cola */
 async function paginaDe(it,n){
   it.img=it.img||{};if(it.img[n]!==undefined)return it.img[n];
+  if(it.traer)return it.img[n]=await it.traer(n);
   const a=it.ana;let src;
   try{if(a.tipo==='imagen')src=await createImageBitmap(it.file);
     else{const pg=await a.pdf.getPage(n),v1=pg.getViewport({scale:1}),vp=pg.getViewport({scale:PAG_ANCHO/v1.width}),cv=document.createElement('canvas');cv.width=Math.round(vp.width);cv.height=Math.round(vp.height);
@@ -1664,8 +1671,9 @@ async function imagenesDe(it,t){
   const ns=usaTexto?imagenesDeTramo(a,t):Array.from({length:t.hasta-t.desde+1},(_,i)=>t.desde+i),imgs=[],pags=[],mal=[];
   for(const n of ns){const p=await enTurno(()=>paginaDe(it,n));if(p&&p.img){imgs.push({media_type:'image/jpeg',data:p.img.split(',')[1]});pags.push(n)}else mal.push(n)}
   return {imgs,pags,mal}}
-function promptLectura(it,t,k,T,im){
-  const a=it.ana,actual=it.ctx.soc&&socById(it.ctx.soc),usaTexto=a.tipo==='pdf'&&a.conTexto,N=a.paginas||1;
+// Las páginas de una parte, para la consulta: su texto, las que no se han podido abrir y qué parte es
+function paginasDe(it,t,k,T,im){
+  const a=it.ana,usaTexto=a.tipo==='pdf'&&a.conTexto,N=a.paginas||1;
   // Una parte de la escritura (o la mitad de una parte que no cupo en la respuesta): solo sus páginas
   let texto='';const entera=t.desde===1&&t.hasta===N,porPartes=T>1||!entera;
   if(usaTexto){texto=porPartes?`# ${it.nombre}\n`+(a.textos||[]).slice(t.desde-1,t.hasta).join('').slice(0,LECT_CHARS+5000):a.md.slice(0,LECT_CHARS);
@@ -1673,6 +1681,9 @@ function promptLectura(it,t,k,T,im){
   const salto=!usaTexto&&im.pags.length&&im.pags.some((n,i)=>n!==t.desde+i);
   const mal=im.mal.length?`\nLas páginas ${im.mal.join(', ')} no se han podido abrir y no van en esta consulta: no las supongas.${salto?` Las imágenes son, en orden, las páginas ${im.pags.join(', ')}.`:''}`:'';
   const partes=porPartes?`\n\nLECTURA POR PARTES: la escritura tiene ${N} páginas y se lee en ${Math.max(T,2)} partes a la vez, cada una por separado. Parte ${k+1} de ${Math.max(T,2)}: páginas ${t.desde} a ${t.hasta} de ${N}. Devuelve solo lo que consta en estas páginas: las demás las leen las otras partes. Los números de página son los del documento completo: úsalos tal cual en «pagina»${usaTexto?'':` (la primera imagen es la página ${t.desde}, la segunda la ${t.desde+1} y así)`}.${t.desde>1?' Estas páginas no son el principio de la escritura: deja a null sociedad, cif, domicilio, registro, nominal, tipo, fecha, protocolo y notario salvo que estas páginas los den de esta misma escritura.':''}`:'';
+  return {texto,mal,partes,usaTexto}}
+function promptLectura(it,t,k,T,im){
+  const actual=it.ctx.soc&&socById(it.ctx.soc),{texto,mal,partes,usaTexto}=paginasDe(it,t,k,T,im);
   return `Eres analista societario. Lee estas páginas de una escritura notarial española (pueden ser escaneos) y devuelve SOLO un objeto JSON, sin texto antes ni después y sin vallas de código, con esta forma:
 {"sociedad":"denominación","cif":"","denominacion_nueva":null,"domicilio":"","registro":"tomo, folio y hoja","nominal":null,"cargo_admin":"administrador único|administradores mancomunados|consejo…","tipo":"constitución|compraventa de participaciones|ampliación|nombramiento|poder|acta de titular real|otra","fecha":"AAAA-MM-DD","protocolo":"","notario":"","capital_despues":null,"participaciones_despues":null,"socios_despues":[{"nombre":"","participaciones":null,"pct":null,"numeros":[[1,100]],"es_sociedad":false,"pagina":null}],"socios_completo":true,"movimientos":[{"tipo":"transmisión|ampliación|reducción","sociedad":null,"cif":null,"de":null,"de_es_sociedad":false,"a":null,"a_es_sociedad":false,"participaciones":null,"pct":null,"numeros":[[1,100]],"pagina":null}],"administradores":[""],"pagina_administradores":null,"riesgos":[{"titulo":"","que":"","clase":"incumplimiento|revisar|nota","libro":"LSC|RRM|CCom|null","articulo":"número del artículo o null","registro_rechazaria":false,"afecta_familia":true,"pagina":1,"cita":"","caja":null,"nivel":"rojo|ambar","tema":"cuentas|vinculadas|retribucion|administracion|caja|gastos|libros|domicilio|transmision|otro","area":""}],"resumen":"dos frases"}
 Si un dato no aparece en estas páginas, pon null (en las listas, []). No inventes nada.
@@ -1692,8 +1703,8 @@ async function leerTramo(it,t,k,T,mitad){
     try{if(lotePara)throw parado();it.prog.enCurso.set(k+(mitad?'-'+t.desde:''),t);pintarCola();
       const opts=usaTexto?(im.imgs.length?{images:im.imgs,modelTier:'complex',tarea:'lectura de escritura (texto e imagen)'}:{modelTier:'complex',tarea:'lectura de escritura (texto)'}):{images:im.imgs,modelTier:'complex',tarea:'lectura de escritura (imagen)'};
       // Si la IA va saturada (la consulta se reintenta), menos consultas a la vez durante el resto de la tanda
-      const alReintentar=({red})=>{if(!red&&cupoIA.tope>1)cupoIA.limitar(Math.floor(cupoIA.tope/2))};
-      try{const r=await sample.json(promptLectura(it,t,k,T,im),Object.assign(opts,{clave:(it.lecId||it.id)+'-'+t.desde+'-'+t.hasta,alReintentar}));if(im.mal.length)(it.sinLeer=it.sinLeer||[]).push(...im.mal);
+      if(it.tarea)opts.tarea=it.tarea;const alReintentar=({red})=>{if(!red&&cupoIA.tope>1)cupoIA.limitar(Math.floor(cupoIA.tope/2))};
+      try{const r=await sample.json((it.prompt||promptLectura)(it,t,k,T,im),Object.assign(opts,{clave:(it.lecId||it.id)+'-'+t.desde+'-'+t.hasta,alReintentar}));if(im.mal.length)(it.sinLeer=it.sinLeer||[]).push(...im.mal);
         // En una escritura larga, las páginas ya leídas no se guardan en memoria (al guardar el mapa solo se usan las primeras y las citadas)
         if(it.ana.paginas>PAG_TODAS&&it.img)for(let n=Math.max(t.desde,PAG_PRIMERAS+1);n<=t.hasta;n++)delete it.img[n];
         return r}
@@ -1720,7 +1731,7 @@ function motivoFallo(e,t){
   return `No se han podido leer ${pg}.`}
 async function leerConIA(it){
   const a=it.ana,tr=tramosDe(a),T=tr.length,N=a.paginas||1,q=parcialDe(it,tr);
-  it.parcial=q;it.prog={partes:T,total:N,enCurso:new Map()};it.sinLeer=[];
+  it.parcial=q;it.prog={partes:T,total:N,enCurso:new Map()};it.sinLeer=q.sin=(q.sin||[]).slice(); // las páginas que no se pudieron abrir se guardan con lo leído
   const fallos={},pend=tr.map((_,k)=>k).filter(k=>!(k in q.res));
   try{await Promise.all(pend.map(k=>leerTramo(it,tr[k],k,T).then(async r=>{
       if(!r||typeof r!=='object'||Array.isArray(r))throw Object.assign(new Error('respuesta no válida'),{body:{motivo:'ilegible'}});
@@ -1838,14 +1849,14 @@ function textoProg(it){const g=it&&it.prog;if(!g)return '';
 // En qué punto está cada escritura de la cola y qué toca hacer, en palabras llanas
 function pasoCola(it,ia){
   const N=(it.ana&&it.ana.paginas)||it.paginas||null,pags=N?(N===1?'su página':`sus ${N} páginas`):'todas sus páginas',tr=it.ana?tramosDe(it.ana):null,T=tr?tr.length:1,ya=tr?partesLeidas(it,tr):new Set(),hecho=ya.size,falta=tr?tr.filter((t,k)=>!ya.has(k)):[];
-  const sinLeer=it.sinLeer&&it.sinLeer.length?` Salvo ${it.sinLeer.length===1?'la página':'las páginas'} ${it.sinLeer.join(', ')}, que no se ${it.sinLeer.length===1?'ha':'han'} podido abrir: ${it.sinLeer.length===1?'revísela':'revíselas'} con «Ver la escritura».`:'';
+  const mal=[...new Set(it.sinLeer||[])].sort((a,b)=>a-b),sinLeer=mal.length?`No está leída entera: ${mal.length===1?'la página':'las páginas'} ${mal.join(', ')} no se ${mal.length===1?'ha':'han'} podido abrir. Compruebe el archivo y vuelva a añadirlo.`:'';
   if(it.tipo==='cuentas')return it.estado==='aplicada'?'Cuentas guardadas en el cuadro de la sociedad.':'Cuentas anuales: van al cuadro de su sociedad con «Cuentas de cada sociedad».';
   switch(it.estado){
     case 'preparando':return 'Abriendo el archivo en su navegador para contar las páginas. Todavía no se lee con IA.';
     case 'pendiente':return !ia?(esModelo()?'En la empresa modelo no se lee con IA. Puede registrarla sin leer.':'Sin lectura con IA en este servidor. Puede registrarla sin leer.'):
       (hecho?`Leída a medias: ${hecho} de ${T} partes. Al seguir, la IA lee solo las páginas que faltan: ${window.A360Lectura.rangos(falta)} de ${N}.`:`Añadida, sin leer todavía. Con «Leer todas» la IA leerá ${pags}${T>1?` en ${T} partes, a la vez`:''}.`);
     case 'leyendo':return 'La IA está '+(textoProg(it)||'leyendo')+'.';
-    case 'propuesta':return `Leída entera${N?` (${N} ${N===1?'página':'páginas'})`:''}.${sinLeer} Es una propuesta: revísela con «Revisar» o en el borrador del mapa. Nada cambia en el mapa hasta que lo confirme.`;
+    case 'propuesta':return `${sinLeer||`Leída entera${N?` (${N} ${N===1?'página':'páginas'})`:''}.`} Es una propuesta: revísela con «Revisar» o en el borrador del mapa. Nada cambia en el mapa hasta que lo confirme.`;
     case 'aplicada':return 'Ya está en el mapa. Con «Ver páginas» ve las páginas guardadas.';
     case 'saltada':return 'Saltada: no se ha aplicado al mapa.';
     case 'error':return 'No se ha podido leer. Pulse «Reintentar» o regístrela sin leer.';
@@ -2023,7 +2034,7 @@ async function nuevaEscritura(it,soc,r){
   // Nombre a la vista: si otra escritura de la sociedad ya se llama así, se le añade su carpeta
   const dir=dirDe(it),nEsc=prev?prev.nombre:(dir&&ST.esc.some(e=>e.soc===soc&&e.id!==escId&&e.nombre===base)?`${base} (${dir.split('/').slice(-2).join('/')})`:base);
   const P=await guardarPaginas(it,escId,citadasDe(r||{}));
-  await db.doc('escrituras/'+escId).set(Object.assign({},prev||{},{soc,nombre:nEsc,archivo:it.nombre,bytes:it.file?it.file.size:(it.bytes||null),fecha:(r&&r.fecha)||(prev&&prev.fecha)||it.fecha||null,protocolo:(r&&r.protocolo)||(prev&&prev.protocolo)||'',notario:(r&&r.notario)||'',tipo:(r&&r.tipo)||(prev&&prev.tipo)||'',paginas:P,nueva:!r,archivo:ar?ar.id:null,ruta:ar?ar.ruta:null,huella:it.lecId||null}));
+  await db.doc('escrituras/'+escId).set(Object.assign({},prev||{},{soc,nombre:nEsc,archivo:it.nombre,bytes:it.file?it.file.size:(it.bytes||null),fecha:(r&&r.fecha)||(prev&&prev.fecha)||it.fecha||null,protocolo:(r&&r.protocolo)||(prev&&prev.protocolo)||'',notario:(r&&r.notario)||'',tipo:(r&&r.tipo)||(prev&&prev.tipo)||'',paginas:P,nueva:!r,archivo:ar?ar.id:null,ruta:ar?ar.ruta:null,huella:it.lecId||null},ar&&ar.drive?{drive:ar.drive,drive_carpeta:ar.drive_carpeta||null}:{}));
   await limpiarProcedencia(it,escId);
   if(it.ctx.faltante)await db.doc('faltantes/'+it.ctx.faltante.id).update({estado:'recibido',archivo:it.nombre,esc:escId,fecha:new Date().toISOString()});
   return {escId,P}}
@@ -2061,7 +2072,7 @@ async function aplicarLectura(it,sid,ctxLote){
     // Si esta sociedad se creó en un intento anterior que se cortó, los socios que la nombran aún no la enlazan
     await enlazarSocios({id:sid,nombre:c.nombre})}
   // Lo que hace falta para recomponer el reparto sin volver a gastar IA
-  await guardarReparto(escId,nombre,r,it.fecha);if(!ctxLote)await repartoAuto();
+  await guardarReparto(escId,nombre,r,it.fecha,it);if(!ctxLote)await repartoAuto();
   for(const [i,x] of riesgos.entries())await guardarHallazgo(x,id,it.ctx.archivo?it.ctx.archivo.id:null,{nombre,esc:escId,pagina:+x.pagina||1,cita:x.cita||'',caja:cajaValida(x.caja)?x.caja:null},nombre,i,kL);
   await db.doc('docsoc/d_'+kL).set({soc:id,fecha:fechaEs(r.fecha),tipo:r.tipo||'escritura',ref:r.protocolo||'',resumen:r.resumen||'',fuente:nombre,archivo:it.ctx.archivo?it.ctx.archivo.id:null,esc:escId});
   if(!SIMULANDO&&it.ana&&it.ana.md)await db.doc('markdown/md_'+kL).set({soc:id,nombre,esc:escId,md:it.ana.md.slice(0,300000),fecha:new Date().toISOString()});
@@ -2079,15 +2090,16 @@ async function enlazarSocios(c){const n=nrmSoc(c.nombre);if(!n)return;
    Solo se toca una sociedad si TODAS sus escrituras tienen guardado su reparto: las que se leyeron con versiones anteriores
    se quedan como estaban hasta volver a leerlas (o cargar sus movimientos ya comprobados). */
 const CAMPOS_REP=['sociedad','cif','denominacion_nueva','tipo','fecha','protocolo','capital_despues','participaciones_despues','nominal','socios_despues','socios_completo','movimientos','administradores','cargo_admin'];
-let RELEER=new Set();
-async function guardarReparto(escId,nombre,r,fecha){const o={id:escId,nombre};for(const k of CAMPOS_REP)if(r[k]!=null)o[k]=r[k];if(!o.fecha)o.fecha=fecha||null;await db.doc('reparto/'+escId).set(o)}
+async function guardarReparto(escId,nombre,r,fecha,it){const o={id:escId,nombre},N=(it&&(it.paginas||(it.ana&&it.ana.paginas)))||0,mal=new Set((it&&it.sinLeer)||[]).size;if(mal)o.parcial_paginas=`${N-mal} de ${N}`;else if(N)o.paginas_leidas=N;for(const k of CAMPOS_REP)if(r[k]!=null)o[k]=r[k];if(!o.fecha)o.fecha=fecha||null;await db.doc('reparto/'+escId).set(o)}
 const socDibujo=()=>ST.soc.filter(c=>!c.fuera_grupo);
 // Escrituras sin su reparto guardado que pudieron cambiar a los socios. Un acta de titular real, un poder, un nombramiento o un
 // cambio de domicilio que no nombró socios al leerse no mueven participaciones: no impiden recomponer
-const sinReparto=()=>{const con=new Set((ST.rep||[]).map(m=>m.id));return ST.esc.filter(e=>{if(con.has(e.id)||e.nueva)return false;const t=nrm(e.tipo);
+const sinReparto=()=>{const con=new Set((ST.rep||[]).map(m=>m.id));return ST.esc.filter(e=>{if(con.has(e.id)||e.nueva)return false;const t=nrm(e.tipo||e.acto);
   if(!t||/compraventa|transmis|ampliaci|aumento|reducci|constituci|aportaci|donaci|herencia|permuta|fusion|escisi/.test(t))return true;
   if(/titular|manifestaci|poder|nombramiento|cese|domicilio/.test(t))return false;
   const c=socById(e.soc);return !!(c&&(c.socios_hist||[]).some(x=>x.esc===e.id))})};
+// Movimientos que ya cuentan en el mapa pero salieron de una escritura que no se leyó entera: hay que leerla entera
+const leidasAMedias=()=>(ST.rep||[]).filter(m=>m.parcial_paginas).map(m=>ST.esc.find(e=>e.id===m.id)).filter(Boolean);
 // «Cambio de socios por comprobar» de una lectura anterior: es un movimiento escrito en palabras (textoMovimiento de lectura.js)
 function movDeTexto(t){const m=String(t||'').match(/^(.+?)(?: \((?:([\d.]+) participaciones|([\d.,]+) %)\))?\. No se ha podido calcular/);if(!m)return null;
   const q=m[1].match(/^(\S+)(?: de (.+?))?(?: a (.+))?$/);return q&&(q[2]||q[3])?{tipo:q[1],de:q[2]||null,a:q[3]||null,participaciones:m[2]?+m[2]:null,pct:m[3]?+m[3].replace(',','.'):null}:null}
@@ -2140,12 +2152,13 @@ async function escribirReparto(R,incluirTodo){
   for(const p of ST.per.slice()){if(quedan.has(p.id)||p.rol)continue;if(p.de_lectura||(p.familia!==false&&String(p.id).startsWith('p-')))await db.doc('personas/'+p.id).delete()}
   for(const p of R.per){const v=ST.per.find(q=>q.id===p.id),o=Object.assign({familia:true},incluirTodo?{x:null,y:null}:{});if(!v)await db.doc('personas/'+p.id).set(Object.assign({id:p.id,nombre:p.nombre,completo:p.completo,de_lectura:true},o));else if(Object.entries(o).some(([k,x])=>!igual(v[k],x)))await db.doc('personas/'+p.id).update(o)}
   return n}
-async function copiaMapaAnterior(){if(!ST.soc.length||SIMULANDO)return;try{await db.doc('config/mapa-anterior').set({fecha:new Date().toISOString(),soc:JSON.stringify(ST.soc),per:JSON.stringify(ST.per)})}catch(e){console.warn(e)}}
+async function copiaMapaAnterior(){if(!ST.soc.length||SIMULANDO)return;try{await db.doc('config/mapa-anterior').set({fecha:new Date().toISOString(),oficina:(ST.cfg||{}).mapa_oficina||null,soc:JSON.stringify(ST.soc),per:JSON.stringify(ST.per)})}catch(e){console.warn(e)}}
 // Tras aplicar escrituras: recompone lo que se puede, sin preguntar (el borrador ya ha enseñado este mismo resultado)
-async function repartoAuto(){if(!(ST.rep||[]).length)return 0;const R=calcularReparto(),n=await escribirReparto(R);if(!SIMULANDO)await cfgGuardar({recomposicion:{fecha:new Date().toISOString(),avisos:R.avisos.slice(0,60)}});return n}
+// Un mapa traído de la herramienta de oficina está revisado por personas: las lecturas nuevas no lo recolocan ni recalculan el resto
+async function repartoAuto(){if(!(ST.rep||[]).length||(ST.cfg||{}).mapa_oficina)return 0;const R=calcularReparto(),n=await escribirReparto(R);if(!SIMULANDO)await cfgGuardar({recomposicion:{fecha:new Date().toISOString(),avisos:R.avisos.slice(0,60)}});return n}
 async function volverMapaAnterior(){const s=await db.doc('config/mapa-anterior').get(),d=s.exists&&s.data();if(!d||!d.soc){toast('No hay un mapa anterior guardado.');return}
   if(!confirm(`¿Volver a los socios y personas del mapa del ${fechaHora(d.fecha)}? Los riesgos, cuentas y documentos no cambian.`))return;
-  const soc=JSON.parse(d.soc),per=JSON.parse(d.per);await copiaMapaAnterior();
+  const soc=JSON.parse(d.soc),per=JSON.parse(d.per);await copiaMapaAnterior();await cfgGuardar({mapa_oficina:d.oficina||null});
   for(const c of soc){const v=socById(c.id);if(v)await db.doc('sociedades/'+c.id).set(c)}
   for(const p of ST.per)if(!per.some(q=>q.id===p.id))await db.doc('personas/'+p.id).delete();for(const p of per)await db.doc('personas/'+p.id).set(p);
   await log('Se ha vuelto al mapa anterior ('+fechaHora(d.fecha)+')');toast('Mapa anterior recuperado')}
@@ -2200,36 +2213,51 @@ function abrirRecomponer(){
     const tot=h('span',{class:'nota'});pinta();return caja};
   const fila=f=>h('tr',{'data-rec':f.c.id,'data-cambia':f.cambia?'1':'0'},h('td',{},h('b',{text:f.c.nombre}),' ',f.c.fuera?h('span',{class:'chip gris',text:'Fuera del grupo'}):null,!f.v?h('span',{class:'chip ambar',text:'Nueva'}):null,f.v&&nrmSoc(f.v.nombre)!==nrmSoc(f.c.nombre)?h('div',{class:'nota',text:'Antes: '+f.v.nombre}):null),h('td',{class:'rec-t',text:txt(f.v&&f.v.socios)}),h('td',{class:'rec-t',text:f.cambia?txt(f.c.socios):'Sin cambios'}));
   const bOk=h('button',{class:'btn oro btn-grande',type:'button',id:'recAplicar',disabled:!cab||!fam.length||null,onclick:async()=>{bOk.disabled=true;bOk.textContent='Montando el mapa…';
-    try{await copiaMapaAnterior();const n=await escribirReparto(R,true);await cfgGuardar({familia:famN,cabecera:R.cabecera,cabecera_confirmada:true,cabecera_motivo:'elegida al recomponer el mapa',recomposicion:{fecha:new Date().toISOString(),avisos:R.avisos.slice(0,60)}});await log(`Mapa recompuesto desde la familia (${famN.join(', ')}) y ${cab.nombre}: ${pl(n,'sociedad cambiada','sociedades cambiadas')}, ${pl(R.avisos.length,'aviso','avisos')}`);famElegida=cabElegida=null;sel=R.cabecera;$('#dlg').close();repintar();vista('mapa');toast('Mapa recompuesto desde la familia')}
+    try{await copiaMapaAnterior();const n=await escribirReparto(R,true);await cfgGuardar({familia:famN,cabecera:R.cabecera,cabecera_confirmada:true,cabecera_motivo:'elegida al recomponer el mapa',mapa_oficina:null,recomposicion:{fecha:new Date().toISOString(),avisos:R.avisos.slice(0,60)}});await log(`Mapa recompuesto desde la familia (${famN.join(', ')}) y ${cab.nombre}: ${pl(n,'sociedad cambiada','sociedades cambiadas')}, ${pl(R.avisos.length,'aviso','avisos')}`);famElegida=cabElegida=null;sel=R.cabecera;$('#dlg').close();repintar();vista('mapa');toast('Mapa recompuesto desde la familia')}
     catch(e){toast('No se ha podido guardar: '+(e.message||e.code));bOk.disabled=false;bOk.textContent='Montar el mapa'}}},'Montar el mapa');
   const inp=h('input',{type:'file',accept:'.json,application/json',id:'recArchivo',hidden:true,onchange:async e=>{const f=e.target.files[0];if(!f)return;try{const r=await importarReparto(f);famElegida=cabElegida=null;toast(`${r.n} escrituras cargadas; ${r.casan} ya estaban en el mapa.`);setTimeout(abrirRecomponer,250)}catch(x){toast(x.message||String(x))}}});
   $('#dlgCuerpo').replaceChildren(h('div',{class:'modal-txt',id:'recPanel',style:'max-width:1100px'},h('div',{class:'eyebrow',text:GRP.nombre}),h('h2',{class:'cola-tit',text:'Recomponer el mapa'}),
     h('p',{class:'nota',text:'Elija a la familia: el mapa cuelga de ella. Sale de lo que ya está leído; no vuelve a abrir las escrituras ni gasta IA.'}),
+    (ST.cfg||{}).mapa_oficina?h('p',{class:'aviso-modo',id:'recOficina',text:'Este mapa se trajo ya revisado de la herramienta de oficina. Si lo monta de nuevo desde aquí, cambiarán los socios y la colocación; con «Volver al mapa anterior» se recupera.'}):null,
     h('section',{id:'recFamilia'},h('h3',{text:'1 · La familia'}),h('div',{class:'rec-fam'},fam.map(chip)),otras.length?h('details',{},h('summary',{text:`Otras personas que salen en las escrituras (${otras.length})`}),h('div',{class:'rec-fam'},otras.map(chip))):null),
     h('section',{},h('h3',{text:'2 · La sociedad de la que cuelga todo'}),cands.length?selCab:h('p',{class:'aviso-modo',text:'Ninguna sociedad tiene como socia a la familia elegida.'})),
     h('section',{id:'recArbol'},h('h3',{text:'3 · Así queda'}),h('p',{class:'rec-raiz',text:fam.map(p=>{const x=cab&&cab.socios.find(y=>M.mismaPersona(y.nombre,p.nombre));return bonito(p.nombre).split(' ')[0]+(x?' '+pct(x):'')}).join(' · ')||'—'}),h('ul',{class:'rec-arbol'},raiz,extra),
       sueltas.length?h('p',{class:'nota',id:'recSueltas',text:`Sin enlazar con la familia, porque no consta quién las tiene: ${sueltas.map(nom).join(', ')}.`}):null,fuera.length?h('p',{class:'nota',id:'recFuera',text:`Fuera del grupo (no son de la familia ni de sus sociedades): ${fuera.map(nom).join(', ')}.`}):null),
-    dudosas.length&&R.falta.length?h('section',{id:'recFaltan',class:'aviso-modo'},h('b',{text:`De ${pl(dudosas.length,'sociedad','sociedades')} no se sabe el porcentaje exacto. `}),`Está en ${pl(R.falta.length,'escritura que ya tiene guardada','escrituras que ya tiene guardadas')}: Atalaya puede sacarlo de ahí${(ST.repRev||[]).length?`. Hay ${pl(ST.repRev.length,'lectura','lecturas')} por revisar`:''}.`,h('div',{class:'fila',style:'margin-top:10px'},h('button',{class:'btn',type:'button',id:'recCompletarBtn',onclick:abrirCompletar},'Completar los movimientos'))):null,
+    dudosas.length&&R.falta.length?h('section',{id:'recFaltan',class:'aviso-modo'},h('b',{text:`De ${pl(dudosas.length,'sociedad','sociedades')} no se sabe el porcentaje exacto. `}),`Está en ${pl(R.falta.length,'escritura que ya tiene guardada','escrituras que ya tiene guardadas')}: Atalaya puede sacarlo de ahí${(ST.repRev||[]).length?`. Hay ${pl(ST.repRev.length,'lectura','lecturas')} por revisar`:''}.`,h('div',{class:'fila',style:'margin-top:10px'},h('button',{class:'btn',type:'button',id:'recCompletarBtn',onclick:abrirCompletar},'Completar los movimientos'))):leidasAMedias().length?h('section',{id:'recFaltan',class:'aviso-modo'},h('b',{text:`${pl(leidasAMedias().length,'escritura no se leyó entera','escrituras no se leyeron enteras')}. `}),'Lo que falta puede cambiar los porcentajes.',h('div',{class:'fila',style:'margin-top:10px'},h('button',{class:'btn',type:'button',id:'recCompletarBtn',onclick:abrirCompletar},'Leerlas enteras'))):null,
     dudosas.length?h('details',{id:'recDudas'},h('summary',{text:`O escribir los porcentajes a mano (${pl(dudosas.length,'sociedad','sociedades')})`}),h('p',{class:'nota',text:'Puede montar el mapa sin ellos: saldrán como «% ?». Si los conoce, escríbalos aquí; se guardan como confirmados por usted.'}),dudosas.map(editor)):null,
     h('details',{id:'recDetalle'},h('summary',{id:'recResumen',text:`Detalle: ${pl(cambian.length,'sociedad cambia','sociedades cambian')} · ${pl(R.avisos.length,'aviso','avisos')}`}),h('div',{class:'tabla-wrap'},h('table',{id:'recTabla'},h('thead',{},h('tr',{},h('th',{text:'Sociedad'}),h('th',{text:'Hoy en el mapa'}),h('th',{text:'Recompuesto'}))),h('tbody',{},[...cambian,...filas.filter(f=>!f.cambia)].map(fila)))),
       R.avisos.length?h('div',{id:'recAvisos'},h('h3',{text:`Lo que hay que comprobar · ${R.avisos.length}`}),h('ul',{},R.avisos.map(a=>h('li',{},h('b',{text:a.titulo}),` · ${a.sociedad}${a.escritura?' · '+a.escritura:''}: ${a.texto}`)))):null,
       h('div',{class:'fila'},h('button',{class:'btn',type:'button',id:'recImportar',onclick:()=>inp.click()},'Tengo los movimientos en un archivo'),inp)),
     h('div',{class:'fila rec-pie'},bOk,h('button',{class:'btn',type:'button',id:'recVolver',onclick:async()=>{await volverMapaAnterior();$('#dlg').close()}},'Volver al mapa anterior'),h('span',{class:'nota',text:'Los riesgos, las cuentas y los documentos siguen en su sociedad.'}))));if(!$('#dlg').open)$('#dlg').showModal()}
 /* ---------- completar los movimientos que faltan ----------
-   Las escrituras leídas con una versión anterior no guardaron quién vendió a quién. Aquí se sacan de lo que YA está guardado en
-   Atalaya (su texto o las imágenes de sus páginas): no hace falta la carpeta ni preparar ningún archivo. La IA propone, usted
-   corrige y da por buena cada escritura, y entonces cuenta en el mapa. Lo propuesto se guarda («reparto», sin_revisar) para
-   seguir otro día; sin dar por bueno no entra en ningún cálculo. */
+   Las escrituras leídas con una versión anterior no guardaron quién vendió a quién. Aquí se vuelven a leer ENTERAS, todas sus
+   páginas y por partes (leerConIA): de lo guardado en Atalaya si están todas (su texto o su imagen) y, si falta alguna, del
+   archivo original, que se toma de la carpeta conectada o se elige en el ordenador. Una escritura a la que le falta una página no
+   da propuesta. La IA propone, usted corrige y da por buena cada escritura, y entonces cuenta en el mapa. Lo propuesto se guarda
+   («reparto», sin_revisar) y lo leído de una escritura larga también («a_medias»), para seguir otro día por donde iba. */
 let COMP=null;
-const COMP_CARS=110000;
-// Lo guardado de una escritura: su texto si lo tiene; si es un escaneo, las imágenes de sus páginas
+const MD_MAX=300000;
+// Lo guardado de una escritura, página a página. «faltan»: páginas sin texto ni imagen guardados (null: no se sabe ni cuántas son)
 async function guardadoDe(e){
-  if(!e._g)try{e._g=await PL().api(`/mapa/${encodeURIComponent(window.A360.empresaServidor)}/texto/${encodeURIComponent(e.id)}`)}catch(x){e._g={md:''}}
-  const tot=(e.paginas&&e.paginas.total)||1,md=String((e._g&&e._g.md)||''),ok=(e.paginas&&e.paginas.ok)||[];
-  if(md.replace(/## Página \d+/g,'').trim().length>300*Math.min(tot,3))return {tipo:'texto',md:md.slice(0,COMP_CARS),corto:md.length>COMP_CARS,coste:2+(md.length>95000?1:0)};
-  if(ok.length)return {tipo:'imagen',pags:ok.slice(0,16),de:tot,coste:Math.min(6,2+Math.ceil(Math.min(ok.length,16)/4))};
-  return {tipo:'nada',coste:0}}
-const pideMovimientos=(e,g)=>{const c=socById(e.soc)||{},f=(c.socios_hist||[]).find(x=>x.esc===e.id);return `Eres analista societario. De esta escritura notarial española ya leída solo interesa una cosa: quién entra y quién sale del capital. Devuelve SOLO un objeto JSON con esta forma, sin texto antes ni después:
+  if(!e._g)try{e._g=await PL().api(`/mapa/${encodeURIComponent(window.A360.empresaServidor)}/texto/${encodeURIComponent(e.id)}`)}catch(x){return {error:true,faltan:null,total:0}}
+  const md=String((e._g&&e._g.md)||''),S=[...md.matchAll(/\n## Página (\d+)\n+([\s\S]*?)(?=\n+## Página \d+\n|$)/g)].map(m=>[+m[1],m[2].trim()]);
+  if(md.length>=MD_MAX)S.pop(); // el texto guardado se cortó por aquí: la última página no está entera
+  const tx=new Map(S),total=(e.paginas&&e.paginas.total)||(md.length<MD_MAX?S.length:0),ok=new Set((e.paginas&&e.paginas.ok)||[]);if(!total)return {faltan:null,total:0};
+  const N=Array.from({length:total},(_,i)=>i+1),corta=n=>(tx.get(n)||'').length<SIN_TEXTO,faltan=N.filter(n=>corta(n)&&!ok.has(n));
+  const textos=N.map(n=>`\n## Página ${n}\n\n${tx.get(n)||''}\n`);
+  return {faltan,total,ana:{tipo:'pdf',paginas:total,conTexto:N.some(n=>!corta(n)),textos,md:`# ${e.nombre}\n`+textos.join(''),sinTexto:N.filter(n=>corta(n)&&ok.has(n)),lineas:[]}}}
+const entera=g=>!!(g&&g.ana&&g.faltan&&!g.faltan.length);
+// Consultas de IA que gastará: exactas con lo guardado; si hay que abrir el archivo, como si fuera un escaneo (lo que más gasta)
+const costeMov=x=>costeDe({ana:entera(x.g)?x.g.ana:{tipo:'pdf',paginas:(x.g&&x.g.total)||20,conTexto:false},parcial:x.parcial||null});
+const conCarpeta=()=>!carpetaBloqueada()&&!!cfgCarpeta().tipo;
+// El archivo de una escritura entre los de la carpeta (o los elegidos): por su ruta en el registro o, si no, por su nombre. Si dos
+// se llaman igual, el que tenga el mismo contenido; si no se sabe cuál es, ninguno
+async function archivoDe(e,L){
+  const a=e.archivo&&(ST.arc||[]).find(y=>y.id===e.archivo),abre=async y=>y.file||y.obtener(),ruta=(a&&a.ruta)||e.ruta,uno=(e.drive&&L.find(y=>y.drive===e.drive))||(ruta&&L.find(y=>y.ruta===ruta));if(uno)return {file:await abre(uno)};
+  const base=n=>nrm(String(n||'').split('/').pop().replace(/\.(pdf|jpe?g|png|webp)$/i,'')),c=L.filter(y=>esEscritura({name:y.ruta.split('/').pop(),type:''})&&(base(y.ruta)===base(e.nombre)||(ruta&&base(y.ruta)===base(ruta))));
+  for(const y of c){const f=await abre(y);if(c.length===1||(e.huella&&await huellaDe(f)===e.huella))return {file:f,porNombre:!(e.huella&&c.length>1)}}
+  return null}
+const pideMovimientos=(it,t,k,T,im)=>{const e=it.e,{texto,mal,partes,usaTexto}=paginasDe(it,t,k,T,im),c=socById(e.soc)||{},f=(c.socios_hist||[]).find(x=>x.esc===e.id);return `Eres analista societario. De esta escritura notarial española solo interesa una cosa: quién entra y quién sale del capital. Lee todas las páginas, también los anexos, las diligencias y los documentos unidos al final. Devuelve SOLO un objeto JSON con esta forma, sin texto antes ni después:
 {"sociedad":"denominación","cif":"","denominacion_nueva":null,"tipo":"constitución|compraventa de participaciones|ampliación|reducción|donación|otra","fecha":"AAAA-MM-DD","protocolo":"","capital_despues":null,"participaciones_despues":null,"nominal":null,"socios_despues":[{"nombre":"","participaciones":null,"pct":null,"numeros":[[1,100]],"es_sociedad":false,"pagina":null}],"socios_completo":true,"movimientos":[{"tipo":"transmisión|ampliación|reducción","sociedad":null,"cif":null,"de":null,"de_es_sociedad":false,"a":null,"a_es_sociedad":false,"participaciones":null,"pct":null,"numeros":[[1,100]],"pagina":null}]}
 - «movimientos»: cada cambio de titular que hace esta escritura, con su cantidad y su página. En una constitución, déjalo vacío y pon a los fundadores en «socios_despues» con sus participaciones.
 - Si con esta escritura se aportan o se transmiten participaciones de OTRA sociedad (por ejemplo, para desembolsar el capital de una holding), es también un movimiento: pon su «sociedad» y su «cif». En los de la sociedad de la escritura, null.
@@ -2238,37 +2266,60 @@ const pideMovimientos=(e,g)=>{const c=socById(e.soc)||{},f=(c.socios_hist||[]).f
 - No cuentes los movimientos de otras escrituras que solo se citan como antecedente o título de propiedad. Si un dato no aparece, null. No inventes nada.
 Archivo: ${e.nombre}.
 Sociedad de la escritura en el mapa: ${c.nombre||'sin identificar'}. Tipo que se apuntó: ${e.tipo||'—'}. Fecha: ${e.fecha||'—'}. Protocolo: ${e.protocolo||'—'}.${f&&f.socios.length?` Socios que nombró en la primera lectura: ${f.socios.map(x=>x.nombre+(x.pct!=null?' '+x.pct+' %':'')).join(', ')}.`:''}
-Sociedades del mapa (usa estos nombres tal cual si son las mismas): ${JSON.stringify(ST.soc.map(x=>x.nombre))}.${g.tipo==='imagen'?`\nLas imágenes son, en orden, las páginas ${g.pags.join(', ')} de ${g.de}.`:'\n\nTEXTO DE LA ESCRITURA (por páginas):\n'+g.md}`};
-const limpiarMovs=(r,e)=>{const c=socById(e.soc)||{},n=v=>v==null||v===''||!isFinite(+v)?null:+v,o={};if(r&&r.parcial_paginas)o.parcial_paginas=r.parcial_paginas;for(const k of CAMPOS_REP)if(r&&r[k]!=null&&r[k]!=='')o[k]=r[k];
+Sociedades del mapa (usa estos nombres tal cual si son las mismas): ${JSON.stringify(ST.soc.map(x=>x.nombre))}.${mal}${partes}${usaTexto?'\n\nTEXTO DE LA ESCRITURA (Markdown, por páginas):\n'+texto:''}`};
+const limpiarMovs=(r,e)=>{const c=socById(e.soc)||{},n=v=>v==null||v===''||!isFinite(+v)?null:+v,o={};if(r&&r.paginas_leidas)o.paginas_leidas=r.paginas_leidas;if(r&&r.a_mano)o.a_mano=true;for(const k of CAMPOS_REP)if(r&&r[k]!=null&&r[k]!=='')o[k]=r[k];
   o.sociedad=c.nombre||o.sociedad;o.tipo=o.tipo||e.tipo||'';o.fecha=o.fecha||e.fecha||null;o.protocolo=o.protocolo||e.protocolo||'';
   o.socios_despues=(Array.isArray(o.socios_despues)?o.socios_despues:[]).filter(x=>x&&x.nombre).map(x=>Object.assign({},x,{participaciones:n(x.participaciones),pct:n(x.pct)}));
   o.movimientos=(Array.isArray(o.movimientos)?o.movimientos:[]).filter(x=>x&&(x.de||x.a)).map(x=>Object.assign({},x,{participaciones:n(x.participaciones),pct:n(x.pct)}));return o};
-const guardarPropuesta=(e,r,extra)=>db.doc('reparto/'+e.id).set(Object.assign(limpiarMovs(r,e),{id:e.id,nombre:e.nombre,sin_revisar:true},extra||{}));
+const guardarPropuesta=(e,r)=>db.doc('reparto/'+e.id).set(Object.assign(limpiarMovs(r,e),{id:e.id,nombre:e.nombre,sin_revisar:true}));
 async function abrirCompletar(){
-  const falta=sinReparto(),prop=ST.repRev||[],L=falta.map(e=>({e,g:null,r:prop.find(x=>x.id===e.id)||null}));COMP={L,trab:false,para:false,msg:'Mirando qué hay guardado de cada escritura…'};pintarCompletar();
+  const M=leidasAMedias(),falta=sinReparto().concat(M),prop=ST.repRev||[],med=ST.repMed||[],L=falta.map(e=>({e,g:null,r:prop.find(x=>x.id===e.id)||null,parcial:(med.find(x=>x.id===e.id)||{}).parcial||null,medias:M.includes(e)}));COMP={L,trab:false,para:false,msg:'Mirando qué páginas hay guardadas de cada escritura…'};pintarCompletar();
   if(!$('#dlg').open)$('#dlg').showModal();
   for(let i=0;i<L.length;i+=6)await Promise.all(L.slice(i,i+6).map(async x=>{x.g=await guardadoDe(x.e)}));
   COMP.msg='';pintarCompletar()}
+// Archivos elegidos en el ordenador (o los de la carpeta): cada uno a su escritura
+async function repartirArchivos(L){let n=0;for(const x of COMP.L.filter(y=>!y.r&&!entera(y.g)&&!y.file)){let a=null;try{a=await archivoDe(x.e,L)}catch(e){console.warn(e)}
+    if(a){x.file=a.file;x.porNombre=a.porNombre;x.noEsta=false;x.error='';n++}else x.noEsta=true}return n}
+async function leerMovimientos(x){
+  const e=x.e,it={id:'mov-'+e.id,lecId:'mov-'+e.id,nombre:e.nombre,e,ctx:{},prompt:pideMovimientos,tarea:'movimientos de una escritura',parcial:x.parcial||null};
+  if(entera(x.g)){it.ana=x.g.ana;it.traer=async n=>{const d=await db.doc(`paginas/${e.id}_${n}`).get(),p=d.exists&&d.data();return p&&/^data:image\/jpeg/.test(p.img||'')?p:null}}
+  else{it.file=x.file;it.ana=await abrirArchivo(x.file);
+    if(x.porNombre&&x.g.total&&x.g.total!==it.ana.paginas){x.file=null;x.noEsta=true;throw new Error(`El archivo con ese nombre tiene ${it.ana.paginas} páginas y la escritura, ${x.g.total}: no parece el mismo.`)}}
+  // Lo ya leído de una escritura larga se guarda por partes; si sus movimientos ya contaban en el mapa, siguen contando mientras tanto
+  it.guarda=async()=>{x.parcial=it.parcial;const v=(ST.rep||[]).find(m=>m.id===e.id);await db.doc('reparto/'+e.id).set(Object.assign({},v||{id:e.id,nombre:e.nombre,sin_revisar:true,a_medias:true},{parcial:it.parcial}))};
+  const r=await leerConIA(it),mal=[...new Set(it.sinLeer||[])].sort((a,b)=>a-b);
+  if(!r||typeof r!=='object'||Array.isArray(r))throw new Error('La IA no ha devuelto datos legibles.');
+  if(mal.length){x.parcial=null;const v=(ST.rep||[]).find(m=>m.id===e.id);if(v)delete v.parcial;await db.doc('reparto/'+e.id)[v?'set':'delete'](v);throw new Error(`No está leída entera: ${mal.length===1?'la página':'las páginas'} ${mal.join(', ')} no se ${mal.length===1?'ha':'han'} podido abrir.`)}
+  r.paginas_leidas=it.ana.paginas;x.parcial=null;await guardarPropuesta(e,r);
+  // Leída del archivo: su texto y las páginas citadas se quedan en Atalaya para la próxima vez
+  if(it.file)try{if(it.ana.conTexto)await db.doc('markdown/md_mov_'+e.id).set({soc:e.soc,nombre:e.nombre,esc:e.id,md:it.ana.md.slice(0,MD_MAX),fecha:new Date().toISOString()});
+      const cit=new Set((r.socios_despues||[]).concat(r.movimientos||[]).map(m=>m&&+m.pagina).filter(n=>n>=1&&n<=it.ana.paginas)),P=await guardarPaginas(it,e.id,cit),ok=[...new Set([...((e.paginas&&e.paginas.ok)||[]),...P.ok])].sort((a,b)=>a-b);
+      await db.doc('escrituras/'+e.id).update({paginas:{total:P.total,ok,motivo:ok.length<P.total?P.motivo:null}})}catch(err){console.warn(err)}
+  x.r=limpiarMovs(r,e);x.error=''}
 async function leerCompletar(){
-  const C=COMP;if(!C||C.trab)return;const q=C.L.filter(x=>!x.r&&x.g&&x.g.tipo!=='nada');C.trab=true;C.para=false;C.msg='';let hechas=0,mal=0;
+  const C=COMP;if(!C||C.trab)return;C.trab=true;C.para=false;C.msg='';let hechas=0,mal=0;
+  // Las que no están enteras en Atalaya se buscan en la carpeta conectada
+  if(C.L.some(x=>!x.r&&!entera(x.g)&&!x.file)&&conCarpeta()){C.msg='Buscando en la carpeta las escrituras a las que les faltan páginas…';pintarCompletar();let F=null;try{F=await AC().listar(cfgCarpeta(),empCarpeta(),toast)}catch(e){toast('No se ha podido leer la carpeta: '+(e.message||e))}if(F)await repartirArchivos(F);else C.L.forEach(x=>{if(!x.r&&!entera(x.g)&&!x.file)x.noEsta=true});C.msg=''}
+  const q=C.L.filter(x=>!x.r&&(entera(x.g)||x.file));
   const una=async x=>{x.leyendo=true;pintarCompletar();
-    try{let images=[];if(x.g.tipo==='imagen')for(const n of x.g.pags){const d=await db.doc(`paginas/${x.e.id}_${n}`).get(),i=d.exists&&d.data().img;if(i&&/^data:image\/(jpeg|png|webp)/.test(i))images.push({media_type:i.slice(5,i.indexOf(';')),data:i.split(',')[1]})}
-      if(x.g.tipo==='imagen'&&!images.length)throw new Error('No se han podido abrir sus páginas guardadas.');
-      const r=await sample.json(pideMovimientos(x.e,x.g),Object.assign({modelTier:'complex',tarea:'movimientos de una escritura ya guardada',clave:'mov-'+x.e.id},images.length?{images}:{}));
-      if(!r||typeof r!=='object'||Array.isArray(r))throw new Error('La IA no ha devuelto datos legibles.');
-      await guardarPropuesta(x.e,r,x.g.tipo==='imagen'&&x.g.pags.length<x.g.de?{parcial_paginas:`${x.g.pags.length} de ${x.g.de}`}:null);if(x.g.tipo==='imagen'&&x.g.pags.length<x.g.de)r.parcial_paginas=`${x.g.pags.length} de ${x.g.de}`;x.r=limpiarMovs(r,x.e);x.error='';hechas++}
-    catch(err){if(err&&err.status===429){C.para=true;C.msg=`Se ha agotado la IA disponible por hoy. Lo leído está guardado: vuelva a pulsar este botón cuando haya cuota y seguirá por donde iba.`}else if(err&&err.code==='red'){C.para=true;C.msg='Se ha cortado la conexión. Lo leído está guardado; inténtelo de nuevo.'}else{mal++;x.error=err&&err.message?err.message:'No se ha podido leer.'}}
+    try{await leerMovimientos(x);hechas++}
+    catch(err){if(err&&err.status===429){C.para=true;C.msg=`Se ha agotado la IA disponible por hoy. Lo leído está guardado: vuelva a pulsar este botón cuando haya cuota y seguirá por donde iba.`}else if(err&&(err.code==='red'||err.code==='parado')){C.para=true;C.msg='Se ha cortado la conexión. Lo leído está guardado; inténtelo de nuevo.'}else{mal++;x.error=(err&&err.message?err.message:'No se ha podido leer.').replace(/ (Lo leído \(|Pulse «Reintentar»)[\s\S]*$/,'')+(x.parcial?' Lo leído está guardado: al volver a pulsar se leen solo las páginas que faltan.':'')}}
     x.leyendo=false;pintarCompletar()};
   // Primero las constituciones, que son la base del reparto, y después por fecha: si la IA se acaba, lo leído ya sirve
   const orden=x=>(/constituc/i.test(x.e.tipo||'')?'0':'1')+(x.e.fecha||'9999'),cola=q.slice().sort((a,b)=>orden(a)<orden(b)?-1:1);await Promise.all([0,1].map(async()=>{while(cola.length&&!C.para)await una(cola.shift())}));
-  C.trab=false;if(!C.msg)C.msg=`${hechas} ${hechas===1?'escritura leída':'escrituras leídas'}.${mal?` ${mal} no se ${mal===1?'ha':'han'} podido leer: puede escribir sus movimientos a mano.`:''} Revíselas y délas por buenas.`;if(COMP===C)pintarCompletar()}
+  const sin=C.L.filter(x=>!x.r&&!entera(x.g)&&!x.file).length;
+  C.trab=false;if(!C.msg)C.msg=`${hechas} ${hechas===1?'escritura leída entera':'escrituras leídas enteras'}.${mal?` ${mal} no se ${mal===1?'ha':'han'} podido leer.`:''}${sin?` De ${sin} falta el archivo: elíjalo abajo.`:''}${hechas?' Revíselas y délas por buenas.':''}`;if(COMP===C)pintarCompletar()}
 async function darPorBuenas(L){
   try{for(const x of L){clearTimeout(x.t);await (x.g1||null);const o=Object.assign(limpiarMovs(x.r,x.e),{id:x.e.id,nombre:x.e.nombre,revisado:new Date().toISOString().slice(0,10)});await db.doc('reparto/'+x.e.id).set(o);x.buena=true}
     await log(`Movimientos dados por buenos: ${L.map(x=>'«'+x.e.nombre+'»').join(', ')}`);COMP.L=COMP.L.filter(x=>!x.buena);COMP.msg=`${L.length} ${L.length===1?'escritura cuenta':'escrituras cuentan'} ya para el mapa.`;
     if(COMP.L.length)pintarCompletar();else{COMP=null;setTimeout(abrirRecomponer,250)}}
   catch(e){toast('No se ha podido guardar: '+(e.message||e.code))}}
+// Qué hay de cada escritura sin leer
+function estadoPag(x,carp){const g=x.g;if(x.parcial&&Object.keys(x.parcial.res||{}).length)return 'Leída a medias: se sigue por donde iba.';if(entera(g))return g.total===1?'Su página está guardada.':`Sus ${g.total} páginas están guardadas.`;
+  const q=x.file?'se lee del archivo':carp&&!x.noEsta?'se lee de la carpeta':carp?'no se ha encontrado en la carpeta':'hace falta el archivo';
+  return (g.faltan==null||g.faltan.length===g.total?'No tiene páginas guardadas':`Solo hay ${g.total-g.faltan.length} de ${g.total} páginas guardadas`)+': '+q+'.'}
 function pintarCompletar(){
-  const C=COMP;if(!C||(!$('#recCompletar')&&!$('#recPanel')))return;const ia=iaCola(),leer=C.L.filter(x=>!x.r&&x.g&&x.g.tipo!=='nada'),rev=C.L.filter(x=>x.r),nada=C.L.filter(x=>!x.r&&x.g&&x.g.tipo==='nada'),coste=leer.reduce((a,x)=>a+x.g.coste,0),listo=C.L.every(x=>x.g),pl=(n,a,b)=>`${n} ${n===1?a:b}`;
+  const C=COMP;if(!C||(!$('#recCompletar')&&!$('#recPanel')))return;const ia=iaCola(),carp=conCarpeta(),leer=C.L.filter(x=>!x.r&&x.g&&(entera(x.g)||x.file||(carp&&!x.noEsta))),rev=C.L.filter(x=>x.r),nada=C.L.filter(x=>!x.r&&x.g&&!entera(x.g)&&!x.file&&(!carp||x.noEsta)),coste=leer.reduce((a,x)=>a+costeMov(x),0),listo=C.L.every(x=>x.g),pl=(n,a,b)=>`${n} ${n===1?a:b}`;
   const num=(v,set,et,ph)=>h('input',{type:'number',min:0,step:'any',value:v??'',placeholder:ph,'aria-label':et,oninput:e=>set(e.target.value===''?null:+e.target.value)}),txt=(v,set,et,ph)=>h('input',{type:'text',value:v||'',placeholder:ph,'aria-label':et,list:'compNombres',oninput:e=>set(e.target.value.trim()||null)});
   // Lo que se corrige se guarda solo al momento; al dar por buena se anula lo que quede por guardar (darPorBuenas)
   const sinCantidad=r=>r.movimientos.some(m=>m.participaciones==null&&m.pct==null),guarda=x=>{if(x.av)x.av.hidden=!sinCantidad(x.r);clearTimeout(x.t);x.t=setTimeout(()=>{x.g1=guardarPropuesta(x.e,x.r).catch(()=>{})},700)};
@@ -2279,21 +2330,22 @@ function pintarCompletar(){
     const filaM=(m,i)=>h('div',{class:'comp-f'},txt(m.de,v=>{m.de=v;guarda(x)},'Quién transmite',/ampl|aument/i.test(m.tipo||'')?'Participaciones nuevas':'Quién vende'),h('span',{'aria-hidden':'true',text:'→'}),txt(m.a,v=>{m.a=v;guarda(x)},'Quién recibe',/reduc/i.test(m.tipo||'')?'Se amortizan':'Quién compra'),num(m.participaciones,v=>{m.participaciones=v;guarda(x)},'Participaciones','Particip.'),num(m.pct,v=>{m.pct=v;guarda(x)},'Porcentaje','%'),selS(m),h('span',{class:'nota'},pag(m.pagina)),h('button',{class:'btn',type:'button','aria-label':'Quitar este movimiento',onclick:()=>{r.movimientos.splice(i,1);guarda(x);pintarCompletar()}},'Quitar'));
     const filaS=(s,i)=>h('div',{class:'comp-f s'},txt(s.nombre,v=>{s.nombre=v||'';guarda(x)},'Socio','Socio'),num(s.participaciones,v=>{s.participaciones=v;guarda(x)},'Participaciones del socio','Particip.'),num(s.pct,v=>{s.pct=v;guarda(x)},'Porcentaje del socio','%'),h('span',{class:'nota'},pag(s.pagina)),h('button',{class:'btn',type:'button','aria-label':'Quitar a este socio',onclick:()=>{r.socios_despues.splice(i,1);guarda(x);pintarCompletar()}},'Quitar'));
     x.av=h('p',{class:'nota cu-dif',hidden:!sinCantidad(r)||null,text:'Hay un movimiento sin cantidad: así no se podrá calcular el porcentaje.'});const vacia=!r.movimientos.length&&!r.socios_despues.length;
-    return h('article',{class:'comp-e','data-comp':e.id},h('div',{class:'fila',style:'justify-content:space-between'},h('div',{},h('b',{text:bonito((socById(e.soc)||{}).nombre)}),h('div',{class:'nota',text:`${r.tipo||'Escritura'} · ${fechaEs(r.fecha)} · ${e.nombre}`})),h('div',{class:'fila'},e.paginas?h('button',{class:'btn',type:'button',onclick:()=>verEscritura(e.id)},'Ver la escritura'):null,h('button',{class:'btn oro',type:'button','data-buena':e.id,onclick:()=>darPorBuenas([x])},'Dar por buena'))),
+    return h('article',{class:'comp-e','data-comp':e.id},h('div',{class:'fila',style:'justify-content:space-between'},h('div',{},h('b',{text:bonito((socById(e.soc)||{}).nombre)}),h('div',{class:'nota',text:`${r.tipo||'Escritura'} · ${fechaEs(r.fecha)} · ${e.nombre}${r.a_mano?' · escrita a mano':r.paginas_leidas?` · leída entera (${pl(r.paginas_leidas,'página','páginas')})`:''}`})),h('div',{class:'fila'},e.paginas?h('button',{class:'btn',type:'button',onclick:()=>verEscritura(e.id)},'Ver la escritura'):null,h('button',{class:'btn oro',type:'button','data-buena':e.id,onclick:()=>darPorBuenas([x])},'Dar por buena'))),
       cons||r.socios_despues.length?h('div',{},h('div',{class:'nota',text:cons?'Fundadores':'Quedan como socios'+(r.socios_completo===false?' (solo los que nombra)':'')}),r.socios_despues.map(filaS),h('button',{class:'btn',type:'button',onclick:()=>{r.socios_despues.push({nombre:'',participaciones:null,pct:null});pintarCompletar()}},'Añadir socio')):null,
       h('div',{},h('div',{class:'nota',text:cons?'Participaciones de otra sociedad que se aportan':'Quién transmite a quién'}),r.movimientos.map(filaM),h('button',{class:'btn',type:'button',onclick:()=>{r.movimientos.push({tipo:/ampl/i.test(r.tipo||'')?'ampliación':'transmisión',de:null,a:null,participaciones:null,pct:null});pintarCompletar()}},cons?'Añadir aportación':'Añadir movimiento')),
-      r.parcial_paginas?h('p',{class:'nota cu-dif',text:`Leída con ${r.parcial_paginas} páginas, las guardadas en Atalaya. Compruebe que no falte ningún movimiento.`}):null,x.av,vacia?h('p',{class:'nota',text:'No consta ningún cambio de socios en esta escritura. Si es correcto, délo por bueno.'}):null)};
+      x.av,vacia?h('p',{class:'nota',text:'No consta ningún cambio de socios en esta escritura. Si es correcto, délo por bueno.'}):null)};
+  const inp=h('input',{type:'file',id:'compFich',accept:'application/pdf,.pdf,image/*',multiple:true,hidden:true,'aria-label':'Archivos de las escrituras que faltan',onchange:async ev=>{const L=[...ev.target.files].map(f=>({ruta:f.name,file:f}));if(!L.length)return;const n=await repartirArchivos(L);C.msg=n?`${n===1?'1 archivo encontrado':n+' archivos encontrados'}: ya se ${n===1?'puede':'pueden'} leer.`:'Ninguno de esos archivos se llama como las escrituras que faltan.';pintarCompletar()}});
   $('#dlgCuerpo').replaceChildren(h('div',{class:'modal-txt',id:'recCompletar',style:'max-width:1100px'},h('div',{class:'eyebrow',text:GRP.nombre}),h('h2',{class:'cola-tit',text:'Completar los movimientos'}),
-    h('p',{class:'nota',text:'Para saber los porcentajes hace falta quién vendió a quién. Está en las escrituras que ya tiene guardadas: Atalaya lo saca de ahí, sin la carpeta y sin preparar archivos. Usted lo revisa antes de que cuente.'}),
+    h('p',{class:'nota',text:'Para saber los porcentajes hace falta quién vendió a quién. Atalaya lee enteras las escrituras donde consta, todas sus páginas: de lo guardado aquí o, si falta alguna página, del archivo original. Usted lo revisa antes de que cuente.'}),
     C.msg?h('p',{class:'aviso-modo',id:'compMsg',role:'status',text:C.msg}):null,
-    leer.length?h('div',{class:'fila'},h('button',{class:'btn oro btn-grande',type:'button',id:'compLeer',disabled:!ia||C.trab||!listo||null,onclick:leerCompletar},C.trab?`Leyendo… quedan ${leer.length}`:`Sacar los movimientos de ${pl(leer.length,'escritura','escrituras')}`),C.trab?h('button',{class:'btn',type:'button',onclick:()=>{C.para=true;C.msg='Parado. Lo leído está guardado.'}},'Parar'):null,h('span',{class:'nota',id:'compCoste',text:!ia?'La IA no está disponible en esta cuenta: puede escribirlos a mano.':iaCubierta()?'Atalaya cubre el uso de IA de su cuenta.':`Costará unas ${coste} consultas de IA. Si se acaban las de hoy, sigue otro día por donde iba.`})):null,
+    leer.length?h('div',{class:'fila'},h('button',{class:'btn oro btn-grande',type:'button',id:'compLeer',disabled:!ia||C.trab||!listo||null,onclick:leerCompletar},C.trab?`Leyendo… quedan ${leer.length}`:leer.length===1?'Leer entera la escritura':`Leer enteras las ${leer.length} escrituras`),C.trab?h('button',{class:'btn',type:'button',onclick:()=>{C.para=true;C.msg='Parado. Lo leído está guardado.'}},'Parar'):null,h('span',{class:'nota',id:'compCoste',text:!ia?'La IA no está disponible en esta cuenta: puede escribirlos a mano.':iaCubierta()?'Atalaya cubre el uso de IA de su cuenta.':`Costará unas ${coste} consultas de IA. Si se acaban las de hoy, sigue otro día por donde iba.`})):null,
     rev.length?h('section',{},h('div',{class:'fila',style:'justify-content:space-between'},h('h3',{text:`Por revisar (${rev.length})`}),rev.length>1&&!C.trab?h('button',{class:'btn',type:'button',id:'compTodas',onclick:()=>darPorBuenas(rev)},`Dar las ${rev.length} por buenas`):null),rev.map(ficha)):null,
-    C.L.some(x=>!x.r)?h('details',{open:!rev.length&&!C.trab||null,id:'compFaltan'},h('summary',{text:`Sin leer (${C.L.filter(x=>!x.r).length})`}),h('ul',{class:'comp-l'},C.L.filter(x=>!x.r).map(x=>h('li',{},h('span',{},h('b',{text:bonito((socById(x.e.soc)||{}).nombre)}),` · ${x.e.tipo||'escritura'} · ${fechaEs(x.e.fecha)}`,h('small',{class:'nota',text:x.leyendo?' Leyendo…':x.error?' '+x.error:!x.g?'':x.g.tipo==='nada'?' No tiene páginas guardadas.':''})),h('button',{class:'btn',type:'button','data-mano':x.e.id,disabled:x.leyendo||null,onclick:()=>{const f=((socById(x.e.soc)||{}).socios_hist||[]).find(y=>y.esc===x.e.id),cons=/constituc/i.test(x.e.tipo||'');x.r=limpiarMovs({tipo:x.e.tipo,socios_despues:cons&&f?f.socios:[],movimientos:cons?[]:[{tipo:/ampl/i.test(x.e.tipo||'')?'ampliación':'transmisión',de:null,a:(f&&f.socios[0]&&f.socios[0].nombre)||' '}]},x.e);x.r.movimientos.forEach(m=>{if(m.a===' ')m.a=null});pintarCompletar()}},'Escribir a mano')))),
-      nada.length&&nada.some(x=>x.e.archivo&&(ST.arc||[]).some(a=>a.id===x.e.archivo))&&ia&&cfgCarpeta().tipo?h('button',{class:'btn',type:'button',id:'compCarpeta',onclick:()=>{RELEER=new Set(nada.map(x=>x.e.archivo).filter(Boolean));COMP=null;$('#dlg').close();actualizarCarpeta()}},`Leer de la carpeta las ${nada.length} que no tienen páginas guardadas`):null):null,
+    C.L.some(x=>!x.r)?h('details',{open:!rev.length&&!C.trab||null,id:'compFaltan'},h('summary',{text:`Sin leer (${C.L.filter(x=>!x.r).length})`}),h('ul',{class:'comp-l'},C.L.filter(x=>!x.r).map(x=>h('li',{},h('span',{},h('b',{text:bonito((socById(x.e.soc)||{}).nombre)}),` · ${x.e.tipo||'escritura'} · ${fechaEs(x.e.fecha)}`,h('small',{class:'nota',text:x.leyendo?' Leyendo…':x.error?' '+x.error:!x.g?'':' '+estadoPag(x,carp)})),h('button',{class:'btn',type:'button','data-mano':x.e.id,disabled:x.leyendo||null,onclick:()=>{const f=((socById(x.e.soc)||{}).socios_hist||[]).find(y=>y.esc===x.e.id),cons=/constituc/i.test(x.e.tipo||'');x.r=limpiarMovs({a_mano:true,tipo:x.e.tipo,socios_despues:cons&&f?f.socios:[],movimientos:cons?[]:[{tipo:/ampl/i.test(x.e.tipo||'')?'ampliación':'transmisión',de:null,a:(f&&f.socios[0]&&f.socios[0].nombre)||' '}]},x.e);x.r.movimientos.forEach(m=>{if(m.a===' ')m.a=null});pintarCompletar()}},'Escribir a mano')))),
+      nada.length&&ia?h('div',{class:'fila'},h('button',{class:'btn',type:'button',id:'compArchivos',disabled:C.trab||null,onclick:()=>inp.click()},nada.length===1?'Elegir el archivo que falta':`Elegir los archivos de las ${nada.length} que faltan`),inp,carp||carpetaBloqueada()?null:h('button',{class:'btn',type:'button',id:'compCarpeta',onclick:()=>{COMP=null;$('#dlg').close();abrirCarpeta()}},'Conectar la carpeta')):null):null,
     h('datalist',{id:'compNombres'},[...new Set(ST.soc.flatMap(c=>[c.nombre,...(c.socios||[]).map(s=>s.nombre),...(c.socios_hist||[]).flatMap(f=>(f.socios||[]).map(s=>s.nombre))]).filter(Boolean))].map(v=>h('option',{value:v}))),
     h('div',{class:'fila rec-pie'},h('button',{class:'btn',type:'button',id:'compVolver',disabled:C.trab||null,onclick:()=>{COMP=null;abrirRecomponer()}},'Volver al mapa de la familia'))))}
 // Sociedades con escrituras que no son del grupo: no se dibujan, pero siguen a mano debajo del mapa
-function pintarFuera(){const d=$('#fueraGrupo');if(!d)return;const L=ST.soc.filter(c=>c.fuera_grupo);d.hidden=!L.length;d.replaceChildren(...(L.length?[h('span',{class:'nota',text:'Fuera del grupo (no son de la familia ni de sus sociedades): '}),...L.map(c=>h('button',{class:'btn',type:'button','data-fuera':c.id,title:c.nombre,onclick:()=>elegir(c.id)},bonito(c.nombre)))]:[]))}
+function pintarFuera(){const d=$('#fueraGrupo');if(!d)return;const L=ST.soc.filter(c=>c.fuera_grupo);d.hidden=!L.length;d.replaceChildren(...(L.length?[h('span',{class:'nota',text:'Fuera del grupo (no son de la familia ni de sus sociedades): '}),...L.map(c=>h('button',{class:'btn',type:'button','data-fuera':c.id,title:c.nombre,onclick:()=>elegir(c.id)},bonito(c.corto||c.nombre).replace(/\s*\(fuera del grupo\)\s*$/i,'')))]:[]))}
 
 /* ---------- lectura en bloque: un borrador del mapa con todas las escrituras, «Crear el mapa» y líneas a corregir ----------
    Borrador: las propuestas leídas se aplican por orden de fecha con la misma lógica que la revisión una a una
@@ -2561,11 +2613,26 @@ function visor(fuente,n,marca){
   return h('div',{class:'visor'},h('div',{class:'fila visor-nav'},bA,num,bS),marca&&marca.cita?h('p',{class:'visor-cita'},h('mark',{class:'subraya',text:'«'+marca.cita+'»'})):null,pie,hoja);
 }
 function dlgVisor(){let d=$('#dlgVisor');if(d)return d;d=h('dialog',{id:'dlgVisor','aria-label':'Escritura'},h('button',{class:'btn cerrar',type:'button','aria-label':'Cerrar',onclick:()=>d.close()},'Cerrar'),h('div',{id:'visorCuerpo',class:'modal-txt'}));$('#mapaApp').append(d);return d}
-function visorDialogo(fuente,n,marca,sub){const d=dlgVisor();hijos($('#visorCuerpo'),h('div',{class:'eyebrow',text:'Escrituras'}),h('h2',{class:'cola-tit',text:fuente.nombre}),sub?h('p',{class:'nota',text:sub}):null,visor(fuente,n,marca));if(!d.open)d.showModal()}
+function visorDialogo(fuente,n,marca,sub,donde){const d=dlgVisor();hijos($('#visorCuerpo'),h('div',{class:'eyebrow',text:'Escrituras'}),h('h2',{class:'cola-tit',text:fuente.nombre}),sub?h('p',{class:'nota',text:sub}):null,donde||null,visor(fuente,n,marca));if(!d.open)d.showModal()}
 const escDe=ev=>ev&&((ev.esc&&ST.esc.find(e=>e.id===ev.esc))||ST.esc.find(e=>ev.nombre&&(e.nombre===ev.nombre||e.archivo===ev.nombre||e.nombre===String(ev.nombre).replace(/\.\w+$/,''))));
 function fuenteDeEv(ev){const e=escDe(ev);if(e&&e.paginas&&e.paginas.ok.includes(+ev.pagina||1))return fuenteEscritura(e);if(ev&&ev.img)return fuenteImagen(ev.nombre||'Escritura',ev.pagina||1,ev.img);return e?fuenteEscritura(e):null}
-function verEv(ev,problema){const f=fuenteDeEv(ev);if(!f){toast('No hay páginas guardadas de este documento.');return}const e=escDe(ev);visorDialogo(f,+ev.pagina||1,{pagina:+ev.pagina||1,cita:ev.cita,caja:ev.caja,problema:!!problema},e?[nombreSoc(e.soc),e.fecha?fechaEs(e.fecha):'',textoPaginas(e.paginas)].filter(Boolean).join(' · '):'')}
-function verEscritura(id,n){const e=ST.esc.find(x=>x.id===id);if(!e)return;visorDialogo(fuenteEscritura(e),n||(e.paginas&&e.paginas.ok[0])||1,null,[nombreSoc(e.soc),e.fecha?fechaEs(e.fecha):'',textoPaginas(e.paginas)].filter(Boolean).join(' · '))}
+function verEv(ev,problema){const f=fuenteDeEv(ev);if(!f){toast('No hay páginas guardadas de este documento.');return}const e=escDe(ev);visorDialogo(f,+ev.pagina||1,{pagina:+ev.pagina||1,cita:ev.cita,caja:ev.caja,problema:!!problema},e?[nombreSoc(e.soc),e.fecha?fechaEs(e.fecha):'',textoPaginas(e.paginas)].filter(Boolean).join(' · '):'',dondeEv(ev))}
+/* Dónde está el documento de una fuente: con Google Drive, enlaces a su carpeta y al documento; en el ordenador, su ruta y un
+   botón que lo abre (un navegador no puede abrir una carpeta del ordenador desde una página). x: escritura, cuenta, documento
+   recibido o fuente de un riesgo ({drive, drive_carpeta, archivo, ruta, soc}) */
+const idDrive=v=>/^[\w-]{10,100}$/.test(String(v||''))?String(v):null;
+function dondeEsta(x){
+  if(!x)return null;const a=(ST.arc||[]).find(y=>(x.archivo&&y.id===x.archivo)||(x.ruta&&y.ruta===x.ruta)||(x.drive&&y.drive===x.drive))||{},doc=idDrive(x.drive||a.drive),s=x.soc&&socById(x.soc),car=idDrive(x.drive_carpeta||a.drive_carpeta||(doc&&s&&s.carpeta)),ruta=x.ruta||a.ruta||'';
+  const en=(u,t)=>h('a',{class:'btn',href:u,target:'_blank',rel:'noopener noreferrer'},t);
+  if(doc||car)return h('div',{class:'fila donde-esta'},car?en('https://drive.google.com/drive/folders/'+car,'Abrir la carpeta'):null,doc?en('https://drive.google.com/file/d/'+doc+'/view','Abrir el documento'):null);
+  if(!ruta)return null;const C=cfgCarpeta(),toda=[a.carpeta||C.nombre,ruta].filter(Boolean).join(' / ').replace(/\s*\/\s*/g,' / ');
+  return h('div',{class:'fila donde-esta'},h('span',{class:'nota',text:'Carpeta de su ordenador: '+toda}),h('button',{class:'btn',type:'button',onclick:()=>abrirDeCarpeta(ruta)},'Abrir el documento'),h('button',{class:'btn',type:'button',onclick:async()=>{try{await navigator.clipboard.writeText(toda);toast('Ruta copiada')}catch(e){toast('No se ha podido copiar la ruta')}}},'Copiar la ruta'))}
+async function abrirDeCarpeta(ruta){const w=window.open('','_blank');let f=null,m='Este navegador no recuerda la carpeta: búsquelo en su ordenador con la ruta.';try{f=AC()&&await AC().abrirRuta(cfgCarpeta(),empCarpeta(),ruta)}catch(e){m=e&&e.name==='NotFoundError'?'El documento ya no está en esa carpeta: puede haberse movido o cambiado de nombre.':'No se ha podido abrir el documento.'}
+  if(!f){if(w)w.close();toast(m);return}
+  const u=URL.createObjectURL(f);if(w&&/^(application\/pdf|image\/(png|jpeg|webp))$/.test(f.type))w.location=u;else{if(w)w.close();h('a',{href:u,download:f.name}).click()}setTimeout(()=>URL.revokeObjectURL(u),60000)}
+// Fuente de un riesgo: lo que dice ella misma y lo que consta de su escritura
+const dondeEv=ev=>{if(!ev)return null;const e=escDe(ev);return dondeEsta(Object.assign({},e?{soc:e.soc,archivo:e.archivo,ruta:e.ruta,drive:e.drive,drive_carpeta:e.drive_carpeta}:{},ev.drive?{drive:ev.drive,drive_carpeta:ev.drive_carpeta||(e&&e.drive===ev.drive?e.drive_carpeta:null)}:{}))};
+function verEscritura(id,n){const e=ST.esc.find(x=>x.id===id);if(!e)return;visorDialogo(fuenteEscritura(e),n||(e.paginas&&e.paginas.ok[0])||1,null,[nombreSoc(e.soc),e.fecha?fechaEs(e.fecha):'',textoPaginas(e.paginas)].filter(Boolean).join(' · '),dondeEsta(e))}
 const enlaceEv=(ev,t)=>ev&&(ev.esc||ev.img)?h('button',{class:'enlace-p',type:'button',onclick:e=>{e.stopPropagation();verEv(ev)}},t||('p. '+(ev.pagina||1))):null;
 
 
@@ -2681,7 +2748,7 @@ async function procesarCarpeta(L,o){o=o||{};
   if(CE()&&CE().mirarSociedades)CE().mirarSociedades(L); // cuentas de varias sociedades: son del mapa
   // Cuentas que una versión anterior leyó como escritura, o que se cargaron en el simulador: aquí todavía no están leídas
   const otraCosa=a=>TIPO_ARCH(a.ruta||'')==='cuentas'&&!(a.destino==='cuentas'&&a.mundo==='mapa')&&a.estado!=='duplicado';
-  const regMapa=(ST.arc||[]).map(a=>otraCosa(a)?null:RELEER.has(a.id)?Object.assign({},a,{huella:'volver-a-leer'}):a.estado==='pendiente'&&['escritura','cuentas'].includes(a.destino)?(a.antes||null):a).filter(Boolean);
+  const regMapa=(ST.arc||[]).map(a=>otraCosa(a)?null:a.estado==='pendiente'&&['escritura','cuentas'].includes(a.destino)?(a.antes||null):a).filter(Boolean);
   const res=await AC().comparar(L,{clasificar:TIPO_ARCH,registro:regMapa,enCurso:(id,hh)=>COLA.some(it=>it.ctx.archivo&&it.ctx.archivo.id===id&&it.ctx.archivo.huella===hh&&it.estado!=='saltada'&&!it.sinArchivo)});
   let txt=res.texto,noRec=res.noReconocidos,otros=[];
   // Lo que es de otros mundos no es «no reconocido»: se dice adónde va (o que el plan no lo incluye)
@@ -2695,17 +2762,19 @@ async function procesarCarpeta(L,o){o=o||{};
   await cfgCarpetaGuardar({actualizada:new Date().toISOString(),resultado:{texto:txt,nuevos:res.nuevos.length,modificados:res.modificados.length,iguales:res.iguales,no_reconocidos:noRec.slice(0,40),otros:otros.slice(0,40).map(nomOtro),no_incluidos:soloMapaPlan(),origen:'mapa',
     arbol:RA?RA.texto:null,copias:(res.copias||[]).slice(0,40).map(x=>`${x.ruta} (igual que ${x.de})`),sin_leer:(res.errores||[]).slice(0,40).map(x=>`${x.ruta}: ${x.motivo}`)}});
   await log(`Carpeta «${C.nombre||'carpeta'}» actualizada: ${txt}`);
+  // Dónde está cada documento en Drive, también de lo ya leído (para el enlace a su carpeta)
+  for(const x of L)if(x.drive){const a=(ST.arc||[]).find(y=>y.ruta===x.ruta);if(a&&(a.drive!==x.drive||a.drive_carpeta!==x.drive_carpeta))try{await db.doc('archivos/'+a.id).update({drive:x.drive,drive_carpeta:x.drive_carpeta||null})}catch(e){console.warn(e)}}
   const pasan=[...res.nuevos,...res.modificados];
   colaOrigen=`Carpeta «${C.nombre||'carpeta'}»: ${txt}.`+(noRec.length?` No reconocidos (se saltan): ${noRec.slice(0,6).join(', ')}${noRec.length>6?'…':''}.`:'')+(otros.length?(soloMapaPlan()?` No incluido en su plan (no son escrituras ni cuentas): ${otros.slice(0,6).map(nomOtro).join(', ')}${otros.length>6?'…':''}.`:` Para otros mundos (se reparten con «Actualizar desde la carpeta» de la empresa): ${otros.slice(0,6).join(', ')}${otros.length>6?'…':''}.`):'');
   if(!pasan.length){if(!o.despliegue)toast(`Carpeta al día: ${txt}. No hace falta leer nada.`);pintarCarpeta();return res}
   const sueltos=[];
   for(const p of pasan){let f;try{f=await p.archivo()}catch(e){toast('No se ha podido descargar '+p.ruta);continue}
-    sueltos.push([f,{archivo:{id:p.id,ruta:p.ruta,huella:p.huella,destino:p.destino,prev:p.previo?{esc:p.previo.esc||null,fecha:p.previo.fecha||null}:null},tipo:p.destino}])}
+    sueltos.push([f,{archivo:{id:p.id,ruta:p.ruta,huella:p.huella,destino:p.destino,drive:p.drive||null,drive_carpeta:p.drive_carpeta||null,prev:p.previo?{esc:p.previo.esc||null,fecha:p.previo.fecha||null}:null},tipo:p.destino}])}
   // Todas a la vez: una sola tanda en la cola (un solo repintado y un solo aviso), ordenadas por fecha después
   encolarVarios(sueltos,{abrir:!o.despliegue});
   return res}
 async function registrarArchivo(it,estado,escId){const a=it.ctx&&it.ctx.archivo;if(!a||!db)return;
-  try{await db.doc('archivos/'+a.id).set(AC().entradaRegistro({id:a.id,ruta:a.ruta,huella:a.huella,destino:a.destino||it.tipo||'escritura'},{mundo:'mapa',estado,esc:escId||null,carpeta:cfgCarpeta().nombre||''}))}catch(e){console.warn(e)}}
+  try{await db.doc('archivos/'+a.id).set(AC().entradaRegistro({id:a.id,ruta:a.ruta,huella:a.huella,destino:a.destino||it.tipo||'escritura',drive:a.drive,drive_carpeta:a.drive_carpeta},{mundo:'mapa',estado,esc:escId||null,carpeta:cfgCarpeta().nombre||''}))}catch(e){console.warn(e)}}
 // Si el archivo ya se leyó antes, lo que salió de él (riesgos y notas abiertos, páginas que sobran) se sustituye
 async function limpiarProcedencia(it,escId){const a=it.ctx&&it.ctx.archivo;if(!a||!a.prev)return;
   for(const r of ST.rie)if(r.archivo===a.id&&r.estado==='abierto')await db.doc('riesgos/'+r.id).delete();
@@ -2909,7 +2978,7 @@ async function arrancar(){
   // Lecturas de escrituras guardadas y aún sin aplicar (lectura en bloque): vuelven a la cola
   db.collection('config').onSnapshot(snap=>{ST.lec=snap.docs.filter(d=>d.id.startsWith('lectura-')).map(d=>({id:d.id,...d.data()}));reconstruirCola()});
   db.doc('config/estrategia').onSnapshot(s=>{const d=s&&s.data&&s.data();if(d){ST.cfgEst=d;ST.estAct=d.actualizado?String(d.actualizado).slice(0,16).replace('T',' '):null;programar()}});
-  for(const [col,k] of Object.entries(COLS)){db.collection(col).onSnapshot(snap=>{ST[k]=snap.docs.map(d=>({id:d.id,...d.data()}));if(k==='soc')ST._cargado=true;if(k==='rep'){ST.repRev=ST.rep.filter(x=>x.sin_revisar);ST.rep=ST.rep.filter(x=>!x.sin_revisar)}if(k==='arc')pintarCarpeta();programar()},err=>{toast('Error al leer '+col+': '+(err.message||err.code))})}
+  for(const [col,k] of Object.entries(COLS)){db.collection(col).onSnapshot(snap=>{ST[k]=snap.docs.map(d=>({id:d.id,...d.data()}));if(k==='soc')ST._cargado=true;if(k==='rep'){ST.repRev=ST.rep.filter(x=>x.sin_revisar&&!x.a_medias&&!x.parcial_paginas);ST.repMed=ST.rep.filter(x=>x.parcial);ST.rep=ST.rep.filter(x=>!x.sin_revisar)}if(k==='arc')pintarCarpeta();programar()},err=>{toast('Error al leer '+col+': '+(err.message||err.code))})}
   const AT=window.Atalaya;if(AT&&AT.assistant&&window.top===window.self)AT.assistant.init({page:'mapa'});
   window.A360.listo=true;
 }

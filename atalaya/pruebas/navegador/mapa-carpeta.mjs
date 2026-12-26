@@ -29,7 +29,7 @@ const b64 = (ruta, extra) => pdfTexto(DOCS[ruta][0].map((p) => p.concat(extra ||
 const CARPETA_FALSA = () => {
   window.__carpeta = { nombre: 'Escrituras Carpeta Prueba', archivos: {} };
   const fileDe = (ruta, x) => { const bin = atob(x.b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new File([u], ruta.split('/').pop(), { type: x.type }); };
-  const dir = (pref, nombre) => ({ kind: 'directory', name: nombre, async queryPermission() { return 'granted'; }, async requestPermission() { return 'granted'; },
+  const dir = (pref, nombre) => ({ kind: 'directory', name: nombre, async getDirectoryHandle(n) { return dir(pref + n + '/', n); }, async getFileHandle(n) { const x = window.__carpeta.archivos[pref + n]; if (!x) throw new DOMException('no está', 'NotFoundError'); return { getFile: async () => fileDe(pref + n, x) }; }, async queryPermission() { return 'granted'; }, async requestPermission() { return 'granted'; },
     async *values() { const C = window.__carpeta.archivos, vistos = new Set(); for (const r of Object.keys(C)) { if (!r.startsWith(pref)) continue; const [p0, ...mas] = r.slice(pref.length).split('/'); if (mas.length) { if (!vistos.has(p0)) { vistos.add(p0); yield dir(pref + p0 + '/', p0); } } else yield { kind: 'file', name: p0, getFile: async () => fileDe(r, C[r]) }; } } });
   window.showDirectoryPicker = async () => dir('', window.__carpeta.nombre);
 };
@@ -97,6 +97,13 @@ try {
     await p.waitForFunction(() => /Escrituras Carpeta Prueba/.test(document.getElementById('carpetaTxt').textContent));
     await p.evaluate(() => scrollTo(0, 0));
     await capt(p, 'carpeta-pildora-1440.png');
+  });
+
+  await T.paso('carpeta del ordenador: cada escritura enseña su ruta y abre el documento', async () => {
+    await p.evaluate(() => window.A360.vista('docs')); await p.evaluate(() => { const b = [...document.querySelectorAll('#listaEsc [data-esc]')].find((x) => /ampliacion-obras/.test(x.closest('li').textContent)); b.click(); }); await p.waitForSelector('#dlgVisor[open] .donde-esta');
+    afirmar(/Escrituras Carpeta Prueba \/ Obras \/ 2020 \/ ampliacion-obras\.pdf/.test(await p.textContent('#dlgVisor .donde-esta')), await p.textContent('#dlgVisor .donde-esta')); await capt(p, 'ruta-ordenador.png');
+    await p.evaluate(() => { window.__abierto = null; window.open = () => ({ close() {}, set location(u) { window.__abierto = u; } }); }); await p.click('#dlgVisor .donde-esta button'); await p.waitForFunction(() => /^blob:/.test(window.__abierto || ''), null, { timeout: 8000 });
+    await p.click('#dlgVisor .cerrar'); await p.evaluate(() => window.A360.vista('mapa'));
   });
 
   await T.paso('«Actualizar» sin cambios: nada a la cola y ninguna consulta de IA', async () => {

@@ -210,7 +210,7 @@
     });
   }
   async function gfetch(url, t) { const r = await fetch(url, { headers: { Authorization: 'Bearer ' + t } }); if (!r.ok) throw Object.assign(new Error('Google Drive: ' + r.status), { status: r.status }); return r; }
-  const entradaDrive = (f, ruta, t) => ({ ruta, vacio: String(f.size) === '0', huella: 'drive:' + (f.md5Checksum || f.modifiedTime || f.id), obtener: async () => new File([await (await gfetch(`${GAPI}/${f.id}?alt=media`, t)).blob()], f.name, { type: f.mimeType || '' }) });
+  const entradaDrive = (f, ruta, t, padre) => ({ ruta, drive: f.id, drive_carpeta: padre || (f.parents && f.parents[0]) || null, vacio: String(f.size) === '0', huella: 'drive:' + (f.md5Checksum || f.modifiedTime || f.id), obtener: async () => new File([await (await gfetch(`${GAPI}/${f.id}?alt=media`, t)).blob()], f.name, { type: f.mimeType || '' }) });
   const CARPETA_G = 'application/vnd.google-apps.folder', ATAJO_G = 'application/vnd.google-apps.shortcut';
   // Recorre una carpeta de Drive con todas sus subcarpetas (página a página) y los accesos directos a carpetas. Una
   // subcarpeta que falla no tira lo ya listado: queda en «errores». Los documentos de Google (Docs, Hojas…) no tienen
@@ -226,7 +226,7 @@
           const ruta = base ? base + '/' + f.name : f.name, sc = f.mimeType === ATAJO_G ? f.shortcutDetails || {} : null;
           if (f.mimeType === CARPETA_G || (sc && sc.targetMimeType === CARPETA_G)) { st.carpetas++; await hijosDrive(sc ? sc.targetId : f.id, ruta, t, out, st, vistos); }
           else if (/^application\/vnd\.google-apps\./.test(f.mimeType || '')) (st.google = st.google || []).push(ruta);
-          else out.push(entradaDrive(f, ruta, t));
+          else out.push(entradaDrive(f, ruta, t, id));
           if (out.length % 200 === 0) progreso(`Leyendo la carpeta de Google Drive… ${st.carpetas} carpetas · ${out.length} archivos`);
         }
         tok = j.nextPageToken || '';
@@ -249,7 +249,7 @@
         catch (e) { st.errores.push({ ruta: d.name + '/', motivo: 'Google Drive no ha dejado abrir la carpeta' }); }
         continue;
       }
-      let f = { id: d.id, name: d.name, mimeType: d.mimeType }; try { f = Object.assign(f, await (await gfetch(`${GAPI}/${d.id}?fields=id,name,mimeType,size,md5Checksum,modifiedTime&supportsAllDrives=true`, t)).json()); } catch (e) { /* sin metadatos: huella por id */ }
+      let f = { id: d.id, name: d.name, mimeType: d.mimeType }; try { f = Object.assign(f, await (await gfetch(`${GAPI}/${d.id}?fields=id,name,mimeType,size,md5Checksum,modifiedTime,parents&supportsAllDrives=true`, t)).json()); } catch (e) { /* sin metadatos: huella por id */ }
       out.push(entradaDrive(f, d.name, t));
     }
     progreso(null);
@@ -288,7 +288,7 @@
       if (de) { const c = { id, ruta: x.ruta, huella: h, destino, de, previo }; res.copias.push(c); if (!(previo && previo.huella === h && previo.estado === 'duplicado')) res.duplicados.push(c); continue; }
       vistos.set(h, x.ruta);
       if ((previo && previo.huella === h && previo.estado !== 'duplicado') || (o.enCurso && o.enCurso(id, h))) { res.iguales++; continue; }
-      (previo && previo.estado !== 'duplicado' ? res.modificados : res.nuevos).push({ id, ruta: x.ruta, huella: h, destino, previo: previo && previo.estado !== 'duplicado' ? previo : null, archivo: async () => x.file || x.obtener() });
+      (previo && previo.estado !== 'duplicado' ? res.modificados : res.nuevos).push({ id, ruta: x.ruta, huella: h, destino, drive: x.drive || null, drive_carpeta: x.drive_carpeta || null, previo: previo && previo.estado !== 'duplicado' ? previo : null, archivo: async () => x.file || x.obtener() });
     }
     } finally { progreso(null); }
     // Lo nuevo, en el orden de la carpeta
@@ -298,7 +298,16 @@
     res.texto = `${n} ${n === 1 ? 'nuevo' : 'nuevos'} · ${m} ${m === 1 ? 'modificado' : 'modificados'} · ${res.iguales} sin cambios${k ? ` · ${k} ${k === 1 ? 'no reconocido' : 'no reconocidos'}` : ''}${c ? ` · ${c} ${c === 1 ? 'copia repetida' : 'copias repetidas'}` : ''}${e ? ` · ${e} sin poder leer` : ''}`;
     return res;
   }
-  const entradaRegistro = (x, o) => Object.assign({ id: x.id, ruta: x.ruta, huella: x.huella, destino: x.destino || null, fecha: new Date().toISOString() }, o || {});
+  const entradaRegistro = (x, o) => Object.assign({ id: x.id, ruta: x.ruta, huella: x.huella, destino: x.destino || null, fecha: new Date().toISOString() }, x.drive ? { drive: x.drive, drive_carpeta: x.drive_carpeta || null } : {}, o || {});
 
-  window.AtalayaCarpeta = { bloqueo, soporte, google, conectarLocal, conectarDrive, listar, comparar, soltado, hayCarpeta, deRelativas, entradaRegistro, olvidar: (emp) => { delete memoria[clave(emp)]; return idbDel(clave(emp)); }, idArchivo, huella };
+  // Un solo documento de la carpeta del ordenador, por su ruta. null: no hay permiso o este navegador no recuerda la carpeta
+  async function abrirRuta(con, emp, ruta) {
+    if (!con || con.tipo !== 'local' || con.modo === 'eleccion' || !window.showDirectoryPicker) return null;
+    let hd = memoria[clave(emp)]; if (!hd) { const g = await idbGet(clave(emp)); hd = g && g.handle; } if (!hd) return null;
+    if (hd.queryPermission && (await hd.queryPermission({ mode: 'read' })) !== 'granted' && (await hd.requestPermission({ mode: 'read' })) !== 'granted') return null;
+    memoria[clave(emp)] = hd; const p = String(ruta).split('/'), nombre = p.pop();
+    for (const d of p) hd = await hd.getDirectoryHandle(d);
+    return (await hd.getFileHandle(nombre)).getFile();
+  }
+  window.AtalayaCarpeta = { bloqueo, abrirRuta, soporte, google, conectarLocal, conectarDrive, listar, comparar, soltado, hayCarpeta, deRelativas, entradaRegistro, olvidar: (emp) => { delete memoria[clave(emp)]; return idbDel(clave(emp)); }, idArchivo, huella };
 })();

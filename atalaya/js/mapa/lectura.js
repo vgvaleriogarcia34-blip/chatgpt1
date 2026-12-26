@@ -148,7 +148,7 @@
      convierte: su r cuenta como lo leído de esas partes. Solo vale si es del mismo documento con las mismas partes. */
   function parcialNormal(q, total, partes) {
     if (!q || typeof q !== 'object' || q.total !== total || q.partes !== partes) return { v: 2, total, partes, res: {}, mal: {} };
-    if (q.v === 2) return { v: 2, total, partes, res: Object.assign({}, q.res || {}), mal: Object.assign({}, q.mal || {}) };
+    if (q.v === 2) return { v: 2, total, partes, res: Object.assign({}, q.res || {}), mal: Object.assign({}, q.mal || {}), sin: (q.sin || []).slice() };
     const res = {};
     if (q.r && q.hechas > 0 && q.hechas < partes) { for (let k = 0; k < q.hechas - 1; k++) res[k] = {}; res[q.hechas - 1] = q.r; }
     return { v: 2, total, partes, res, mal: {} };
