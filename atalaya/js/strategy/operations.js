@@ -117,6 +117,18 @@
     const ventasHora = factAnual ? S.sim.empresa.ventas / factAnual : 0;
     return { per, tot, fact, waste, util: S.pct(fact, tot), bench, costeNoFact: per.reduce((a, x) => a + x.costeNoFact, 0) * semanas, costeWaste: per.reduce((a, x) => a + x.waste * S.num(x.p.costeHora), 0) * semanas, ventasHora };
   }
+  /* ---------- Duración de las operaciones (proyectos, promociones) ----------
+     Meses entre la compra y la venta de cada producto que los lleva. No son horas de nadie: es el tiempo que el dinero está
+     dentro. De las no vendidas, además, cuánto ha pasado ya desde la fecha de venta prevista. */
+  S.duraciones = () => {
+    const L = ((S.state.comercial || {}).productos || []).filter((p) => S.num(p.meses) > 0); if (!L.length) return '';
+    const h = new Date(), vend = (p) => /^vendid/i.test(p.estado || ''), tarde = (p) => { if (vend(p) || !S.num(p.ano)) return 0; const m = (h.getFullYear() - S.num(p.ano)) * 12 + h.getMonth() + 1 - (S.num(p.mes) || 12); return Math.max(0, m); };
+    const media = (l) => { const w = l.reduce((a, p) => a + S.num(p.cv) * S.num(p.unidades), 0); return w ? l.reduce((a, p) => a + S.num(p.meses) * S.num(p.cv) * S.num(p.unidades), 0) / w : null; }, V = L.filter(vend), N = L.filter((p) => !vend(p)), T = N.filter((p) => tarde(p) > 0), me = (v) => (v == null ? '—' : F.num(Math.round(v)) + (Math.round(v) === 1 ? ' mes' : ' meses'));
+    const vg = !!(A.vistaGrupo && A.vistaGrupo.activa()), F2 = N.slice().sort((a, b) => tarde(b) - tarde(a) || S.num(b.meses) - S.num(a.meses));
+    return `<div class="glass pad stack mt" id="tmOps"><h4>Duración de las operaciones, de la compra a la venta</h4><p class="small muted" style="margin:0">Media según el dinero de cada operación. Sale de las fechas apuntadas en cada proyecto; en las no vendidas, la de venta es la prevista.</p>
+      ${S.kpiTiles([{ k: 'Vendidas', fijo: true, v: me(media(V)), d: `${V.length} operaciones` }, { k: 'En marcha', fijo: true, v: me(media(N)), d: `${N.length} operaciones, con la venta prevista` }, { k: 'Con la venta prevista ya pasada', fijo: true, v: String(T.length), st: T.length ? (T.length > N.length * 0.25 ? 'stop' : 'warn') : null, d: T.length ? `${F.eur(T.reduce((a, p) => a + S.num(p.precio) * S.num(p.unidades), 0))} de venta sin cerrar en fecha` : 'ninguna atrasada' }])}
+      ${N.length ? `<div class="table-wrap"><table class="vg-tab"><thead><tr><th class="izq">Operación en marcha</th>${vg ? '<th class="izq">Sociedad</th>' : ''}<th class="izq">Estado</th><th>Venta prevista</th><th>Duración prevista</th><th>Retraso</th><th>Importe</th></tr></thead><tbody>${F2.map((p) => `<tr><td class="izq">${esc(p.nombre)}</td>${vg ? `<td class="izq">${A.vistaGrupo.chip(p)}</td>` : ''}<td class="izq">${esc(p.estado || '—')}</td><td>${S.num(p.ano) ? `${p.mes ? String(p.mes).padStart(2, '0') + '/' : ''}${p.ano}` : '—'}</td><td>${me(S.num(p.meses))}</td><td>${tarde(p) ? `<b style="color:var(--stop)">${me(tarde(p))}</b>` : '—'}</td><td>${F.eur(S.num(p.precio) * S.num(p.unidades))}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>`;
+  };
   S.register({
     id: 'tiempos', nombre: 'Gestor de tiempos', grupo: 'Operaciones',
     datos: () => (S.state.tiempos.registros || []).some((r) => S.num(r.horas) > 0),
@@ -124,7 +136,7 @@
       const T = S.state.tiempos, t = tiempos();
       const ganancia = Math.max(0, (t.bench - t.util) / 100) * t.tot * 46;
       host.innerHTML = `${S.section('Gestor de tiempos', 'Dónde se va el tiempo del equipo: cuánto está ligado directamente a producir lo que se factura y genera margen, y cuánto consume el sistema interno (gestión, reuniones, errores, esperas). Registra las tareas con el cronómetro, a mano, dictándolas o importando un listado.')}
-        ${T.ejemplo ? '<p class="small muted">Registros de ejemplo de una semana tipo.</p>' : ''}
+        ${S.duraciones()}${T.ejemplo ? '<p class="small muted">Registros de ejemplo de una semana tipo.</p>' : ''}
         ${S.kpiTiles([
           { k: 'Tiempo ligado a facturación', v: F.pct(t.util), st: t.util >= t.bench ? 'ok' : t.util >= t.bench - 10 ? 'warn' : 'stop', d: `referencia del sector: ${t.bench} %`, info: 'Tiempo facturable' },
           { k: 'Horas registradas', info: 'Horas registradas', v: F.num(t.tot), d: `${F.num(t.fact)} facturables` },

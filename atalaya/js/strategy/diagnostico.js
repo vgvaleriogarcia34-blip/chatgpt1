@@ -196,7 +196,7 @@
   // Un corte automático al mes, la primera vez que se abre el sistema estratégico ese mes
   let autoHecho = false;
   S.onShowExtra = (S.onShowExtra || []).concat([() => {
-    if (autoHecho) return; autoHecho = true;
+    if (autoHecho || (A.vistaGrupo && A.vistaGrupo.activa())) return; autoHecho = true;
     setTimeout(() => { try { const E = S.state.evolucion; const ult = (E.cortes || []).slice(-1)[0]; const mes = new Date().toISOString().slice(0, 7); if (!ult || ult.fecha.slice(0, 7) !== mes) S.corteDiagnostico('Corte automático de ' + new Date().toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })); } catch (e) { console.error(e); } }, 1500);
   }]);
   let sel = { desde: null, hasta: null };

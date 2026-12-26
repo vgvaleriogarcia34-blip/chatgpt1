@@ -53,7 +53,7 @@
       ctx = ctx || {}; const ficha = ctx.ficha || {};
       let s = sim && sim.empresa ? clone(sim) : null;
       if (!s) { s = A.defaultState(); if (ficha.nombre) s.empresaNombre = ficha.nombre; }
-      S.sim = Object.assign(A.defaultState(), s);
+      S.sim = A.simCompleto ? A.simCompleto(s) : Object.assign(A.defaultState(), s);
       if (ficha.nombre && ficha.nombre !== 'Mi empresa') S.sim.empresaNombre = ficha.nombre;
       S.state = Object.assign({}, A.clone(S.defaults), clone(est) || {});
       Object.keys(S.defaults).forEach((k) => { if (S.state[k] === undefined) S.state[k] = A.clone(S.defaults[k]); });

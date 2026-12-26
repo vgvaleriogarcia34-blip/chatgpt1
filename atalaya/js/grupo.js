@@ -95,7 +95,7 @@
     Object.assign(out, { iv, agenda, nota: notaE, personasN: pe && Array.isArray(pe.personas) && pe.personas.length ? pe.personas.length : null });
     out.c = A.cifras ? A.cifras.desdeSim(sim, e, { personas: out.personasN }) : null;
     if (!out.ok) return out;
-    const s = Object.assign(A.defaultState(), sim);
+    const s = A.simCompleto(sim);
     let r = null; try { r = A.analyze(s, A.scenarioMods(s, s.escenario || 'base')); } catch (x) { r = null; }
     const c = out.c && !out.c.sinDatos ? out.c : null, v = (k, alt) => (c && c[k] != null ? c[k] : alt), b = A.cifras.deEmpresa(s, e, out.personasN, out.c);
     // Cifras de la fuente única: las del último año de la empresa (no la previsión del primer año del simulador)

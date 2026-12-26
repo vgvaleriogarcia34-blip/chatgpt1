@@ -174,7 +174,7 @@
     };
     const rp = $('[data-rep]', box); if (rp) rp.onclick = () => S.report360(S.mod(id));
   }
-  S.onShowExtra = (S.onShowExtra || []).concat([(id) => { if (D(id)) panel(id); }]);
+  S.onShowExtra = (S.onShowExtra || []).concat([(id) => { if (D(id) && !(A.vistaGrupo && A.vistaGrupo.activa())) panel(id); }]); // las preguntas y los objetivos de cada área son de cada sociedad
 
   /* ---------- Informe 360 ----------
      Dossier del área: resumen ejecutivo (la conclusión primero), situación y diagnóstico, prácticas de gestión,

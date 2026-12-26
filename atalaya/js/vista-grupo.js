@@ -5,10 +5,16 @@
    REGLAS de unión, una por módulo:
    · Listas (productos, ventas en camino, proveedores, áreas, puestos del organigrama, personas…): seguidas, cada fila con su
      sociedad. Al guardar, lo cambiado o borrado vuelve a su sociedad y lo nuevo va a la cabecera del grupo.
+   · Plan de empresa: objetivos, objetivos de área, acciones, líneas y cifras declaradas, seguidos y cada uno en su sociedad;
+     la misión, la visión, la propuesta, los valores, el DAFO y el CAME son los de la cabecera.
+   · Mesa de trabajo: tareas, repetitivas, metas, semana, reuniones y delegaciones, seguidas; lo que nace de una acción del
+     plan de una sociedad se guarda en la mesa de esa sociedad.
    · Ventas al propio grupo (fila con «intragrupo»): cuentan en la sociedad y no en el grupo.
    · Simulador: importes sumados, menos las eliminaciones de Grupo empresarial (las mismas cifras que su consolidado); días de
      cobro, existencias y pago ponderados por ventas. Es de consulta: se puede simular, no se guarda.
-   · Lo que no se puede sumar (impuestos, valoración, tesorería semanal, plan…): no tiene regla y se pide elegir sociedad.
+   · Lo que no se puede juntar (cuadro de mando, tesorería, presupuesto, cobros, tiempos, impuestos, valoración…): una fila por
+     sociedad, con la suma solo donde sumar es correcto (js/strategy/por-sociedad.js). El tablero general y el libro, igual.
+   · Lo demás (auditoría integral, Rumbo, origen de datos…) pide elegir sociedad.
    Las funciones fundir, repartir y aplicar no usan el navegador (pruebas/vista-grupo.test.mjs). */
 (function (raiz) {
   const ID = 'todo-el-grupo';
@@ -18,22 +24,27 @@
   const LISTAS = {
     estrategia: [
       { r: 'comercial.clientes', fuera: ['mc'] }, { r: 'comercial.productos', fuera: ['mc', 'ventas'] }, { r: 'comercial.oportunidades' }, { r: 'comercial.canales' }, { r: 'comercial.zonas' },
-      { r: 'compras.proveedores' }, { r: 'personas.areas' }, { r: 'personas.organigrama.nodos', ids: true }
+      { r: 'compras.proveedores' }, { r: 'personas.areas' }, { r: 'personas.organigrama.nodos', ids: true },
+      { r: 'plan.objetivos', ids: true }, { r: 'plan.areas' }, { r: 'plan.acciones', ids: true }, { r: 'plan.lineas', ids: true }, { r: 'plan.declaradas', ids: true },
+      { r: 'plan.valores', cab: true }, { r: 'plan.came', cab: true }, { r: 'plan.dafoItems.d', cab: true }, { r: 'plan.dafoItems.a', cab: true }, { r: 'plan.dafoItems.f', cab: true }, { r: 'plan.dafoItems.o', cab: true }
     ],
+    agenda: ['tareas', 'repetitivas', 'metas', 'semana', 'reuniones', 'delegaciones'].map((r) => ({ r, ids: true })),
     personas: [{ r: 'personas', ids: true }, { r: 'puestos', ids: true }, { r: 'equipos', ids: true }]
   };
+  // Datos sueltos que son los de la cabecera: se ven en el grupo y, si se cambian, se guardan en ella
+  const DE_CABECERA = { estrategia: ['plan.mision', 'plan.vision', 'plan.propuesta'], agenda: ['logros'], personas: [] };
+  const MODS_EST = ['comercial', 'compras', 'personas', 'plan'];
   // Lo que cada pantalla guarda para sí (pestaña abierta, año elegido): en el grupo se usa y no se guarda, sin aviso
-  const DE_VISTA = ['vistaABC', 'anoProd', 'internas', '__vacio', 'firma'];
+  const DE_VISTA = ['vistaABC', 'anoProd', 'internas', '__vacio', 'firma', 'descartadas', 'v'];
   // Módulos del sistema estratégico que se ven en grupo; los demás piden elegir sociedad, con su motivo
-  const MODULOS = ['ventas', 'margen', 'comercial', 'marketing', 'expansion', 'compras', 'personas'];
+  const MODULOS = ['ventas', 'margen', 'comercial', 'marketing', 'expansion', 'compras', 'personas', 'plan'];
   const MOTIVO = {
-    tablero: 'Las cifras del grupo, con las operaciones internas ya eliminadas, están en «Grupo empresarial».',
-    impuestos: 'Cada sociedad presenta sus impuestos: sumarlos daría una cifra que no existe.',
-    valoracion: 'El valor del grupo no es la suma de los valores calculados por separado.',
-    tesoreria: 'La caja de una sociedad no paga lo de otra sin un préstamo entre ellas.',
-    presupuesto: 'Cada sociedad tiene su presupuesto y su versión activa.'
+    origen: 'Los archivos se suben a la sociedad de la que son.',
+    auditoria: 'El informe habla de una empresa. El del conjunto es el informe del grupo, en «Grupo empresarial».',
+    evolucion: 'Cada sociedad tiene sus mediciones, en fechas distintas.',
+    mercado: 'Cada sociedad tiene sus clientes objetivo, sus competidores y sus señales de mercado.'
   };
-  const PIDEN = { 'intervencion.html': 'La auditoría integral', 'libro.html': 'El libro corporativo', 'rumbo.html': 'Rumbo', 'mesa.html': 'La mesa de trabajo', 'tablero.html': 'El tablero general', 'reloj.html': 'El reloj de tiempos' };
+  const PIDEN = { 'intervencion.html': 'La auditoría integral', 'rumbo.html': 'Rumbo', 'reloj.html': 'El reloj de tiempos' };
 
   const coger = (o, r) => r.split('.').reduce((a, k) => (a == null ? a : a[k]), o);
   const poner = (o, r, v) => { const p = r.split('.'), u = p.pop(); let a = o; p.forEach((k) => { if (!a[k] || typeof a[k] !== 'object') a[k] = {}; a = a[k]; }); a[u] = v; };
@@ -45,8 +56,9 @@
      partes: [{ id, nombre, v }] con el dato de cada sociedad. Devuelve el dato del grupo y la base para saber después qué ha cambiado. */
   function fundir(clave, partes, op) {
     op = op || {};
-    const datos = {}, base = { filas: {}, resto: null }, vistos = new Set(); let k = 0;
-    if (clave === 'estrategia') { datos.comercial = { ejemplo: false, clientes: [], productos: [], oportunidades: [], canales: [], zonas: [], escenariosGuardados: [], palancas: { precio: 0, volumen: 0, costeVariable: 0, fijos: 0, mix: 0 }, objetivoAnual: 0, etapas: [], internas: [] }; datos.compras = { ejemplo: false, ahorroObjetivo: 0, proveedores: [] }; datos.personas = { areas: [], organigrama: { nodos: [], trazos: [], vacio: true } }; }
+    const datos = {}, base = { filas: {}, sueltos: {}, resto: null }, vistos = new Set(), cab = op.cabecera || (partes[0] || {}).id; let k = 0;
+    if (clave === 'estrategia') { datos.comercial = { ejemplo: false, clientes: [], productos: [], oportunidades: [], canales: [], zonas: [], escenariosGuardados: [], palancas: { precio: 0, volumen: 0, costeVariable: 0, fijos: 0, mix: 0 }, objetivoAnual: 0, etapas: [], internas: [] }; datos.compras = { ejemplo: false, ahorroObjetivo: 0, proveedores: [] }; datos.personas = { areas: [], organigrama: { nodos: [], trazos: [], vacio: true } }; datos.plan = { mision: '', vision: '', propuesta: '', valores: [], dafoItems: { d: [], a: [], f: [], o: [] }, came: [], objetivos: [], areas: [], acciones: [], lineas: [], declaradas: [] }; }
+    else if (clave === 'agenda') Object.assign(datos, { v: 1, tareas: [], repetitivas: [], metas: [], semana: [], reuniones: [], delegaciones: [], descartadas: [], logros: {} });
     else if (clave === 'personas') Object.assign(datos, { v: 1, personas: [], puestos: [], equipos: [] });
     partes.forEach((p) => {
       let v = clon(p.v); if (!v) return;
@@ -55,7 +67,10 @@
       // Mismo identificador en dos sociedades (empresa creada desde plantilla): el de la segunda lleva su sociedad detrás
       const rep = new Set(); LISTAS[clave].filter((L) => L.ids).forEach((L) => (coger(v, L.r) || []).forEach((f) => { if (f && f.id != null) { if (vistos.has(f.id)) rep.add(f.id); } }));
       if (rep.size) v = cadenas(v, (s) => (rep.has(s) ? s + '~' + p.id : s));
+      if (p.id === cab) (DE_CABECERA[clave] || []).forEach((r) => { const x = coger(v, r); if (x != null) { poner(datos, r, x); base.sueltos[r] = clon(x); } });
+      if (clave === 'agenda') (v.descartadas || []).forEach((o) => { if (!datos.descartadas.includes(o)) datos.descartadas.push(o); });
       LISTAS[clave].forEach((L) => {
+        if (L.cab && p.id !== cab) return;
         const mod = L.r.split('.')[0], deEj = clave === 'estrategia' && v[mod] && v[mod].ejemplo === true;
         const l = coger(v, L.r), lo = coger(orig, L.r); if (!Array.isArray(l) || deEj) return;
         const dest = coger(datos, L.r);
@@ -73,25 +88,26 @@
       if (C) { datos.comercial.objetivoAnual += n(C.objetivoAnual); (C.etapas || []).forEach((e) => { if (!datos.comercial.etapas.includes(e)) datos.comercial.etapas.push(e); }); }
     });
     if (clave === 'estrategia') { if (!datos.comercial.etapas.length) delete datos.comercial.etapas; datos.personas.organigrama.vacio = !datos.personas.organigrama.nodos.length; }
+    (DE_CABECERA[clave] || []).forEach((r) => { if (!(r in base.sueltos)) base.sueltos[r] = clon(coger(datos, r)); });
     base.resto = resto(clave, datos);
     return { datos, base };
   }
   // Lo que no son listas, para saber si se ha tocado algo que en el grupo no se guarda
   function resto(clave, d) {
-    const o = {}; const mods = clave === 'estrategia' ? ['comercial', 'compras', 'personas'] : [''];
-    mods.forEach((m) => { const v = clon(m ? d[m] : d) || {}; LISTAS[clave].forEach((L) => { const p = L.r.split('.'); if (m) { if (p.shift() !== m) return; } let a = v; while (p.length > 1 && a) a = a[p.shift()]; if (a) delete a[p[0]]; }); DE_VISTA.forEach((x) => delete v[x]); if (v.organigrama) { delete v.organigrama.vacio; delete v.organigrama.firma; if (!Object.keys(v.organigrama).length || !(v.organigrama.trazos || []).length) delete v.organigrama; } Object.keys(v).forEach((x) => { if (v[x] === undefined) delete v[x]; }); o[m || 'todo'] = v; });
+    const o = {}; const mods = clave === 'estrategia' ? MODS_EST : [''];
+    mods.forEach((m) => { const v = clon(m ? d[m] : d) || {}; LISTAS[clave].forEach((L) => { const p = L.r.split('.'); if (m) { if (p.shift() !== m) return; } let a = v; while (p.length > 1 && a) a = a[p.shift()]; if (a) delete a[p[0]]; }); (DE_CABECERA[clave] || []).forEach((r) => { const p = r.split('.'); if (!m || p[0] === m) delete v[p.pop()]; }); if (v.dafoItems && !Object.keys(v.dafoItems).length) delete v.dafoItems; DE_VISTA.forEach((x) => delete v[x]); if (v.organigrama) { delete v.organigrama.vacio; delete v.organigrama.firma; if (!Object.keys(v.organigrama).length || !(v.organigrama.trazos || []).length) delete v.organigrama; } Object.keys(v).forEach((x) => { if (v[x] === undefined) delete v[x]; }); o[m || 'todo'] = v; });
     return JSON.stringify(o);
   }
 
   /* ---------- Vuelta: qué se ha cambiado y de quién es ----------
      Devuelve { ops: { empresa: [{ r, tipo: 'cambia' | 'quita' | 'nueva', orig, fila }] }, resto: true si se ha tocado algo que no se guarda } */
-  function repartir(clave, base, ahora, cabecera) {
+  function repartir(clave, base, ahora, cabecera, dueno) {
     const ops = {}, vivas = new Set(), mete = (e, o) => (ops[e] = ops[e] || []).push(o);
     LISTAS[clave].forEach((L) => {
       const l = coger(ahora, L.r); if (!Array.isArray(l)) return;
       l.forEach((f) => {
         const b = f && f._k != null && base.filas[f._k];
-        if (!b) { if (f) mete(cabecera, { r: L.r, tipo: 'nueva', fila: limpia(f, L, cabecera), viva: f }); return; }
+        if (!b) { if (f) { const e = (dueno && dueno(f)) || cabecera; mete(e, { r: L.r, tipo: 'nueva', fila: limpia(f, L, e), viva: f }); } return; }
         vivas.add(+f._k);
         const a = limpia(f, L, b.emp), o = limpia(b.orig, L), campos = {}; if (f._dx && a.x != null) a.x -= f._dx;
         new Set(Object.keys(a).concat(Object.keys(o))).forEach((c) => { if (!igual(a[c], o[c])) campos[c] = a[c] === undefined ? null : a[c]; });
@@ -99,6 +115,7 @@
       });
       Object.keys(base.filas).forEach((k) => { const b = base.filas[k]; if (b.r === L.r && !vivas.has(+k)) mete(b.emp, { r: L.r, tipo: 'quita', orig: b.orig, k: +k }); });
     });
+    (DE_CABECERA[clave] || []).forEach((r) => { const a = coger(ahora, r); if (a != null && !igual(a, base.sueltos[r])) mete(cabecera, { r, tipo: 'suelto', orig: base.sueltos[r], valor: clon(a) }); });
     return { ops, resto: resto(clave, ahora) !== base.resto };
   }
   /* Aplica esas operaciones sobre lo que tiene guardado la sociedad AHORA (no sobre lo que se leyó): cada fila se busca por
@@ -106,13 +123,15 @@
   function aplicar(v, ops) {
     v = clon(v) || {}; const fallidas = [];
     ops.forEach((o) => {
+      if (o.tipo === 'suelto') { const x = coger(v, o.r); if (x == null || igual(x, o.orig) || igual(x, o.valor)) poner(v, o.r, clon(o.valor)); else fallidas.push(o); return; }
       let l = coger(v, o.r); if (!Array.isArray(l)) { l = []; poner(v, o.r, l); }
       const m = o.r.split('.')[0]; if (v[m] && v[m].ejemplo === true) { v[m].ejemplo = false; l.length = 0; }
       if (o.tipo === 'nueva') { l.push(o.fila); if (o.r === 'personas.organigrama.nodos') delete v.personas.organigrama.vacio; return; }
       let i = l.findIndex((f) => igual(f, o.orig)); const id = o.orig.id != null ? 'id' : o.orig.ref != null ? 'ref' : null;
       if (i < 0 && id && o.tipo === 'cambia') { i = l.findIndex((f) => f && f[id] === o.orig[id]); if (i >= 0 && Object.keys(o.campos).some((c) => !igual(l[i][c], o.orig[c]) && !igual(l[i][c], o.campos[c]))) i = -1; }
       if (i < 0) { fallidas.push(o); return; }
-      if (o.tipo === 'quita') l.splice(i, 1); else l[i] = Object.assign({}, l[i], o.campos);
+      // Una tarea quitada de la mesa queda descartada en su sociedad: no vuelve sola
+      if (o.tipo === 'quita') { l.splice(i, 1); if (o.r === 'tareas' && o.orig.oid) v.descartadas = (v.descartadas || []).concat([o.orig.oid]).slice(-500); } else l[i] = Object.assign({}, l[i], o.campos);
       o.ya = o.tipo === 'cambia' ? clon(l[i]) : null;
     });
     return { valor: v, fallidas };
@@ -164,16 +183,22 @@
       return sumarSim(partes, g && g.elim, A.simVacio('Todo el grupo'));
     }
     // Lo que queda del ejemplo en una sociedad que aún lo permite no entra en el grupo
-    const S = A.strat, limpiar = clave === 'estrategia' && S && S.quitarEjemplo ? (v) => { ['comercial', 'compras', 'personas'].forEach((k) => { if (v[k]) v[k] = S.quitarEjemplo(k, v[k]) || v[k]; }); return v; } : null;
-    const r = fundir(clave, partes, { limpiar }); BASE[clave] = r.base; return r.datos;
+    const S = A.strat, limpiar = clave === 'estrategia' && S && S.quitarEjemplo ? (v) => { MODS_EST.forEach((k) => { if (v[k]) v[k] = S.quitarEjemplo(k, v[k]) || v[k]; }); return v; } : null;
+    const r = fundir(clave, partes, { limpiar, cabecera: (V.cabecera() || {}).id }); BASE[clave] = r.base; return r.datos;
+  };
+  // De qué sociedad es una fila nueva de la mesa: la de la acción o el objetivo del plan del que nace, o la de su meta
+  const duenoDe = (f) => {
+    const oid = f.oid || f.objetivoId || '', m = /^estrategia:(?:plan|objetivo-plan):(.+)$/.exec(oid), E = BASE.estrategia, G = BASE.agenda, busca = (B, rs, id) => { if (!B || !id) return null; const x = Object.values(B.filas).find((b) => rs.includes(b.r) && b.orig && (b.orig.id === id || b.orig.id + '~' + b.emp === id)); return x ? x.emp : null; };
+    return (m && busca(E, ['plan.acciones', 'plan.objetivos'], m[1])) || busca(G, ['metas'], f.metaId) || null;
   };
   V.guardar = (clave, obj) => {
     if (clave === 'simulador' || !LISTAS[clave] || !obj || !BASE[clave]) return Promise.resolve();
-    const base = BASE[clave], cab = V.cabecera(), { ops, resto: otro } = repartir(clave, base, obj, cab.id);
-    if (otro && Date.now() - avisado > 15000) { avisado = Date.now(); avisa('Eso no se guarda en la vista de grupo: solo las filas de las tablas, cada una en su sociedad. Para cambiarlo, elija la sociedad arriba.'); }
+    const base = BASE[clave], cab = V.cabecera(), { ops, resto: otro } = repartir(clave, base, obj, cab.id, clave === 'agenda' ? duenoDe : null), nuevas = {};
+    if (otro && Date.now() - avisado > 15000) { avisado = Date.now(); avisa('Eso no se guarda en la vista de grupo: solo las filas de las tablas, cada una en su sociedad, y los textos de la cabecera. Para cambiarlo, elija la sociedad arriba.'); }
     const nom = (id) => V.nombre(V.sociedades().find((e) => e.id === id) || cab);
     // Las filas nuevas quedan marcadas ya, para que el siguiente guardado no las duplique
-    Object.entries(ops).forEach(([emp, l]) => l.forEach((o) => { if (o.tipo === 'nueva') { const k = Math.max(0, ...Object.keys(base.filas).map(Number)) + 1; base.filas[k] = { emp, r: o.r, orig: clon(o.fila) }; Object.assign(o.viva, { _emp: emp, _soc: nom(emp), _k: k }); delete o.viva; avisa(`La fila nueva se ha guardado en ${nom(emp)}, la cabecera del grupo.`); } else if (o.tipo === 'quita') delete base.filas[o.k]; else { base.filas[o.k] = Object.assign({}, base.filas[o.k], { orig: Object.assign({}, base.filas[o.k].orig, o.campos) }); } }));
+    Object.entries(ops).forEach(([emp, l]) => l.forEach((o) => { if (o.tipo === 'nueva') { const k = Math.max(0, ...Object.keys(base.filas).map(Number)) + 1; base.filas[k] = { emp, r: o.r, orig: clon(o.fila) }; Object.assign(o.viva, { _emp: emp, _soc: nom(emp), _k: k }); delete o.viva; nuevas[emp] = (nuevas[emp] || 0) + 1; } else if (o.tipo === 'suelto') base.sueltos[o.r] = clon(o.valor); else if (o.tipo === 'quita') delete base.filas[o.k]; else { base.filas[o.k] = Object.assign({}, base.filas[o.k], { orig: Object.assign({}, base.filas[o.k].orig, o.campos) }); } }));
+    Object.entries(nuevas).forEach(([emp, k]) => avisa(`${k > 1 ? k + ' filas nuevas se han guardado' : 'La fila nueva se ha guardado'} en ${nom(emp)}${emp === cab.id ? ', la cabecera del grupo' : ''}.`));
     cola = cola.catch(() => {}).then(async () => {
       for (const [emp, l] of Object.entries(ops)) {
         let v; try { v = await P().loadDataOf(clave, emp, { estricto: true }); } catch (x) { avisa(`No se ha podido guardar en ${nom(emp)}: no hay respuesta del servidor. Vuelva a cargar la página y repita el cambio.`, 20000); continue; }
@@ -193,22 +218,69 @@
       <p class="small" style="margin:0"><a href="grupo.html#consolidado">Ver las cifras del grupo en «Grupo empresarial»</a></p></section>`;
     host.querySelectorAll('[data-vgir]').forEach((b) => { b.onclick = () => V.irA(b.dataset.vgir); });
   };
+  /* Una fila por sociedad. cols: [{ l, v: (x) => número o null, f: formato, suma: true | false, html }]. La suma solo lleva las
+     columnas que se pueden sumar, y dice de cuántas sociedades es si a alguna le falta el dato. */
+  V.tabla = (X, cols, op) => {
+    op = op || {}; const vacio = (v) => v == null || v === '' || (typeof v === 'number' && !isFinite(v)), vals = X.map((x) => cols.map((c) => c.v(x))), hay = cols.some((c) => c.suma);
+    const cel = (c, v, x) => { const h = vacio(v) ? '<span class="muted">—</span>' : c.html ? v : esc(c.f ? c.f(v) : v), st = x && c.st && !vacio(v) ? c.st(x) : null; return `<td${c.izq ? ' class="izq"' : ''}>${st ? `<i class="dotc ${st}" role="img" aria-label="${{ ok: 'Verde', warn: 'Ámbar', stop: 'Rojo' }[st]}"></i> ` : ''}${h}</td>`; };
+    const pie = (t, l, cls) => `<tr class="vg-suma ${cls || ''}"><td class="izq"><b>${t}</b></td>${cols.map((c, i) => (l[i] == null ? '<td></td>' : `<td><b>${esc(c.f ? c.f(l[i]) : l[i])}</b></td>`)).join('')}<td></td></tr>`;
+    const suma = cols.map((c, i) => { if (!c.suma) return null; const l = vals.map((v) => v[i]).filter((v) => !vacio(v)); return l.length ? l.reduce((a, b) => a + b, 0) : null; }), faltan = X.filter((x, j) => cols.every((c, i) => !c.suma || vacio(vals[j][i]))).length;
+    return `<div class="table-wrap"><table class="vg-tab"><thead><tr><th class="izq">Sociedad</th>${cols.map((c) => `<th${c.izq ? ' class="izq"' : ''}>${esc(c.l)}</th>`).join('')}<th></th></tr></thead><tbody>
+      ${X.map((x, j) => `<tr><td class="izq"><b>${esc(x.nombre)}</b></td>${cols.map((c, i) => cel(c, vals[j][i], x)).join('')}<td><button class="btn ghost small" type="button" data-vgir="${esc(x.e.id)}">Abrir</button></td></tr>`).join('')}
+      ${hay && suma.some((v) => v != null) ? pie(op.suma || 'Suma', suma) + (op.pies || []).map((p) => pie(p.t, p.l(suma), p.cls)).join('') : ''}</tbody></table></div>${hay && faltan ? `<p class="small muted" style="margin:6px 0 0">${faltan === 1 ? 'Una sociedad no tiene datos y no está' : faltan + ' sociedades no tienen datos y no están'} en la suma.</p>` : ''}`;
+  };
+  V.atar = (host) => host.querySelectorAll('[data-vgir]').forEach((b) => { b.onclick = () => V.irA(b.dataset.vgir); });
+  /* Cifras de cada sociedad y del grupo: las mismas del consolidado (A.cifras.deEmpresa y las eliminaciones de Grupo empresarial) */
+  V.cifras = async () => {
+    const L = V.sociedades(), g = await P().loadDataOf('grupo', 'principal', { estricto: true }), el = (g && g.elim) || {};
+    const X = await Promise.all(L.map(async (e) => { const [sim, pe] = await Promise.all([P().loadDataOf('simulador', e.id, { estricto: true }), P().puede('personas') ? P().loadDataOf('personas', e.id, { estricto: true }) : null]); const c0 = sim && sim.empresa ? A.cifras.desdeSim(sim, e) : null, c = c0 ? A.cifras.deEmpresa(sim, e, pe && pe.personas && pe.personas.length ? pe.personas.length : null) : null; const x = { e, nombre: V.nombre(e), sim, c }; if (c) ['ventas', 'ebitda', 'caja', 'deuda'].forEach((k) => { if (c0[k] == null && !c[k]) c[k] = null; }); return x; }));
+    return { X, el };
+  };
+  const cols4 = () => { const f = A.cifras.eur, C = [['Ventas', 'ventas'], ['Beneficio del negocio (EBITDA)', 'ebitda'], ['Caja', 'caja'], ['Deuda', 'deuda']]; return C.map(([l, k]) => ({ l, f, suma: true, v: (x) => (x.c ? x.c[k] : null) })); };
+  V.tablaCifras = (X, el, mas) => {
+    const q = [n(el.ventas), n(el.margen), 0, n(el.prestamos)], hayE = q.some(Boolean), cs = cols4().concat(mas || []);
+    return V.tabla(X, cs, { pies: hayE ? [{ t: 'Operaciones entre sociedades', l: (s) => s.map((v, i) => (i < 4 && q[i] ? -q[i] : null)) }, { t: 'Todo el grupo', cls: 'tot', l: (s) => s.map((v, i) => (i < 4 && v != null ? v - q[i] : null)) }] : [] }) + (hayE ? '' : '<p class="small muted" style="margin:6px 0 0">Suma sin descontar operaciones entre sociedades: no hay ninguna apuntada en <a href="grupo.html#operaciones">Grupo empresarial</a>. Si se venden o se prestan entre ellas, la cifra del grupo es menor.</p>');
+  };
+  /* Tablero general del grupo: cada sociedad con sus cifras, su nota y lo primero que toca, con la liquidez por delante */
+  async function tableroGrupo(m) {
+    m.innerHTML = '<p class="muted">Leyendo las sociedades…</p>';
+    const { X, el } = await V.cifras(), R = A.prioridad ? A.prioridad.CAPAS.map((c) => c.id) : [], gr = { stop: 0, warn: 1 };
+    for (const x of X) { try { x.nota = await A.nota.calcularDe(x.e.id); } catch (err) { x.nota = null; } x.pend = x.nota ? Object.entries(x.nota.mundos).flatMap(([k, w]) => (w.puntos || []).filter((p) => p.st in gr).map((p) => Object.assign({ capa: A.prioridad ? A.prioridad.capaDe(p, k) : '' }, p))).filter((p) => p.capa !== 'datos').sort((a, b) => gr[a.st] - gr[b.st] || R.indexOf(a.capa) - R.indexOf(b.capa) || n(b.peso) - n(a.peso)) : []; }
+    const conCuentas = (x) => !!(x.c && x.c.ventas > 0);
+    const coma = (v) => String(v.toFixed(1)).replace('.', ',') + '/10';
+    m.innerHTML = `<section class="glass pad stack"><div class="eyebrow">Tablero general · todo el grupo</div><h1 class="tb-h1" style="margin:0">Todo el grupo, <em>sociedad a sociedad</em></h1>
+        ${V.tablaCifras(X, el, [{ l: 'Nota', f: coma, v: (x) => (x.nota && conCuentas(x) ? x.nota.global : null), st: (x) => (x.nota.global >= 7 ? 'ok' : x.nota.global >= 5 ? 'warn' : 'stop') }, { l: 'Puntos en rojo', v: (x) => (x.nota && conCuentas(x) ? x.pend.filter((p) => p.st === 'stop').length : null) }])}
+        <p class="small muted" style="margin:0">Cada nota es de su sociedad y solo cuenta lo que esa sociedad tiene cargado; sin ventas en sus cuentas no se enseña: el grupo no tiene una nota media, porque taparía a la que va mal.</p></section>
+      <section class="glass pad stack mt"><div class="eyebrow">Lo primero en cada sociedad</div><div class="vg-prim">${X.map((x) => `<article><b>${esc(x.nombre)}</b>${x.pend.length ? `<ol>${x.pend.slice(0, 3).map((p) => `<li><i class="dotc ${p.st}"></i> ${esc(String(p.t).replace(/<[^>]+>/g, ''))}${p.d && !/^Toque /.test(p.d) ? `<small>${esc(String(p.d).replace(/<[^>]+>/g, ''))}</small>` : ''}</li>`).join('')}</ol>` : conCuentas(x) ? '<p class="small muted">Sin puntos en rojo ni en ámbar con los datos que tiene cargados.</p>' : '<p class="small muted">Sus cuentas no tienen ventas: con eso no se puede valorar. Que no salga nada en rojo no quiere decir que esté bien.</p>'}<button class="btn ghost small" type="button" data-vgir="${esc(x.e.id)}">Abrir su tablero</button></article>`).join('')}</div>
+        <p class="small muted" style="margin:0">Orden: primero la liquidez, después la rentabilidad y al final el crecimiento. Los riesgos societarios, fiscales y de solvencia de cada sociedad están en el <a href="mapa.html">mapa societario</a>.</p></section>`;
+    V.atar(m);
+  }
+  async function libroGrupo(m) {
+    m.innerHTML = '<p class="muted">Leyendo los libros…</p>';
+    const X = await Promise.all(V.sociedades().map(async (e) => { const l = await P().loadDataOf('libro', e.id, { estricto: true }); return { e, nombre: V.nombre(e), caps: (l && l.caps) || [] }; })), fe = (x) => x.caps.map((c) => c.fecha).filter(Boolean).sort().pop();
+    m.innerHTML = `<section class="glass pad stack"><div class="eyebrow">Libro corporativo · todo el grupo</div><h1 class="tb-h1" style="margin:0">Un libro <em>por sociedad</em></h1><p class="small" style="margin:0">Cada libro reúne los informes de su sociedad. El del conjunto es el informe del grupo: consolidado, comparativa, riesgos y objetivos. <a href="grupo.html#consolidado">Ir a Grupo empresarial</a></p>
+      ${V.tabla(X, [{ l: 'Capítulos', suma: true, v: (x) => x.caps.length }, { l: 'Incluidos en el libro', suma: true, v: (x) => x.caps.filter((c) => c.incl).length }, { l: 'Último informe', v: (x) => (fe(x) ? new Date(fe(x)).toLocaleDateString('es-ES') : null) }])}</section>`;
+    V.atar(m);
+  }
+  const PROPIAS = { 'tablero.html': tableroGrupo, 'libro.html': libroGrupo };
+  V.sinLeer = () => { const m = document.createElement('main'); m.className = 'wrap vg-pide'; m.innerHTML = '<section class="glass pad stack vg-elige"><h3 style="margin:0">No se han podido leer las sociedades del grupo</h3><p class="small" style="margin:0">Compruebe la conexión. No se ha cambiado nada.</p><button class="btn solid" type="button">Volver a intentarlo</button></section>'; m.querySelector('button').onclick = () => location.reload(); const b = barra(); if (b) { Array.from(b.parentNode.children).forEach((x) => { if (x !== b && !/^(SCRIPT|STYLE|LINK|TEMPLATE)$/.test(x.tagName)) x.hidden = true; }); b.after(m); } else document.body.prepend(m); };
   V.pedirModulo = (host, m) => V.pedir(host, m.nombre, MOTIVO[m.id]);
   const pagina = () => (location.pathname.split('/').pop() || 'index.html').toLowerCase();
   const barra = () => document.querySelector('.topbar, .pt-top');
   // Al entrar en un mundo con la vista de grupo: los que no se pueden sumar piden la sociedad; los demás llevan su franja
   V.entrar = async () => {
     const pg = pagina(), b = barra();
-    if (PIDEN[pg]) {
+    if (PIDEN[pg] || PROPIAS[pg]) {
       P().mountAccount(document.getElementById('account'));
       const m = document.createElement('main'); m.className = 'wrap vg-pide';
       if (b) { Array.from(b.parentNode.children).forEach((x) => { if (x !== b && !/^(SCRIPT|STYLE|LINK|TEMPLATE)$/.test(x.tagName)) x.hidden = true; }); b.after(m); } else document.body.prepend(m);
-      V.pedir(m, PIDEN[pg]); return false;
+      if (PROPIAS[pg]) PROPIAS[pg](m).catch((e) => { console.error(e); m.innerHTML = '<p class="alert stop">No se ha podido leer alguna de las sociedades. Vuelva a cargar la página.</p>'; }); else V.pedir(m, PIDEN[pg]);
+      return false;
     }
-    if (/^(app|estrategia|personas)\.html$/.test(pg) && b && !document.querySelector('.vg-franja')) {
-      const t = pg === 'app.html' ? 'Suma de las sociedades menos las operaciones internas. Puede simular; no se guarda. Las cifras se cambian en cada sociedad.' : 'Cada fila dice de qué sociedad es y se guarda en la suya. Lo demás es de consulta.';
+    if (/^(app|estrategia|personas|mesa)\.html$/.test(pg) && b && !document.querySelector('.vg-franja')) {
+      const t = pg === 'app.html' ? 'Suma de las sociedades menos las operaciones internas. Puede simular; no se guarda. Las cifras se cambian en cada sociedad.' : pg === 'mesa.html' ? 'Cada tarea dice de qué sociedad es y se guarda en la suya; las que apunte aquí, en la cabecera.' : 'Las filas que se cambian se guardan en su sociedad; los resúmenes por sociedad son de consulta.';
       const f = document.createElement('div'); f.className = 'vg-franja small'; f.setAttribute('role', 'note'); f.innerHTML = `<b>Todo el grupo · ${V.sociedades().length} sociedades.</b> ${t}`;
-      const panel = document.getElementById('stPanel') || document.getElementById('pePanel'); if (panel) panel.before(f); else { f.classList.add('alta'); document.querySelector('main').prepend(f); }
+      const panel = document.getElementById('stPanel') || document.getElementById('pePanel') || document.getElementById('msPanel'); if (panel) panel.before(f); else { f.classList.add('alta'); document.querySelector('main').prepend(f); }
     }
     return true;
   };

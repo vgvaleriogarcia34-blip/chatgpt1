@@ -1642,4 +1642,7 @@ dialog.pd-dlg { width: min(760px, calc(100% - 32px)); padding: 24px; border: 1px
 .vg-elige { max-width: 760px; }
 .vg-ano { gap: 12px; align-items: center; margin: 4px 0 10px; }
 @media (max-width: 760px) { .vg-btn { padding: 0 9px; } .emp-vg .emp-btn { max-width: 110px; } }
+.vg-tab { width: 100%; } .vg-tab th, .vg-tab td { text-align: right; } .vg-tab .izq { text-align: left; white-space: normal; font-family: var(--font-body); } .vg-tab th { white-space: normal; }
+.vg-tab td.izq { min-width: 130px; } .vg-tab .vg-suma td { border-top: 1px solid var(--line-strong); } .vg-tab .vg-suma.tot td { background: var(--panel-solid); }
+.vg-prim { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; } .vg-prim article { border: 1px solid var(--line); border-radius: 10px; padding: 14px; } .vg-prim ol { margin: 8px 0; padding: 0; list-style: none; } .vg-prim li { margin: 6px 0; } .vg-prim li small { display: block; color: var(--muted); padding-left: 14px; }
 @media print { .vg-franja, .vg-btn { display: none; } }

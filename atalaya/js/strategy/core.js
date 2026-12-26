@@ -266,7 +266,7 @@
     S._vacio = !S.conDatos(m);
     // Vista de grupo: un módulo sin regla para juntar sociedades pide elegir una, no enseña una suma equivocada
     const vg = A.vistaGrupo && !S.sinPagina && A.vistaGrupo.activa() ? A.vistaGrupo : null, pide = !!(vg && !vg.MODULOS.includes(id));
-    if (pide) { vg.pedirModulo(panel, m); S._vacio = false; } else try { m.render(panel); } catch (e) { panel.innerHTML = `<div class="alert stop">No se pudo mostrar este módulo: ${esc(e.message)}</div>`; console.error(e); }
+    if (pide) { S._vacio = false; if (S.porSociedad && S.porSociedad.hay(id)) S.porSociedad.pintar(panel, m); else vg.pedirModulo(panel, m); } else try { m.render(panel); } catch (e) { panel.innerHTML = `<div class="alert stop">No se pudo mostrar este módulo: ${esc(e.message)}</div>`; console.error(e); }
     const vacio = S._vacio; S._vacio = false;
     // Cada módulo puede generar su informe
     // Cabecera del módulo: área, nombre con volumen, la pregunta que responde y sus informes
@@ -274,7 +274,7 @@
     if (A.informe && !panel.querySelector('.alert.stop') && !(m.portada && panel.querySelector('.hm-hero'))) {
       const D = A.C360 && A.C360[id];
       const r360 = D && S.report360;
-      panel.insertAdjacentHTML('afterbegin', `<div class="st-repbar st-head"><div class="st-hd"><span class="st-kick">${esc(S.grupoN(m.grupo))}</span><h2 class="st-title">${A.tituloCalado ? A.tituloCalado(m.nombre) : esc(m.nombre)}</h2>${D && D.pregunta ? `<p class="st-q">${esc(D.pregunta)}</p>` : ''}</div><span class="spacer"></span>${id === 'auditoria' && S.auditReport ? '<button class="btn" id="stAudit">Informe de auditoría</button>' : ''}${id !== 'origen' ? `<button class="btn ${r360 ? 'solid' : ''}" id="stReport">${r360 ? 'Informe 360' : 'Generar informe'}</button>` : ''}</div>`);
+      panel.insertAdjacentHTML('afterbegin', `<div class="st-repbar st-head"><div class="st-hd"><span class="st-kick">${esc(S.grupoN(m.grupo))}</span><h2 class="st-title">${A.tituloCalado ? A.tituloCalado(m.nombre) : esc(m.nombre)}</h2>${D && D.pregunta ? `<p class="st-q">${esc(D.pregunta)}</p>` : ''}</div><span class="spacer"></span>${id === 'auditoria' && !pide && S.auditReport ? '<button class="btn" id="stAudit">Informe de auditoría</button>' : ''}${id !== 'origen' && !pide ? `<button class="btn ${r360 ? 'solid' : ''}" id="stReport">${r360 ? 'Informe 360' : 'Generar informe'}</button>` : ''}</div>`);
       const rb = $('#stReport', panel); if (rb) rb.onclick = () => (r360 ? S.report360(m) : S.moduleReport(m));
       const ab = $('#stAudit', panel); if (ab) ab.onclick = () => S.auditReport();
     }
@@ -1052,9 +1052,11 @@
      ids: un módulo, una lista o null (todo el sistema estratégico). Sin motor de notas, los semáforos que se pasen. */
   S.notaRes = (ids) => (A.nota && A.nota.modulos ? A.nota.modulos(ids) : null);
   S.notaN = (ids, tiles) => { if (A.nota && A.nota.modulos) { const r = S.notaRes(ids); return r ? r.n100 : null; } const l = (tiles || []).filter((t) => t.st); return l.length ? Math.round(l.reduce((a, t) => a + (t.st === 'ok' ? 100 : t.st === 'warn' ? 50 : 0), 0) / l.length) : null; };
-  S.allKpis = () => S.modules.filter((m) => m.kpis).flatMap((m) => { try { return m.kpis().map((k) => Object.assign({ mod: m.id, area: m.nombre }, k)); } catch (e) { return []; } });
-  S.allRisks = () => S.modules.filter((m) => m.risks).flatMap((m) => { try { return m.risks().map((r) => Object.assign({ fuente: m.nombre, mod: m.id }, r)); } catch (e) { return []; } }).sort((a, b) => b.nivel - a.nivel);
-  S.allFindings = () => S.modules.filter((m) => m.findings).flatMap((m) => { try { return m.findings().map((f) => Object.assign({ area: m.nombre, mod: m.id }, f)); } catch (e) { return []; } });
+  // En la vista de grupo solo hablan los módulos que se pueden juntar: los demás calcularían sobre una mezcla
+  const delGrupo = (m) => S.sinPagina || S._porSoc || !(A.vistaGrupo && A.vistaGrupo.activa()) || A.vistaGrupo.MODULOS.includes(m.id);
+  S.allKpis = () => S.modules.filter((m) => m.kpis && delGrupo(m)).flatMap((m) => { try { return m.kpis().map((k) => Object.assign({ mod: m.id, area: m.nombre }, k)); } catch (e) { return []; } });
+  S.allRisks = () => S.modules.filter((m) => m.risks && delGrupo(m)).flatMap((m) => { try { return m.risks().map((r) => Object.assign({ fuente: m.nombre, mod: m.id }, r)); } catch (e) { return []; } }).sort((a, b) => b.nivel - a.nivel);
+  S.allFindings = () => S.modules.filter((m) => m.findings && delGrupo(m)).flatMap((m) => { try { return m.findings().map((f) => Object.assign({ area: m.nombre, mod: m.id }, f)); } catch (e) { return []; } });
 
   S.register({
     id: 'tablero', nombre: 'Cuadro de mando', grupo: 'Visión', portada: true,
@@ -1231,7 +1233,7 @@
       const remoteSim = await P.loadData('simulador'); if (remoteSim && remoteSim.empresa) S.sim = remoteSim;
     }
     if (!S.sim || !S.sim.empresa) { S.sim = A.defaultState(); const ea = P && P.empresas && P.empresas.activa(); if (ea) S.sim.empresaNombre = ea.nombre; }
-    S.sim = Object.assign(A.defaultState(), S.sim);
+    S.sim = A.simCompleto ? A.simCompleto(S.sim) : Object.assign(A.defaultState(), S.sim);
     // El nombre de la empresa sale de su ficha (mapa de empresas o menú de la cuenta)
     const fichaA = P && P.empresas && P.empresas.activa();
     if (fichaA && fichaA.nombre && fichaA.nombre !== 'Mi empresa') S.sim.empresaNombre = fichaA.nombre;
@@ -1243,7 +1245,7 @@
     if (S.real()) S.aDatosReales();
     buildTabs();
     const h = location.hash.replace('#', '');
-    show(S.mod(h) ? h : A.vistaGrupo && A.vistaGrupo.activa() ? 'ventas' : 'tablero');
+    show(S.mod(h) ? h : 'tablero');
     // Atrás y adelante del navegador: se vuelve al módulo de esa entrada sin añadir otra
     const alVolver = () => { const k = location.hash.replace('#', '') || 'tablero'; if (S.mod(k) && k !== current) { S._volviendo = true; try { show(k); } finally { S._volviendo = false; } } };
     addEventListener('hashchange', alVolver); addEventListener('popstate', alVolver);

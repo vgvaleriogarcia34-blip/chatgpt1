@@ -21,7 +21,7 @@
   /* sim: estado del simulador · o: { multiplo, wacc (%), g (%), pesoMult (%), ajustes: { dueno, concentracion, cuentas, crecimiento }, noOperativos, contingencias } */
   A.valorar = function (sim, o) {
     o = o || {};
-    const s = Object.assign(A.defaultState(), sim);
+    const s = A.simCompleto ? A.simCompleto(sim) : Object.assign(A.defaultState(), sim);
     const r = A.analyze(s, A.scenarioMods(s, s.escenario || 'base'));
     const em = s.empresa, an = r.tamano.antes;
     // El EBITDA de hoy es el de las cifras clave de la empresa (ventas × margen − personal − fijos, js/cifras.js), no el del
