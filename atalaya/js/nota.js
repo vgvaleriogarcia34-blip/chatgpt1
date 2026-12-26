@@ -193,7 +193,7 @@
     if (memoCache[id]) return memoCache[id];
     let c = lsGet(lsDe('atalaya.nota.v1', id)) || {};
     const Pl = P();
-    if (Pl && (Pl.loadDataOf || Pl.loadData)) { try { const r = id === actId() ? await Pl.loadData('nota') : await Pl.loadDataOf('nota', id); if (r && typeof r === 'object') { const series = [c._rumbo, r._rumbo].filter((x) => x && Array.isArray(x.serie)).sort((x, y) => (x.fecha < y.fecha ? -1 : 1)); Object.keys(r).forEach((k) => { if (!c[k] || (r[k] && r[k].fecha > c[k].fecha)) c[k] = r[k]; }); if (series.length > 1) c._rumbo = { fecha: series[1].fecha, serie: series[0].serie.concat(series[1].serie) }; } } catch (e) { /* local */ } } // las mediciones de dos equipos se suman (rumbo-core deja una por semana)
+    if (Pl && (Pl.loadDataOf || Pl.loadData)) { try { const r = id === actId() ? await Pl.loadData('nota') : await Pl.loadDataOf('nota', id); if (r && typeof r === 'object') { const eco0 = r._eco, ecoL = c._eco; const series = [c._rumbo, r._rumbo].filter((x) => x && Array.isArray(x.serie)).sort((x, y) => (x.fecha < y.fecha ? -1 : 1)); Object.keys(r).forEach((k) => { if (!c[k] || (r[k] && r[k].fecha > c[k].fecha)) c[k] = r[k]; }); const ecos = [ecoL, eco0].filter((x) => x && Array.isArray(x.serie)); if (ecos.length > 1) c._eco = { fecha: ecos[0].fecha > ecos[1].fecha ? ecos[0].fecha : ecos[1].fecha, serie: ecos[0].serie.concat(ecos[1].serie) }; if (series.length > 1) c._rumbo = { fecha: series[1].fecha, serie: series[0].serie.concat(series[1].serie) }; } } catch (e) { /* local */ } } // las mediciones de dos equipos se suman (rumbo-core deja una por semana)
     memoCache[id] = c; return c;
   };
   const guardarCache = (id, c) => {
@@ -284,6 +284,13 @@
     cache._global = { nota: r.global, fecha: r.fecha, mundos: Object.fromEntries(Object.entries(mundos).map(([k, m]) => [k, { nota: m.nota, fecha: m.fecha, rojos: m.puntos.filter((x) => x.st === 'stop').length }])) };
     // Hacia dónde va: autonomía, etapa y serie de mediciones. Si falla, la nota no se pierde
     try { r.rumbo = await rumboDe(C, cache, { sim, est, per, agenda, ficha, global: r.global, mundos, modelo, real: !!(sim && sim.ejemplo === false && !sim.sinDatos) }); if (r.rumbo.autonomia) cache._global.rumbo = { a: r.rumbo.autonomia.n100, e: r.rumbo.excelencia, etapa: r.rumbo.etapa.n, i: r.rumbo.etapa.i }; } catch (e) { console.error(e); r.rumbo = null; }
+    // Foto semanal de la nota de cada carpeta (mapa del ecosistema): con ella se sabe cuál va a mejor o a peor
+    try {
+      if (!A.ecosistema || !A.ecosistema.fotos) await C.script('js/ecosistema-core.js');
+      const EC = A.ecosistema, m = EC.fotos(r, puntuar, evalEst), h0 = hoy(), serie = EC.unir((cache._eco && cache._eco.serie) || []);
+      if (modelo) r.eco = { hoy: h0, serie: [], antes: EC.fotoEjemplo(m, h0) };
+      else { r.eco = { hoy: h0, ver: VER, serie: EC.anotar(serie, { f: h0, v: VER, m }) }; if (Object.keys(m).length) cache._eco = { fecha: new Date().toISOString(), serie: r.eco.serie }; }
+    } catch (e) { console.error(e); r.eco = null; }
     guardarCache(id, cache);
     return r;
   };
@@ -344,6 +351,7 @@
       <p class="nt-exp">Media de los mundos de su plan que tienen nota. Cada mundo puntúa sus comprobaciones: verde suma, ámbar suma la mitad y rojo no suma; lo que no tiene datos no puntúa, y un mundo sin datos propios no tiene nota. En el sistema estratégico la nota es la media de las áreas esenciales para su empresa y de las recomendadas que ha entregado: un área esencial sin documentación cuenta 0.</p>
       <div class="nt-mundos">${ks.map((k) => { const m = ultima.mundos[k]; return `<button class="nt-m ${filtro === k ? 'on' : ''} ${k === ultima.actual ? 'aqui' : ''}" data-f="${k}"><b class="${stDeNota(m.nota)}">${m.nota == null ? '—' : fmt(m.nota)}</b><span>${esc(m.n)}</span><small>${m.nota == null ? (m.fecha ? 'Sin nota' + (m.motivo ? ': ' + esc(m.motivo) : '') + ' · ' + esc(A.nota.fechaTxt(m)) : 'Sin nota: sin datos con los que calcularla') : esc(A.nota.desglose(puntuar(m.puntos))) + ' · ' + esc(A.nota.fechaTxt(m))}</small></button>`; }).join('')}</div>
       <div class="nt-k">${filtro ? 'Puntos a tratar en ' + esc(ultima.mundos[filtro].n) : 'Puntos a tratar'} · ${pl(rojos, 'en rojo', 'en rojo')}, ${ptos.length - rojos - nds} en ámbar, ${nds} sin datos</div>
+      <p class="nt-exp"><a href="tablero.html#ecosistema">Ver el mapa del ecosistema</a></p>
       <ol class="nt-list">${ptos.slice(0, 40).map((x, i) => `<li><button data-i="${i}" class="nt-p ${x.st}"><i${x.st === 'nd' ? ' style="background:var(--muted);opacity:.6"' : ''}></i><span><b>${esc(x.t)}</b>${x.d ? `<small>${esc(x.d)}</small>` : ''}<em>${esc(MUNDOS[x.mundo].n)}</em></span><span class="nt-go">→</span></button></li>`).join('') || '<li class="nt-vacio">Nada en rojo ni en ámbar.</li>'}</ol>
       ${ptos.length > 40 ? `<p class="nt-exp">Y ${ptos.length - 40} más.</p>` : ''}`;
     panel.querySelector('[data-x]').onclick = cerrar;

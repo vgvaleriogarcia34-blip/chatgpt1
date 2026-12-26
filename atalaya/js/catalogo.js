@@ -59,9 +59,9 @@
       ['patrimonio', 'Cuentas y patrimonio', [['cta', 'Cuentas', '¿Qué dicen las cuentas de cada sociedad?'], ['inm', 'Inmuebles', '¿Qué inmuebles hay y cuánto valen?'], ['movs', 'Movimientos', '¿Qué hay que hacer para proteger a la familia?'], ['trib', 'Inspección tributaria', '¿Está cada sociedad preparada ante una comprobación?'], ['legal', 'Marco legal', '¿Qué normas y estrategias aplican?']]],
       ['documentos', 'Informes y actas', [['inf', 'Informes', 'El informe para el cliente o para la asesoría.'], ['actas', 'Actas', '¿Qué acuerdos hay que firmar?']]]
     ] },
-    // Módulos de js/tablero.js (MODS): la página larga del tablero, en cuatro módulos
+    // Módulos de js/tablero.js (MODS): la página larga del tablero, en cinco módulos
     tablero: { href: 'tablero.html', areas: [
-      ['tablero', 'Tablero', [['vistazo', 'La empresa, de un vistazo', '¿Cómo está la empresa: nota, equilibrio, cifras clave y capas?'], ['prioridades', 'Prioridades', '¿Qué toca tratar primero en toda la empresa?'], ['objetivos', 'Objetivos', '¿Cómo van los objetivos del empresario?'], ['mundos', 'Mundos', '¿Qué nota tiene cada mundo y qué toca primero en él?']]]
+      ['tablero', 'Tablero', [['ecosistema', 'Mapa del ecosistema', '¿Qué partes de la empresa van bien y cuáles tienen trabajo pendiente?'], ['vistazo', 'La empresa, de un vistazo', '¿Cómo está la empresa: nota, equilibrio, cifras clave y capas?'], ['prioridades', 'Prioridades', '¿Qué toca tratar primero en toda la empresa?'], ['objetivos', 'Objetivos', '¿Cómo van los objetivos del empresario?'], ['mundos', 'Mundos', '¿Qué nota tiene cada mundo y qué toca primero en él?']]]
     ] },
     // Secciones de js/rumbo.js (MODS): autonomía, excelencia y previsión
     rumbo: { href: 'rumbo.html', areas: [
