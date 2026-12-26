@@ -494,3 +494,12 @@
 #recPanel .rec-pie{position:sticky;bottom:-1px;background:var(--surface,#10131a);padding:12px 0;border-top:1px solid var(--line);align-items:center}
 
 .mp .a360-pill[hidden]{display:none}
+
+/* Completar los movimientos de escrituras ya guardadas */
+.comp-e{border:1px solid var(--line);border-radius:10px;padding:14px;margin:12px 0;display:grid;gap:12px}
+.comp-f{display:grid;grid-template-columns:minmax(0,1fr) 16px minmax(0,1fr) 100px 70px minmax(0,170px) auto auto;gap:8px;align-items:center;margin:6px 0}
+.comp-f.s{grid-template-columns:minmax(0,1fr) 104px 76px auto auto}
+.comp-f input{width:100%;min-width:0}
+.comp-l{list-style:none;margin:10px 0;padding:0;display:grid;gap:8px}.comp-l li{display:flex;gap:12px;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:8px}
+#recCompletar section{margin:18px 0}#recCompletar summary{cursor:pointer}#recCompletar h3{margin:0}
+@media (max-width:760px){.comp-f,.comp-f.s{grid-template-columns:1fr 1fr;padding-bottom:10px;border-bottom:1px solid var(--line)}.comp-f>span[aria-hidden]{display:none}.comp-l li{flex-wrap:wrap}}

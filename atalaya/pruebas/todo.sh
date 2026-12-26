@@ -62,6 +62,7 @@ suite "Navegador: mapa del ecosistema (sin datos, con datos, carpetas, mapa soci
 suite "Navegador: poner al día (botón en todos los mundos, lo que falta, lo que no coincide, foto, deshacer, sociedad, planes, 390 px)" node pruebas/navegador/puesta.mjs
 suite "Navegador: Rumbo (etapa, matriz, previsión, metas en la mesa, prueba de ausencia, cuentas, cartera, puesto de mando, planes, 390 px)" node pruebas/navegador/rumbo.mjs
 suite "Navegador: de la carpeta a la previsión (escrituras, modelos 200, Registro, balance provisional y PDF vacío; cuentas por sociedad sin IA; Rumbo)" node pruebas/navegador/carpeta-prevision.mjs
+suite "Navegador: completar los movimientos (texto o imágenes guardadas, revisar, a mano, sin IA por hoy) y aviso de versión nueva" node pruebas/navegador/mapa-completar.mjs
 suite "Navegador: recomponer el mapa (lectura nueva, mapas de versiones anteriores, antes y después, familia, fuera del grupo, volver atrás)" node pruebas/navegador/mapa-recomponer.mjs
 if [ -n "${CAPTURAS:-}" ]; then suite "Capturas en $CAPTURAS" node pruebas/navegador/capturas.mjs "$CAPTURAS"; fi
 echo

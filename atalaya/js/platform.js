@@ -1859,6 +1859,15 @@
   /* ---------- Navegación común: una sola lista de mundos ----------
      La usan la barra superior de cada página (botón «Mundos»; en el móvil, el menú con la cuenta) y el puesto de mando.
      f: permiso del plan (P.puede); si el plan no lo incluye, el mundo se ve y al pulsarlo se ofrecen los planes. */
+  /* Versión nueva publicada con la pestaña abierta: se avisa y se ofrece actualizar. No se recarga sola (podría haber algo a
+     medio escribir). Se mira cada diez minutos y al volver a la pestaña */
+  let ultVer = 0;
+  const mirarVersion = async () => {
+    if (P.mode !== 'server' || document.hidden || !(P.serverInfo && P.serverInfo.codigo) || Date.now() - ultVer < 60000) return; ultVer = Date.now();
+    try { const r = await fetch('/api/health', { credentials: 'same-origin', cache: 'no-store' }), j = r.ok ? await r.json() : null; if (j && j.codigo && j.codigo !== P.serverInfo.codigo) banda('<b>Hay una versión nueva de Atalaya.</b> Esta pestaña sigue con la anterior.', { tipo: 'ok', clave: 'version:' + j.codigo, accion: { texto: 'Actualizar', fn: () => location.reload() } }); } catch (e) { /* sin conexión: se mirará después */ }
+  };
+  P.mirarVersion = () => { ultVer = 0; return mirarVersion(); };
+  P.ready.then(() => { ultVer = Date.now(); setInterval(mirarVersion, 600000); document.addEventListener('visibilitychange', mirarVersion); addEventListener('focus', mirarVersion); });
   /* «Poner al día»: el mismo botón en todas las carpetas (js/puesta.js, que se carga al pulsarlo). Tras guardar, la página se
      recarga y aquí se dice qué se ha hecho */
   P.puesta = async (ctx, boton) => {

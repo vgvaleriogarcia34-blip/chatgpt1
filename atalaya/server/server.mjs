@@ -1531,7 +1531,10 @@ const routes = [];
 const route = (method, re, fn, opts = {}) => routes.push({ method, re, fn, opts });
 
 // «stripe»: planes y periodos que se pueden pagar en línea (Checkout); false si el cobro sigue siendo manual
-route('GET', /^\/api\/health$/, async () => ({ atalaya: true, ia: !!(await claude()), version: 2, stripe: STRIPE ? Object.keys(STRIPE_PRECIOS) : false, pruebaTarjeta: STRIPE && PRUEBA_TARJETA, google: GOOGLE_DRIVE, creditos: compraCreditos() ? { paquetes: CREDITOS_PAQUETES, iva: env.STRIPE_IMPUESTOS === '1' ? 'se-suma' : 'no-incluido' } : false }), { public: true });
+/* Huella del código publicado: cambia con cada despliegue que cambia la web. Una pestaña abierta desde antes la compara y ofrece
+   actualizar (js/platform.js): si no, se seguiría trabajando con la versión antigua sin saberlo */
+const CODIGO = (() => { try { const h = crypto.createHash('sha256'), ver = (d) => fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1)).forEach((x) => { const p = path.join(d, x.name); if (x.isDirectory()) ver(p); else if (/\.(js|css)$/.test(x.name)) h.update(x.name).update(fs.readFileSync(p)); }); ['js', 'css'].forEach((d) => ver(path.join(ROOT, d))); fs.readdirSync(ROOT).filter((x) => x.endsWith('.html')).sort().forEach((x) => h.update(x).update(fs.readFileSync(path.join(ROOT, x)))); return h.digest('hex').slice(0, 12); } catch (e) { return ''; } })();
+route('GET', /^\/api\/health$/, async () => ({ atalaya: true, ia: !!(await claude()), version: 2, codigo: CODIGO, stripe: STRIPE ? Object.keys(STRIPE_PRECIOS) : false, pruebaTarjeta: STRIPE && PRUEBA_TARJETA, google: GOOGLE_DRIVE, creditos: compraCreditos() ? { paquetes: CREDITOS_PAQUETES, iva: env.STRIPE_IMPUESTOS === '1' ? 'se-suma' : 'no-incluido' } : false }), { public: true });
 
 // Hash de referencia para que un correo inexistente tarde lo mismo que una contraseña errónea
 const DUMMY = (() => { const salt = crypto.randomBytes(16).toString('hex'); return { salt, hash: hashPw(crypto.randomBytes(16).toString('hex'), salt) }; })();
@@ -2143,6 +2146,11 @@ route('GET', /^\/api\/mapa\/([\w-]{1,40})\/copia$/, async (req, res, body, u, m)
 }, { noAccess: true });
 route('GET', /^\/api\/mapa\/([\w-]{1,40})\/d\/([\w-]{1,40}\/[\w.-]{1,120})$/, async (req, res, body, u, m) => {
   mapaLeerAcceso(u); if (!mapaDeCarpeta(m[2])) mapaPlan(u); const emp = mapaEmpresa(u, m[1]); return { v: D.get(u.id, mapaPref(emp) + mapaRuta(m[2])) };
+}, { noAccess: true });
+// El texto guardado de una escritura (para sacar sus movimientos sin volver a abrir el archivo)
+route('GET', /^\/api\/mapa\/([\w-]{1,40})\/texto\/([\w.-]{1,120})$/, async (req, res, body, u, m) => {
+  mapaLeerAcceso(u); mapaPlan(u); const l = D.prefijo(u.id, mapaPref(mapaEmpresa(u, m[1])) + 'markdown/').map((r) => r.v).filter((v) => v && v.esc === m[2]).sort((a, b) => String(a.fecha || '').localeCompare(String(b.fecha || '')));
+  return { md: l.length ? String(l[l.length - 1].md || '') : '' };
 }, { noAccess: true });
 // Una colección entera de una empresa (la carpeta de la empresa lee así su registro, «archivos», sin cargar todo el mapa)
 route('GET', /^\/api\/mapa\/([\w-]{1,40})\/c\/([\w-]{1,40})$/, async (req, res, body, u, m) => {
