@@ -1972,6 +1972,8 @@ route('POST', /^\/api\/heartbeat$/, async (req, res, body, u) => {
    Si se añade un dato nuevo en el navegador, hay que darlo de alta aquí. */
 const CLAVES = {
   simulador: null, agenda: null, nota: null, libro: null, empresas: null,
+  // La foto: respuestas a sus preguntas y fotos anteriores (js/foto.js)
+  foto: null,
   // Resumen de avisos de cada empresa (recuentos, nombres y fechas, sin cifras): lo calcula el navegador al guardar y lo usa el resumen semanal
   avisos: null,
   estrategia: { planes: ['profesional', 'consultora', 'grupos'], msg: 'El sistema estratégico está incluido desde el plan Profesional.' },
@@ -1980,7 +1982,7 @@ const CLAVES = {
   consultor: { planes: PLANES_CONSULTOR, msg: 'El cuaderno del consultor está incluido en los planes Consultora y Grupos.' },
   grupo: { planes: ['consultora', 'grupos'], msg: 'La vista de grupo y la cartera de clientes están en los planes Consultora y Grupos.' }
 };
-const POR_EMPRESA = ['grupo', 'simulador', 'estrategia', 'personas', 'consultor', 'agenda', 'nota', 'libro', 'intervencion', 'avisos'];
+const POR_EMPRESA = ['grupo', 'foto', 'simulador', 'estrategia', 'personas', 'consultor', 'agenda', 'nota', 'libro', 'intervencion', 'avisos'];
 const AVISOS_MAX = 24 * 1024; // el resumen de avisos es pequeño: recuentos, nombres y fechas
 function claveDe(key) {
   const m = /^([a-z]+)(?:--([a-z0-9_-]{1,40}))?$/i.exec(key);

@@ -50,8 +50,9 @@
       ((g && g.historico.anios) || []).forEach((a0) => {
         const a = Object.fromEntries(Object.entries(a0).filter(([, v]) => v != null)), hay = H0.find((x) => +x.anio === a.anio); if (Object.keys(a).length < 3) return;
         const dif = hay ? Object.keys(FILA).filter((k) => a[k] != null && num(hay[k]) != null && !cerca(num(hay[k]), a[k])) : [], fal = hay ? Object.keys(FILA).filter((k) => a[k] != null && num(hay[k]) == null) : [];
+        const of = (D.mapa.cuentas || []).find((c) => c && c.soc === soc.id && +c.ejercicio === a.anio) || {}, doc = { nombre: of.fuente || `Cuentas oficiales de ${a.anio}`, oficial: true };
         const base = { id: 'cuentas.' + a.anio, para: CUENTAS, grupo: 'Cuentas', t: 'Ejercicio ' + a.anio, de, href: 'mapa.html#cta', tras: (d) => rellenar(d, H) };
-        const poner = (d, cuales) => { const s = simReal(d, H), h = s.historico && !s.historico.ejemplo && Array.isArray(s.historico.anios) ? s.historico : (s.historico = { anios: [] }); let x = h.anios.find((y) => +y.anio === a.anio); if (!x) { x = { anio: a.anio }; h.anios.push(x); } (cuales || Object.keys(a)).forEach((k) => { x[k] = a[k]; }); h.anios.sort((p, q) => p.anio - q.anio); return ['sim']; };
+        const poner = (d, cuales) => { const s = simReal(d, H), h = s.historico && !s.historico.ejemplo && Array.isArray(s.historico.anios) ? s.historico : (s.historico = { anios: [] }); let x = h.anios.find((y) => +y.anio === a.anio); if (!x) { x = { anio: a.anio }; h.anios.push(x); } (cuales || Object.keys(a)).forEach((k) => { x[k] = a[k]; }); if (!cuales || !x.doc) x.doc = doc; h.anios.sort((p, q) => p.anio - q.anio); return ['sim']; };
         const v = a.ventas != null ? 'ventas ' + eur(a.ventas) : a.beneficio != null ? 'resultado ' + eur(a.beneficio) : 'cuentas del ejercicio';
         if (!hay) out.push(Object.assign(base, { st: 'falta', hay: '', viene: v, aplicar: (d) => poner(d) }));
         else {

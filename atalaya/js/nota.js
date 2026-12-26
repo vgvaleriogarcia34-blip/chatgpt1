@@ -192,7 +192,7 @@
      Cada mundo se calcula con sus datos guardados, se esté en la página que se esté (js/calculo-mundos.js carga solo el motor
      que haga falta). El simulador y el sistema estratégico guardan su resultado en la clave «nota» con la firma de los datos
      con que se calcularon y la fecha: mientras la firma no cambia, se usa ese resultado sin volver a cargar el motor. */
-  const VER = 'n4'; // cambia si cambia la forma de calcular: las notas guardadas antes se recalculan
+  const VER = 'n5'; // cambia si cambia la forma de calcular: las notas guardadas antes se recalculan
   const memoCache = {};
   const actId = () => (P() && P().empresaId ? P().empresaId() : 'principal');
   const lsDe = (base, id) => (P() && P().k ? P().k(base, id) : base);
@@ -259,10 +259,10 @@
     if (id === 'modelo' || !Pl || Pl.mode !== 'server') {
       let d = lsGet(`atalaya.mapa.${(Pl && Pl.user && Pl.user.id) || 'anon'}.${id}`);
       if (!d && id === 'modelo') try { const C = await calculo(); await C.script('js/mapa/ejemplo.js'); d = window.A360.ejemploMapa('modelo'); } catch (e) { d = null; }
-      const de = (c) => Object.entries(d || {}).filter(([k]) => k.startsWith(c + '/')).map(([, x]) => x); v = { sociedades: de('sociedades'), riesgos: de('riesgos'), faltantes: de('faltantes') };
+      const de = (c) => Object.entries(d || {}).filter(([k]) => k.startsWith(c + '/')).map(([, x]) => x); v = { sociedades: de('sociedades'), riesgos: de('riesgos'), faltantes: de('faltantes'), cuentas: de('cuentas') };
     } else {
       const una = async (c) => { const r = await fetch(`/api/mapa/${encodeURIComponent(id)}/c/${c}`, { credentials: 'same-origin' }); if (!r.ok) throw new Error(String(r.status)); return Object.values((await r.json()).docs || {}).map((x) => (typeof x === 'string' ? JSON.parse(x) : x)); };
-      try { const [sociedades, riesgos, faltantes] = await Promise.all(['sociedades', 'riesgos', 'faltantes'].map(una)); v = { sociedades, riesgos, faltantes }; } catch (e) { v = null; }
+      try { const [sociedades, riesgos, faltantes, cuentas] = await Promise.all(['sociedades', 'riesgos', 'faltantes', 'cuentas'].map(una)); v = { sociedades, riesgos, faltantes, cuentas }; } catch (e) { v = null; }
     }
     if (v) socMemo[id] = { t: Date.now(), v }; return v;
   };
@@ -289,6 +289,8 @@
           else if (vale) { puntos = c0.puntos; motivo = c0.motivo || ''; fecha = c0.fecha; }
           else if (k === 'simulador') { await C.cargar('simulador'); puntos = simDe(C.estadoSim(sim), real); }
           else { const r = await C.estrategia(sim, est, { ficha, real, modelo }, (S) => ({ puntos: propiosDe(S, real), propios: S.datosPropios ? S.datosPropios() : true })); puntos = r.puntos; if (!r.propios) motivo = real ? 'faltan los datos de la empresa' : 'datos de ejemplo'; }
+          // Cuenta en la que se trabaja: el simulador solo opina de un proyecto de inversión, y nunca entra en las notas de la empresa
+          if (k === 'simulador' && real && !modelo) { const s = enApp ? A.appApi.getState() : sim, inv = (s && s.inversion) || {}; if (!(+inv.importe > 0 || (inv.lineas || []).some((l) => +l.importe > 0))) { puntos = []; motivo = 'no hay un proyecto de inversión que simular'; } }
           if (puntos && !fecha) { fecha = new Date().toISOString(); cache[k] = { puntos, fecha, motivo, firma: firma[k] }; }
         }
         if (k === 'personas') { per = (activa && A.personas && A.personas.state) || (await datos('personas', 'atalaya.personas.v1', id)); puntos = evalPersonas(per); vivo = true; }
@@ -296,13 +298,16 @@
       } catch (e) { console.error(e); puntos = null; }
       if (!puntos && cache[k] && cache[k].puntos) { puntos = cache[k].puntos; motivo = cache[k].motivo || ''; fecha = cache[k].fecha; }
       if (vivo || (puntos && !fecha)) fecha = new Date().toISOString();
+      /* Cuenta en la que se trabaja: un área sin su documento no opina. Sus indicadores y riesgos (el saldo a 13 semanas, el IVA de
+         un trimestre futuro) saldrían de suposiciones del simulador */
+      if (k === 'estrategia' && real && !modelo && puntos) { const ar = puntos.filter((x) => x.tipo === 'area'), sin = new Set(ar.filter((x) => !x.entregada).map((x) => x.zona)); puntos = puntos.filter((x) => x.tipo === 'area' || x.st === 'nd' || !sin.has(x.zona)); }
       const nd = (puntos || []).find((x) => x.st === 'nd' && x.peso >= 2);
       // El sistema estratégico, con su regla de áreas (esenciales y recomendadas entregadas); el resto de mundos, con sus comprobaciones
       let nota = motivo ? null : k === 'estrategia' && tieneAreas(puntos) ? (() => { const e = evalEst(puntos); return e.n100 == null ? null : e.n100 / 10; })() : k === 'personas' && !laMitad(puntos) ? null : notaDe(puntos);
       if (nota == null && !motivo && k === 'personas' && puntos && notaDe(puntos) != null) { motivo = 'faltan perfiles, puestos o equipos para darle nota'; parcial = true; }
       if (nota == null && !motivo && puntos && k === 'estrategia' && tieneAreas(puntos)) { motivo = evalEst(puntos).motivo; parcial = !!motivo; }
       if (nota == null && !motivo && puntos) motivo = nd ? nd.t.charAt(0).toLowerCase() + nd.t.slice(1) : puntos.length ? 'sin comprobaciones con datos' : '';
-      mundos[k] = { n: MUNDOS[k].n, nota, puntos: puntos || [], vivo, fecha: puntos ? fecha : null, motivo: nota == null ? motivo : '', parcial };
+      mundos[k] = { n: MUNDOS[k].n, nota, puntos: puntos || [], vivo, fecha: puntos ? fecha : null, motivo: nota == null ? motivo : '', parcial, simulado: k === 'simulador' && real && !modelo };
     }
     const ns = Object.values(mundos).map((m) => m.nota).filter((n) => n != null);
     /* La nota de la empresa necesita la economía: sin nota del simulador ni del sistema estratégico, un equipo en verde no dice
@@ -317,7 +322,9 @@
       if (!A.notas) await C.script('js/notas.js'); if (!A.ecosistema || !A.ecosistema.puntosMapa) await C.script('js/ecosistema-core.js');
       const conMapa = !(Pl && Pl.puede) || Pl.puede('mapa'), filial = ficha.rol === 'filial' || !!ficha.grupo, soc = conMapa && !filial ? await leerSoc(id) : null, checks = await pideRumbo(null).catch(() => null);
       const ev = mundos.estrategia && !/ejemplo/.test(mundos.estrategia.motivo || '') && tieneAreas(mundos.estrategia.puntos) ? evalEst(mundos.estrategia.puntos).esenciales : null;
-      r.notas = A.notas.construir({ mundos, checks: checks ? checks.checks : [], soc, puntosMapa: soc ? A.ecosistema.puntosMapa(soc) : null, mapa: !conMapa ? 'fuera' : filial ? 'cabecera' : '', esenciales: ev, puntuar });
+      // En una cuenta real, liquidez, rentabilidad y crecimiento salen de hechos con documento (js/foto-core.js), no del simulador
+      if (real && !modelo) { await C.script('js/foto-core.js'); await C.script('js/foto-datos.js'); r.hechos = await A.foto.hechosDe(id); }
+      r.notas = A.notas.construir({ mundos, hechos: r.hechos || null, checks: checks ? checks.checks : [], soc, puntosMapa: soc ? A.ecosistema.puntosMapa(soc) : null, mapa: !conMapa ? 'fuera' : filial ? 'cabecera' : '', esenciales: ev, puntuar });
       r.global = r.notas.global; r.motivo = r.notas.motivo;
     } catch (e) { console.error(e); r.notas = null; }
     // Resumen con fecha para quien solo lee la clave «nota»: la nota de la empresa y la de cada mundo
@@ -335,6 +342,7 @@
   };
   let ultima = null;
   A.nota = A.nota || {};
+  A.nota.leerMapa = leerSoc; // { sociedades, riesgos, faltantes, cuentas } del mapa societario de una empresa, o null
   A.nota.planEjemplo = planEjemplo; A.nota.accEjemplo = accEjemplo;
   A.nota.REGLA = 'Cada nota responde a una pregunta. Documental: lo entregado sobre lo que hace falta; 10 es que está toda la documentación. Estructura societaria, órgano de gobierno y estructura operativa: sus comprobaciones, verde 1, ámbar 0,5 y rojo 0 según su peso. Global: si la empresa protege a la familia, si tiene liquidez, si es rentable y si puede crecer, con peso 3, 3, 2 y 1; con la familia o la liquidez por debajo de 5 no pasa de 4,9. Lo que no tiene datos no puntúa: un papel que falta baja la documental y ninguna otra.';
   // La regla con la nota real del caso (en lugar de una cifra de ejemplo)

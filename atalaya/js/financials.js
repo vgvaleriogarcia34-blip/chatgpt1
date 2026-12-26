@@ -99,7 +99,11 @@
   const FORMA = '{"anios":[{"anio":2025,' + FIN_KEYS() + '}]}';
   function FIN_KEYS() { return FIN.CONCEPTS.map((c) => `"${c.k}":número`).join(','); }
   /* Lee cualquier documento (Excel, CSV, PDF, Word, Markdown). Si no reconoce la tabla, prueba con IA. */
-  FIN.fromFile = async function (file, opts) {
+  /* Rastro: cada ejercicio leído de un archivo lleva «doc» (archivo y fecha). Lo que se escribe o se corrige a mano, doc.mano.
+     Sin documento, una cifra no entra en la foto ni en las notas (js/foto-datos.js) */
+  FIN.fromFile = async function (file, opts) { const r = await leerArchivo(file, opts); if (r && r.anios) r.anios.forEach((a) => { a.doc = Object.assign({ nombre: file.name, fecha: new Date().toISOString().slice(0, 10) }, r.ia ? { ia: true } : {}); }); return r; };
+  FIN.aMano = (a) => { a.doc = { mano: true, fecha: new Date().toISOString().slice(0, 10) }; return a; };
+  const leerArchivo = async function (file, opts) {
     const doc = await A.docs.read(file);
     let merged = null, lastErr = null;
     for (const h of doc.hojas) {
@@ -344,12 +348,14 @@
     const fmt = (v) => (v === '' || v == null || !isFinite(v) ? '' : new Intl.NumberFormat('es-ES', { maximumFractionDigits: 0 }).format(v));
     const y = new Date().getFullYear();
     let anios = hist && hist.anios && hist.anios.length && !hist.ejemplo ? JSON.parse(JSON.stringify(hist.anios)) : [y - 3, y - 2, y - 1].map((anio) => ({ anio }));
-    const e = opts.empresa;
+    // En una cuenta con datos reales el simulador no rellena las cuentas: se empieza en blanco
+    const real = !!(window.Atalaya && window.Atalaya.platform && window.Atalaya.platform.modoReal && window.Atalaya.platform.modoReal()), e = real ? null : opts.empresa, firma = (x) => JSON.stringify(Object.keys(x).filter((k) => k !== 'doc').sort().map((k) => [k, x[k]]));
     if (e && !(hist && hist.anios && hist.anios.length && !hist.ejemplo)) {
       // El último año se precarga con los datos del simulador para no partir de cero
       Object.assign(anios[anios.length - 1], { ventas: e.ventas, costeVentas: Math.round(e.ventas * (1 - e.margen / 100)), personal: e.personal, otrosGastos: e.fijos, plantilla: e.plantilla, tesoreria: e.caja, fondosPropios: e.fondosPropios, deudaLP: e.deudaViva, deudaCP: e.polizaDispuesta || 0, clientes: Math.round(e.ventas * e.dso / 365), existencias: Math.round(e.ventas * (1 - e.margen / 100) * e.dio / 365), proveedores: Math.round(e.ventas * (1 - e.margen / 100) * e.dpo / 365) });
     }
     const resultado = (a) => ['ventas'].reduce((s, k) => s + (+a[k] || 0), 0) - ['costeVentas', 'personal', 'otrosGastos', 'amortizacion', 'gastosFinancieros', 'impuestos'].reduce((s, k) => s + (+a[k] || 0), 0);
+    const conRes = (x) => (x.beneficio === undefined || x.beneficio === '' ? Object.assign({}, x, { beneficio: resultado(x) }) : x), eran = new Map(hist && hist.anios && !hist.ejemplo ? hist.anios.map((x) => [+x.anio, firma(conRes(x))]) : []);
     function draw(msg) {
       anios.sort((a, b) => a.anio - b.anio);
       const row = (c) => `<tr><td style="text-align:left;white-space:normal;font-family:var(--font-body)">${esc(c.l)}</td>${anios.map((a, j) => `<td><input class="gcell" data-j="${j}" data-k="${c.k}" inputmode="decimal" value="${fmt(a[c.k])}" placeholder="${c.k === 'beneficio' && a.ventas ? fmt(resultado(a)) : ''}" aria-label="${esc(c.l)} ${a.anio}"></td>`).join('')}</tr>`;
@@ -383,6 +389,7 @@
         if (llenos.length < 2) { draw('<span style="color:var(--stop)">Hacen falta al menos dos años con ventas.</span>'); return; }
         llenos.forEach((a) => { if (a.beneficio === undefined || a.beneficio === '') a.beneficio = resultado(a); });
         const faltan = ['tesoreria', 'clientes', 'fondosPropios'].filter((k) => llenos.some((a) => a[k] === undefined));
+        llenos.forEach((a) => { if (eran.get(+a.anio) !== firma(a)) FIN.aMano(a); }); // lo escrito o corregido a mano ya no es lo que dice el documento
         opts.onSave({ anios: llenos, manual: true, aviso: faltan.length ? 'Faltan datos de balance: el flujo del dinero será aproximado.' : '' });
       });
     }

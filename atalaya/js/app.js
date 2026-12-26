@@ -1132,7 +1132,7 @@
         const t = await A.docs.dictate(); const d = A.fin.fromDictation(t);
         const anios = state.historico && !state.historico.ejemplo ? state.historico.anios : [];
         let y = anios.find((a) => a.anio === d.anio); if (!y) { y = { anio: d.anio }; anios.push(y); anios.sort((a, b) => a.anio - b.anio); }
-        y[d.k] = d.v; state.historico = { anios, ejemplo: false };
+        y[d.k] = d.v; A.fin.aMano(y); state.historico = { anios, ejemplo: false };
         status(`«${t}» → ${A.fin.CONCEPTS.find((c) => c.k === d.k).l} ${d.anio}: ${F.eurFull(d.v)}`); renderFin(); schedule();
       } catch (err) { status(err.message, true); }
     };

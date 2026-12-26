@@ -4,8 +4,8 @@
    empresa en orden y los objetivos del empresario con el estado de la capa de la que dependen.
    Las cifras clave salen de la fuente única (js/cifras.js) con su origen y fecha, y el triaje del consultor (auditoría
    integral) es una capa más: entra en las prioridades y se contrasta con lo que dicen los datos.
-   Menú: el archivador común (js/archivador.js) con un área «Tablero» y cinco módulos, cada uno con su #:
-   Mapa del ecosistema (#ecosistema, js/ecosistema.js; el que se abre),
+   Menú: el archivador común (js/archivador.js) con un área «Tablero» y seis módulos, cada uno con su #:
+   La foto (#foto, js/foto.js; el que se abre), Mapa del ecosistema (#ecosistema, js/ecosistema.js),
    La empresa, de un vistazo (#vistazo), Prioridades (#prioridades), Objetivos (#objetivos) y Mundos (#mundos). */
 (function () {
   const A = window.Atalaya, P = A.platform;
@@ -21,9 +21,9 @@
 
   /* Módulos del tablero (archivador común, js/archivador.js): un área «Tablero» con cinco módulos, cada uno con su #.
      Los nombres y las preguntas son los del catálogo (js/catalogo.js). */
-  const MODS = [['ecosistema', 'Mapa del ecosistema'], ['vistazo', 'La empresa, de un vistazo'], ['prioridades', 'Prioridades'], ['objetivos', 'Objetivos'], ['mundos', 'Mundos']];
+  const MODS = [['foto', 'La foto'], ['ecosistema', 'Mapa del ecosistema'], ['vistazo', 'La empresa, de un vistazo'], ['prioridades', 'Prioridades'], ['objetivos', 'Objetivos'], ['mundos', 'Mundos']];
   const esMod = (k) => MODS.some((m) => m[0] === k);
-  let mod = 'ecosistema', arch = null, arrancado = false, volviendo = false;
+  let mod = 'foto', arch = null, arrancado = false, volviendo = false;
   const areasArch = () => {
     const cat = A.catalogo && A.catalogo.mundo('tablero'), q = (k) => { const m = cat && cat.areas.flatMap((a) => a.modulos).find((x) => x.k === k); return m ? m.pregunta : ''; };
     return [{ k: 'tablero', n: 'Tablero', modulos: MODS.map(([k, n]) => ({ k, n, pregunta: q(k) })) }];
@@ -44,7 +44,7 @@
     const main = $('#tbMain'), emp = (P.empresas && P.empresas.activa && P.empresas.activa()) || {}, nt = r.nota, mundos = Object.entries(nt.mundos);
     // Un objetivo cumplido (su meta de la mesa está cumplida) sale en verde y ya no depende de su capa
     const objs = r.objetivos.map((o) => Object.assign(o, { st: o.cumplido ? 'ok' : (r.capas.find((c) => c.id === o.capa) || {}).st || '' }));
-    main.innerHTML = bloque('ecosistema', '<div id="tbEco"><p class="muted">Dibujando el mapa…</p></div>') + bloque('vistazo', `
+    main.innerHTML = bloque('foto', '<div id="tbFoto" class="stack"></div>') + bloque('ecosistema', '<div id="tbEco"><p class="muted">Dibujando el mapa…</p></div>') + bloque('vistazo', `
       <section class="glass pad tb-hero"><div><div class="eyebrow">Tablero general${emp.nombre ? ' · ' + esc(emp.nombre) : ''}</div><h1 class="tb-h1">La empresa, <em>de un vistazo</em></h1>
         <p class="muted" style="margin:0">Primero lo que la sostiene: liquidez, después rentabilidad y, con las dos en verde, crecimiento. Las prioridades salen de los semáforos de todos los mundos y de sus objetivos.</p></div>
         <div class="tb-kpis"><div class="tb-k"><small>Nota global${nt.notas && nt.notas.provisional ? ' · provisional' : ''}</small><b class="${stN(nt.global)}">${nt.global == null ? 'Sin nota' : fmt(nt.global) + '<span>/10</span>'}</b><span>${nt.notas ? esc(A.notas.frase(nt.notas)) : nt.global == null ? 'Faltan datos con los que calcularla.' : ''}</span>${nt.fecha ? `<span>Calculada con los datos guardados de cada mundo el ${esc(new Date(nt.fecha).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}: la misma nota en todas las páginas.</span>` : ''}</div>
@@ -78,6 +78,7 @@
         <p class="small muted" style="margin:0">Regla: liquidez genera rentabilidad, rentabilidad genera crecimiento; no se busca crecimiento con liquidez. Un objetivo de crecimiento con la liquidez en rojo espera a que la caja esté sostenida.</p></section>`);
     if (A.cosmos && A.cosmos.type3d) try { A.cosmos.type3d(main); } catch (e) { /* sin volumen */ }
     montarArch();
+    A.foto.pintar($('#tbFoto'));
     A.ecosistema.pintar($('#tbEco'), r).catch((e) => { console.error(e); $('#tbEco').innerHTML = '<p>No se ha podido dibujar el mapa del ecosistema.</p>'; });
   };
   function montarArch() {

@@ -25,7 +25,7 @@ try {
     afirmar(d.pl === 0 && JSON.stringify(d.pr) === JSON.stringify([['Villaficta 1', 180000, 140000], ['Alcorejo', 240000, 190000], ['Local Uno', 0, 90000]]) && !d.ti.includes('Alcorejo'), JSON.stringify(d)); await foto('1-origen');
   });
   await T.paso('una plantilla de verdad sigue entrando como plantilla', async () => {
-    const r = await p.evaluate(() => window.Atalaya.strat.origenClassify([['Nombre', 'Puesto', 'Salario'], ['Ana Ruiz', 'Gerencia', '40000'], ['Luis Pons', 'Obra', '30000']])); afirmar(r && r.tipo === 'plantilla' && r.rows.length === 2, JSON.stringify(r)); await espera(1500);
+    const r = await p.evaluate(() => window.Atalaya.strat.origenClassify([['Nombre', 'Puesto', 'Salario'], ['Ana Ruiz', 'Gerencia', '40000'], ['Luis Pons', 'Obra', '30000']])); afirmar(r && r.tipo === 'plantilla' && r.rows.length === 2, JSON.stringify(r)); for (let i = 0; i < 40 && !(await hay('estrategia')); i++) await espera(300); // guardado antes de salir
   });
   await T.paso('los inmuebles que ya estaban como personas: aviso, se revisan, se quitan de los tres sitios y se puede deshacer', async () => {
     await p.goto('/portal.html'); await espera(600);

@@ -11,11 +11,11 @@ try {
   const { pagina: p, errores } = await nuevaPagina(nav, S.url); await alta(p, 'eco@example.com', 'consultora');
   const dato = async (k) => (await (await p.request.get('/api/data/' + k)).json()).data, poner = async (k, data) => afirmar((await p.request.put('/api/data/' + k, { data })).ok(), 'no se guarda ' + k);
   const foto = async (n) => { if (!DEST) return; await p.evaluate(() => document.querySelectorAll('.at-prueba,.tst,.toast').forEach((x) => x.remove())); await espera(300); await p.screenshot({ path: path.join(DEST, n + '.png'), fullPage: true }); };
-  const abrir = async (id) => { await p.goto('/portal.html'); await p.evaluate((x) => Atalaya.platform.ponerEmpresa(x), id); await p.goto('/tablero.html'); await p.waitForSelector('.ec-raiz', { timeout: 30000 }); };
+  const abrir = async (id) => { await p.goto('/portal.html'); await p.evaluate((x) => Atalaya.platform.ponerEmpresa(x), id); await p.goto('/tablero.html?e=' + id + '#ecosistema'); await p.waitForSelector('.ec-raiz', { timeout: 20000 }); };
   const arbol = () => p.evaluate(() => { const t = Atalaya.ecosistema.arbol; return { global: t.global, rojos: t.rojos, nota: Atalaya.nota.ultima(), mundos: t.mundos.map((w) => ({ k: w.k, nota: w.nota, st: w.st, motivo: w.motivo, mods: Object.fromEntries(w.areas.flatMap((a) => a.modulos).map((x) => [x.k, x.st])) })) }; });
   await poner('empresas', { lista: [{ id: 'principal', nombre: 'Despacho Ficticio, S.L.', rol: 'cliente' }, { id: 'cli1', nombre: 'Cliente Ficticio Uno, S.L.', rol: 'cliente', datosReales: true }] });
 
-  await T.paso('es lo primero que se ve en el tablero y, sin datos, todo sale en gris', async () => {
+  await T.paso('está en el tablero y, sin datos, todo sale en gris', async () => {
     await abrir('principal'); igual(await p.evaluate(() => location.hash), '#ecosistema'); const t = await arbol(); igual(t.global, null); igual(t.mundos.map((m) => m.k), ['sim', 'est', 'per', 'iv', 'mesa', 'mapa']); igual(t.rojos, 0, 'carpetas en rojo sin datos'); afirmar(/Sin nota/.test(await p.textContent('.ec-raiz')), 'nota inventada'); await foto('sin-datos');
   });
   const g = await p.evaluate(() => Object.fromEntries(['simulador', 'estrategia', 'personas', 'agenda'].map((k) => [k, Atalaya.modelo.generar(k)]))); delete g.simulador.modelo; for (const k of Object.keys(g)) await poner(k + '--cli1', g[k]);
@@ -45,7 +45,7 @@ try {
     await p.setViewportSize({ width: 390, height: 844 }); await abrir('cli1'); afirmar(await p.evaluate(() => document.documentElement.scrollWidth <= 390), 'se desborda'); await p.locator('.ec-c.stop, .ec-c.warn').first().click(); await p.waitForFunction(() => { const r = document.querySelector('#ecFicha').getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; }, null, { timeout: 5000 }); await foto('390');
   });
   await T.paso('plan Profesional: los mundos que no incluye salen con su motivo', async () => {
-    const { ctx, pagina: q, errores: e2 } = await nuevaPagina(nav, S.url); await alta(q, 'eco-prof@example.com', 'profesional'); await q.goto('/tablero.html'); await q.waitForSelector('.ec-raiz', { timeout: 30000 }); afirmar(/no incluido en su plan/.test(await q.textContent('.ec-m[data-mundo="per"]')), 'sin motivo'); afirmar(!e2.length, e2.join('\n')); await ctx.close();
+    const { ctx, pagina: q, errores: e2 } = await nuevaPagina(nav, S.url); await alta(q, 'eco-prof@example.com', 'profesional'); await q.goto('/tablero.html#ecosistema'); await q.waitForSelector('.ec-raiz', { timeout: 30000 }); afirmar(/no incluido en su plan/.test(await q.textContent('.ec-m[data-mundo="per"]')), 'sin motivo'); afirmar(!e2.length, e2.join('\n')); await ctx.close();
   });
   await T.paso('sin errores de consola', async () => afirmar(!errores.length, errores.join('\n')));
 } finally { await nav.close(); await S.parar(); }

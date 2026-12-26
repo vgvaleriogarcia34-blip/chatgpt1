@@ -120,7 +120,8 @@
     // La misma valoración que el sistema estratégico: mismos parámetros y factores de descuento (js/valoracion-core.js)
     try { out.m.valor = A.valoracionDe ? A.valoracionDe(sim, est, { real: !!(e.datosReales && !e.modelo) }).central : null; } catch (x) { out.m.valor = null; }
     // De un grupo solo se enseña lo que se puede sumar: ni valor, ni liquidez, ni veredicto de una mezcla de sociedades
-    if (nSoc) Object.assign(out.m, { valor: null, liquidezMin: null, serieLiq: null, verdict: null, rojos: [], ambar: 0, dso: null });
+    // Igual en una sociedad con datos reales y sin proyecto de inversión: su liquidez prevista y su veredicto serían simulados
+    if (nSoc || (e.datosReales && !e.modelo && !((s.inversion && +s.inversion.importe > 0) || ((s.inversion && s.inversion.lineas) || []).some((l) => +l.importe > 0)))) Object.assign(out.m, { valor: null, liquidezMin: null, serieLiq: null, verdict: null, rojos: [], ambar: 0 }, nSoc ? { dso: null } : {});
     out.clientes = est && est.comercial && !est.comercial.ejemplo ? (est.comercial.clientes || []).map((c) => c.nombre) : [];
     out.proveedores = est && est.compras && !est.compras.ejemplo ? (est.compras.proveedores || []).map((p) => p.nombre) : [];
     out.reales = !!(sim.historico && !sim.historico.ejemplo && sim.historico.anios && sim.historico.anios.length);

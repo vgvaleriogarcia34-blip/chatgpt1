@@ -10,6 +10,8 @@
      de abajo. Sin nota de liquidez y de rentabilidad no hay global; si falta la de la familia o la de crecimiento, es provisional.
    No hay comprobaciones nuevas: son las mismas de la nota de cada mundo (js/nota.js), del Rumbo (js/rumbo-core.js) y del mapa
    societario (js/ecosistema-core.js), repartidas por la pregunta que contestan: verde 1, ámbar 0,5 y rojo 0, por su peso.
+   En una cuenta en la que se trabaja (o.hechos), lo que calcula el simulador no puntúa: liquidez, rentabilidad y crecimiento salen
+   de hechos con documento y de los módulos con datos entregados.
    Una nota pide dato en al menos un tercio de lo que mide: con una comprobación suelta no se da ni un 10 ni un 0.
    A.notas.construir({ mundos, checks, soc, puntosMapa, mapa, esenciales, puntuar }) */
 (function () {
@@ -48,12 +50,16 @@
   N.construir = (o) => {
     const P = { societaria: [], gobierno: [], operativa: [], liquidez: [], rentabilidad: [], crecimiento: [] };
     // Un mundo sin datos propios (vacío o con los de ejemplo) no dice nada de esta empresa
-    Object.entries(o.mundos || {}).forEach(([m, w]) => (w && !(w.nota == null && w.motivo && !w.parcial) && w.puntos || []).forEach((x) => { const d = destino(x, m); if (d) P[d].push(Object.assign({ mundo: m }, x)); }));
+    Object.entries(o.mundos || {}).filter(([, w]) => !(w && w.simulado)).forEach(([m, w]) => (w && !(w.nota == null && w.motivo && !w.parcial) && w.puntos || []).forEach((x) => { const d = destino(x, m); if (d) P[d].push(Object.assign({ mundo: m }, x)); }));
+    // Hechos con documento: sustituyen a lo que calcula el simulador. Los de la familia ya vienen del mapa (puntosMapa)
+    (o.hechos || []).forEach((h) => { if (h.pilar !== 'familia' && V[h.st]) P[h.pilar].push({ st: h.st, peso: h.peso >= 85 ? 3 : h.peso >= 70 ? 2 : 1, t: (h.socN && o.variasSoc ? h.socN + ': ' : '') + h.t, d: h.d, mundo: 'cifras', zona: '' }); });
     // Autonomía: decisiones y método son gobierno; el relevo, estructura operativa. La independencia económica ya está en liquidez y rentabilidad
     (o.checks || []).forEach((c) => { const d = { decisiones: 'gobierno', metodo: 'gobierno', relevo: 'operativa' }[c.pilar]; if (d) P[d].push({ st: c.st, peso: c.peso, t: c.t + (c.v ? `: ${c.v}` : ''), mundo: c.mundo, zona: c.zona }); });
     const mp = o.puntosMapa || null; if (mp) mp.filter((x) => x.zona !== 'docs').forEach((x) => P.societaria.push(Object.assign({ mundo: 'mapa' }, x)));
     const H = { societaria: 'mapa.html', gobierno: 'rumbo.html', operativa: 'personas.html', liquidez: 'estrategia.html#tesoreria', rentabilidad: 'estrategia.html#margen', crecimiento: 'estrategia.html#comercial' }, n = {};
     Object.keys(P).forEach((k) => { n[k] = valorar(k, P[k], o.puntuar, H[k]); });
+    // Un punto en rojo con su documento no aprueba: la nota de ese pilar no pasa de 4,9 (como en la foto, donde sale en rojo)
+    ['liquidez', 'rentabilidad', 'crecimiento'].forEach((k) => { if (n[k].nota != null && n[k].nota > 4.9 && (o.hechos || []).some((h) => h.pilar === k && h.st === 'stop')) Object.assign(n[k], { nota: 4.9, st: 'stop' }); });
     if (o.mapa === 'fuera') Object.assign(n.societaria, { fuera: true, motivo: 'el mapa societario no entra en su plan' });
     else if (o.mapa === 'cabecera') Object.assign(n.societaria, { fuera: true, motivo: 'se mira en la cabecera del grupo' });
     else if (!mp) n.societaria.motivo = 'no se ha podido leer el mapa societario'; else if (n.societaria.nota == null) n.societaria.motivo = 'el mapa societario está vacío';

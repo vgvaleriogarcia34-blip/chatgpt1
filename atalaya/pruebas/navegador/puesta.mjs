@@ -31,7 +31,7 @@ try {
     const s = await dato('simulador'); s.empresa.ventas = 1200000; s.dados = { ...s.dados, 'empresa.ventas': 'usted' }; await poner('simulador', s);
     await abrir('/app.html#empresa'); const d = p.locator('[data-d="hoy.ventas"]'); afirmar(/1\.200\.000 €/.test(await d.textContent()) && /1\.000\.000 €/.test(await d.textContent()) && /lo escribió usted/.test(await d.textContent()), await d.textContent()); await foto('distinto');
     await p.click('#pdOk'); await p.waitForFunction(() => /Foto guardada|no ha cambiado nada/.test(document.querySelector('#pdCuerpo').textContent)); igual((await dato('simulador')).empresa.ventas, 1200000, 'sin elegir');
-    await p.locator('[data-d="hoy.ventas"] input[value="1"]').check(); await guardar(); igual((await dato('simulador')).empresa.ventas, 1000000, 'eligiendo'); const f = ((await dato('nota'))._fotos || {}).de || {}; igual((f['sim.empresa'] || []).length, 1, 'foto de la carpeta');
+    await p.locator('[data-d="hoy.ventas"] input[value="1"]').check(); await guardar(); igual((await dato('simulador')).empresa.ventas, 1000000, 'eligiendo'); const f = ((await dato('nota'))._fotos || {}).de || {}; igual((f['sim.empresa'] || []).length, 0, 'con datos reales y sin proyecto de inversión, el simulador no tiene nota que fotografiar');
   });
   await T.paso('deshacer deja los datos como estaban', async () => { await abrir(); p.once('dialog', (x) => x.accept()); await Promise.all([p.waitForEvent('load'), p.click('#pdDes')]); await espera(800); igual((await dato('simulador')).empresa.ventas, 1200000); });
   await T.paso('organigrama → personas y planes → mesa, desde cualquier carpeta y sin duplicar', async () => {

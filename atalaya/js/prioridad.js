@@ -112,11 +112,13 @@
       puntos.push(Object.assign({}, x, { mundo: k, mundoN: n, capa, capaN: W[capa].n, obj, score }));
     };
     // Con datos reales, nada que venga de datos de ejemplo puede ser una prioridad
-    Object.entries(nt.mundos).forEach(([k, m]) => (m.puntos || []).filter((x) => SEV[x.st] != null && !(real && /ejemplo/i.test(x.t + ' ' + (x.d || '')))).forEach((x) => meter(x, k, m.n)));
+    // En una cuenta real, lo que calcula el simulador tampoco: en su lugar entran los hechos con documento
+    Object.entries(nt.mundos).filter(([, m]) => !m.simulado).forEach(([k, m]) => (m.puntos || []).filter((x) => SEV[x.st] != null && !(real && /ejemplo/i.test(x.t + ' ' + (x.d || '')))).forEach((x) => meter(x, k, m.n)));
     // Cifras de la empresa (fuente única): si el simulador no tiene comprobaciones, sus semáforos de caja, deuda y EBITDA
     let cf = null; try { cf = A.cifras ? await A.cifras.actual() : null; } catch (e) { cf = null; }
     const simConPuntos = nt.mundos.simulador && (nt.mundos.simulador.puntos || []).some((x) => SEV[x.st] != null);
-    if (cf && !simConPuntos && !(real && cf.ejemplo)) A.cifras.semaforos(cf).forEach((s) => meter({ st: s.st, peso: s.capa === 'liquidez' ? 2 : 1, t: (s.st === 'stop' ? 'En rojo: ' : s.st === 'warn' ? 'En ámbar: ' : '') + s.t + ' (' + s.v + ')', d: s.d, zona: 'empresa', capa: s.capa }, 'cifras', 'Cifras de la empresa'));
+    if (nt.hechos) nt.hechos.filter((h) => /^cta\./.test(h.id)).forEach((h) => meter({ st: h.st, peso: h.peso >= 85 ? 3 : h.peso >= 70 ? 2 : 1, t: `${h.socN}: ${h.t}`, d: h.d, zona: '', capa: h.pilar === 'familia' ? 'estructura' : h.pilar }, 'cifras', 'Cuentas de la empresa'));
+    else if (cf && !simConPuntos && !(real && cf.ejemplo)) A.cifras.semaforos(cf).forEach((s) => meter({ st: s.st, peso: s.capa === 'liquidez' ? 2 : 1, t: (s.st === 'stop' ? 'En rojo: ' : s.st === 'warn' ? 'En ámbar: ' : '') + s.t + ' (' + s.v + ')', d: s.d, zona: 'empresa', capa: s.capa }, 'cifras', 'Cifras de la empresa'));
     // Capa del consultor: su triaje por áreas
     const tri = await triaje();
     const sinTriaje = puntos.slice();

@@ -48,8 +48,11 @@
     // Cifras respondidas con las preguntas del simulador: con la fecha en que se introdujeron (sim.fechaCifras)
     const fIntro = sim && sim.fechaCifras ? String(sim.fechaCifras).slice(0, 10) : null;
     out.introducido = conSim && !out.ejemplo && !anio ? fIntro : null;
-    const oSim = conSim ? (out.ejemplo ? 'Simulador · datos de ejemplo' : anio ? 'Simulador · cuentas de ' + anio : 'Simulador · datos introducidos' + (fIntro ? ' el ' + fechaTxt(fIntro) : '')) : '';
-    const oHist = anio ? 'Cuentas cargadas · ejercicio ' + anio : '';
+    // En una cuenta real se dice de qué documento sale, o que no lo tiene
+    const dU = u && u.doc, conDoc = !!(dU && dU.nombre && !dU.mano), tocada = conSim && u && n(u.ventas) != null && Math.round(n(u.ventas)) !== Math.round(n(e.ventas)), rastro = !real || (ficha && ficha.modelo) ? '' : sim && sim.dados && sim.dados['empresa.ventas'] === 'grupo' ? 'Suma de las sociedades' : conDoc && !tocada ? `${dU.nombre} · ejercicio ${anio}` : `${anio ? `Ejercicio ${anio}` : 'Dato'}${(dU && dU.mano) || tocada ? ' escrito a mano' : ''}, sin documento`;
+    out.sinDocumento = /sin documento$/.test(rastro) && !(conDoc && !tocada);
+    const oSim = conSim ? rastro ? rastro : (out.ejemplo ? 'Simulador · datos de ejemplo' : anio ? 'Simulador · cuentas de ' + anio : 'Simulador · datos introducidos' + (fIntro ? ' el ' + fechaTxt(fIntro) : '')) : '';
+    const oHist = rastro ? rastro : anio ? 'Cuentas cargadas · ejercicio ' + anio : '';
     const pon = (k, v, origen, fecha) => { out[k] = v == null || !isFinite(v) ? null : v; out.origen = out.origen || {}; out.fecha = out.fecha || {}; out.origen[k] = out[k] == null ? '' : origen; out.fecha[k] = out[k] == null ? null : fecha || null; };
     if (conSim) {
       /* Sin dato no es cero. Una casilla a 0 que nadie ha contestado (sim.dados guarda lo que dio la persona o las cuentas)

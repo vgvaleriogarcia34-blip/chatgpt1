@@ -301,6 +301,8 @@
   P.empresaId = () => actTab;
   P.ponerEmpresa = ponerAct;
   // Vista de grupo (js/vista-grupo.js): empresa virtual que junta las sociedades; aquí solo se le pasa lo que se lee y se guarda
+  // Datos que son del grupo entero (o de la empresa, si va suelta): se piden siempre con su dueño, nunca por la empresa abierta
+  const DE_GRUPO = ['grupo', 'foto'];
   const enGrupo = () => !!(A.vistaGrupo && A.vistaGrupo.esVista(actTab));
   P.planGrupo = (u) => { u = u || P.user; return !!(u && PLANES[u.plan] && PLANES[u.plan].grupo); };
   /* ---------- Empresa modelo ----------
@@ -412,7 +414,7 @@
     }
   };
   P.k = (base, id) => { id = id || P.empresaId(); return id === 'principal' ? base : base + '@' + id; };
-  const dk = (key, id) => { if (key === 'grupo') return id && id !== 'principal' ? 'grupo--' + id : key; id = id || P.empresaId(); return SCOPED.includes(key) && id !== 'principal' ? key + '--' + id : key; };
+  const dk = (key, id) => { if (DE_GRUPO.includes(key)) return id && id !== 'principal' ? key + '--' + id : key; id = id || P.empresaId(); return SCOPED.includes(key) && id !== 'principal' ? key + '--' + id : key; };
   P.limiteEmpresas = (u) => { u = u || P.user; const p = PLANES[(u && u.plan) || 'profesional'] || PLANES.profesional; return p.empresas; };
   /* Cuenta con datos reales: se activa al empezar una empresa por la auditoría (al subir sus transcripciones).
      Desde entonces ningún mundo usa los datos de ejemplo: los que no tienen datos subidos se quedan a cero y los piden. */
@@ -523,7 +525,7 @@
       await Promise.all(ids.map(async (x) => {
         // El mapa societario de la empresa (documentos aparte, js/mapa/plataforma.js)
         if (P.mode === 'server') { try { await api('/mapa/' + encodeURIComponent(x), { method: 'DELETE', body: '{}' }); } catch (e) { /* se limpia la próxima vez */ } }
-        for (const k of SCOPED.concat('grupo')) { await P.saveDataOf(k, x, null); if (MBASE[k]) LS.del(P.k(MBASE[k], x)); }
+        for (const k of SCOPED.concat(DE_GRUPO)) { await P.saveDataOf(k, x, null); if (MBASE[k]) LS.del(P.k(MBASE[k], x)); }
       }));
       if (ids.includes(P.empresaId()) || (A.vistaGrupo && P.empresaId() === A.vistaGrupo.PRE + id)) ponerAct('principal');
     },
@@ -914,10 +916,10 @@
      Importar nunca sustituye nada sin avisar: se enseña un resumen y, si la cuenta ya tiene datos, solo se ofrece
      «Reemplazar todo» con una confirmación expresa. */
   const COPIA = 'atalaya-copia';
-  const RE_CLAVE = /^(?:(empresas)|(grupo|simulador|estrategia|personas|consultor|agenda|nota|libro|intervencion)(?:--([a-z0-9_-]{1,40}))?)$/i;
+  const RE_CLAVE = /^(?:(empresas)|(grupo|foto|simulador|estrategia|personas|consultor|agenda|nota|libro|intervencion)(?:--([a-z0-9_-]{1,40}))?)$/i;
   // Datos que el servidor solo guarda en algunos planes (como CLAVES en server/server.mjs)
   const FUNCION_DE = { estrategia: 'estrategia', personas: 'personas', intervencion: 'intervencion', consultor: 'consultor', grupo: 'varias' };
-  const NOMBRE_DATO = { empresas: 'registro de empresas', grupo: 'grupo empresarial', simulador: 'simulador de inversión', estrategia: 'sistema estratégico', personas: 'personas y equipos', consultor: 'cuaderno del consultor', agenda: 'mesa de trabajo', nota: 'nota de la empresa', libro: 'libro corporativo', intervencion: 'auditoría integral' };
+  const NOMBRE_DATO = { empresas: 'registro de empresas', grupo: 'grupo empresarial', foto: 'la foto de la empresa', simulador: 'simulador de inversión', estrategia: 'sistema estratégico', personas: 'personas y equipos', consultor: 'cuaderno del consultor', agenda: 'mesa de trabajo', nota: 'nota de la empresa', libro: 'libro corporativo', intervencion: 'auditoría integral' };
   async function leerCrudo(k) {
     if (P.mode === 'server') { const pd = leerPend(k); if (pd) return pd.v; const r = await api('/data/' + encodeURIComponent(k)); return r ? r.data : null; }
     const s = L.session(); return s ? LS.get(`atalaya.data.${s.id}.${k}`) : null;
@@ -929,7 +931,7 @@
     if (!LS.set(`atalaya.data.${s.id}.${k}`, v)) throw new Error('No queda sitio en este navegador.');
   }
   const idsDe = (emp) => { const l = emp && Array.isArray(emp.lista) ? emp.lista.filter((e) => e && e.id && !e.modelo) : []; return l.length ? l.map((e) => e.id) : ['principal']; };
-  const clavesDe = (ids) => ['empresas', 'grupo'].concat(...ids.map((id) => SCOPED.concat(id === 'principal' ? [] : 'grupo').map((k) => (id === 'principal' ? k : k + '--' + id))));
+  const clavesDe = (ids) => ['empresas'].concat(DE_GRUPO, ...ids.map((id) => SCOPED.concat(id === 'principal' ? [] : DE_GRUPO).map((k) => (id === 'principal' ? k : k + '--' + id))));
   /* Lee todo lo de la cuenta (sin pasar por la empresa activa ni por la empresa modelo) */
   P.leerCuenta = async function () {
     await P.ready;
@@ -998,7 +1000,7 @@
     for (const k of Object.keys(antes.datos)) if (!(k in escribir)) { try { await escribirCrudo(k, null); } catch (e) { fallos.push({ k, msg: e.message }); } }
     // Copias locales de cada mundo (espejos del navegador) y pendientes: fuera, para que manden los datos importados
     idsAntes.concat(idsNuevos).forEach((id) => SCOPED.forEach((k) => { LS.del(P.k(MBASE[k], id)); quitarPend(id === 'principal' ? k : k + '--' + id); }));
-    quitarPend('empresas'); quitarPend('grupo');
+    quitarPend('empresas'); DE_GRUPO.forEach(quitarPend);
     ponerAct('principal'); REG = null;
     return { ok: !fallos.length, fallos };
   };

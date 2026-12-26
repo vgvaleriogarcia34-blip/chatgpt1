@@ -50,6 +50,8 @@ suite "Navegador: humo de todos los mundos y navegación" node pruebas/navegador
 suite "Navegador: sin confusión (inmuebles que no son personas, limpiar y deshacer, sin documento no hay 0, cartera sin la empresa del consultor, 390 px)" node pruebas/navegador/sin-confusion.mjs
 suite "Un cliente que es un grupo (un cliente en el plan, cuota de IA común, datos por grupo, reparto en Consultora)" node --test pruebas/grupo-cliente.test.mjs
 suite "Navegador: cliente con varias sociedades (alta desde el mapa, selector, grupo sin mezclar clientes, cartera, borrar, 390 px)" node pruebas/navegador/grupo-cliente.mjs
+suite "La foto (pilares, sociedad y prueba, preguntas declaradas, rastro de cada cifra, nada simulado en las notas)" node --test pruebas/foto.test.mjs
+suite "Navegador: la foto (grupo y sociedad, una pregunta cada vez, cambios, cuentas sin documento, 390 px)" node pruebas/navegador/foto.mjs
 suite "Navegador: Mapa societario de principio a fin" node pruebas/navegador/mapa.mjs
 suite "Navegador: página del Mapa societario" node pruebas/navegador/portada.mjs
 suite "Navegador: planes (Mapa societario suelto, cartera con mapa por cliente, Grupos con grupo y cartera, demostración)" node pruebas/navegador/planes.mjs
