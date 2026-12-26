@@ -274,7 +274,9 @@
   A.iniciar = async function (aviso) {
     A._aviso = aviso || ((t) => console.log(t));
     const pl = P();
-    const e = pl && pl.empresas && pl.empresas.activa ? pl.empresas.activa() : null;
+    const act = pl && pl.empresas && pl.empresas.activa ? pl.empresas.activa() : null;
+    // Vista de grupo o filial enlazada a una sociedad del mapa: el mapa es uno, el de la cabecera del grupo
+    const VG = window.Atalaya && window.Atalaya.vistaGrupo, e = VG ? VG.delMapa(act) : act;
     const emp = (e && e.id) || 'principal';
     const servidor = pl && pl.mode === 'server' && emp !== 'modelo';
     const u = (pl && pl.user) || {};

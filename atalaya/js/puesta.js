@@ -90,6 +90,7 @@
     ocupado = true; for (const k of Object.keys(des.d)) await escribir(k, des.d[k]); localStorage.removeItem(KD()); await new Promise((ok) => setTimeout(ok, 600)); recargar('Deshecho: los datos vuelven a estar como antes.');
   };
   X.abrir = async (c) => {
+    if (A.vistaGrupo && A.vistaGrupo.activa()) { A.platform.toast('Poner al día se hace sociedad a sociedad: elija una arriba.', 7000); return; }
     ctx = Object.assign({}, c); ocupado = false; marco('<p role="status">Mirando qué saben las demás carpetas…</p>');
     try { await asentar(); ctx.H = await piezas(); D = await leer(); L = X.lineas(D, ctx.H); ctx.nota = await A.nota.calcular(); if (dlg.open) pintar(); }
     catch (e) { console.error(e); marco('<p role="alert">No se han podido leer los datos de las demás carpetas. Compruebe la conexión e inténtelo de nuevo.</p>'); }

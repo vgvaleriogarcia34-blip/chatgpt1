@@ -22,6 +22,8 @@
     const P = S.state.personas;
     if (!P.organigrama) P.organigrama = { nodos: [], trazos: [] };
     if (!P.organigrama.nodos.length && !P.organigrama.vacio) P.organigrama.nodos = generar(P.areas);
+    // Organigrama traído sin posiciones: se ordena una vez
+    if (P.organigrama.nodos.length && P.organigrama.nodos.every((x) => x.x == null)) { ordenar(P.organigrama.nodos); P.organigrama.nodos.forEach((x) => { if (x.y == null) { x.x = 30; x.y = 40; } }); P.organigrama.firma = firma(P.areas); }
     return P.organigrama;
   }
   /* Propuesta inicial a partir de las áreas: dirección, un responsable por área y sus equipos */

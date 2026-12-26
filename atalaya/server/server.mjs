@@ -13,6 +13,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import * as IMP from './importar-mapa.mjs';
+import * as REP from './importar-reparto.mjs';
 
 const env = process.env;
 const num = (k, d) => (env[k] != null && env[k] !== '' && !isNaN(+env[k]) ? +env[k] : d);
@@ -2353,6 +2354,58 @@ route('POST', /^\/api\/admin\/users\/([\w-]+)\/empresas\/([\w-]{1,40})\/deshacer
   tx(() => { mapaEscribir(u, emp, Object.assign(cambios, { [`historial/deshecha-${imp.id}`]: { fecha: now(), texto: `Importación del mapa deshecha por la administración: ${quitados} documentos quitados y ${devueltos} devueltos a su versión anterior.` } })); if (copia.lista.length) D.set(u.id, MAPA_IMP_COPIA + emp, copia, JSON.stringify(copia)); else D.del(u.id, MAPA_IMP_COPIA + emp); });
   anotarActividad(req, 'mapa.importar.deshacer', u, { despues: { empresa: emp, importacion: imp.id, quitados, devueltos, cambiadosDespues: cambiados.length }, nota: `Empresa ${emp}: importación ${imp.id} deshecha (${quitados} quitados, ${devueltos} devueltos, ${cambiados.length} cambiados después y conservados)` });
   return { ok: true, importacion: imp.id, quitados, devueltos, cambiadosDespues: cambiados, mapa: IMP.resumenMapa(mapaExistentes(u, emp)) };
+}, { public: true });
+
+/* ---------- Repartir por los mundos los datos de la herramienta de oficina (solo la administración) ----------
+   El lote sale de server/importar-reparto.mjs. POST /api/admin/users/<id>/empresas/<cabecera>/importar-reparto con
+   { lote, modo: 'simular' | 'aplicar', usar: [filas], crear: [sociedades], huella }. Da de alta como empresas las sociedades
+   que faltan (solo plan Grupos), une filas sin borrar ninguna y devuelve el cuadre con el origen. Mismas reglas que la
+   importación del mapa: huella (409 si la cuenta ha cambiado), copia para POST …/deshacer-reparto, límites y registro. */
+const REP_COPIA = 'importacion-reparto';
+function repEstado(u) {
+  const reg = D.get(u.id, 'empresas'), registro = reg && Array.isArray(reg.lista) && reg.lista.length ? reg.lista : [{ id: 'principal', nombre: u.empresa || 'Mi empresa', rol: 'holding', participacion: 100, alta: u.alta || now() }];
+  const memo = {}, dato = (k) => (k in memo ? memo[k] : (memo[k] = D.get(u.id, k) || null));
+  const claves = registro.flatMap((e) => ['simulador', 'estrategia', 'personas'].map((k) => (e.id === 'principal' ? k : `${k}--${e.id}`)));
+  return { reg, registro, dato, huella: IMP.huella([registro, claves.map((k) => [k, IMP.huella(dato(k))])]) };
+}
+route('POST', /^\/api\/admin\/users\/([\w-]+)\/empresas\/([\w-]{1,40})\/importar-reparto$/, async (req, res, body, me, m) => {
+  if (!isAdmin(req)) throw fallo(currentUser(req) ? 403 : 401, currentUser(req) ? 'Solo la administración puede repartir datos' : 'Entre con la contraseña de administración');
+  const u = usuarioDe(m[1]); noDemoAdmin(u);
+  if (!['simular', 'aplicar'].includes(body && body.modo)) throw fallo(400, 'Indique el modo: simular o aplicar.');
+  const E = repEstado(u); let p;
+  try { p = REP.planificarReparto(E, body.lote, { cabecera: m[2], usar: Array.isArray(body.usar) ? body.usar : [], crear: Array.isArray(body.crear) ? body.crear : [], fecha: now() }); }
+  catch (e) { throw e.code ? fallo(e.code, e.message) : e; }
+  // Límites: el plan (varias sociedades y vista de grupo son de Grupos) y el tamaño
+  const t = D.tamanos(u.id), lim = LIMITE_EMPRESAS[u.plan] != null ? LIMITE_EMPRESAS[u.plan] : 1, total = (p.registro || E.registro).length;
+  let bytes = sumaCuenta(t), mayor = 0;
+  for (const [k, v] of Object.entries(p.escribir)) { const b = Buffer.byteLength(JSON.stringify(v)); bytes += b - (t[k] || 0); mayor = Math.max(mayor, b); }
+  const planOk = u.plan === 'grupos' && total <= lim, cabe = mayor <= DATA_MAX_CLAVE && bytes <= DATA_MAX_CUENTA;
+  const limites = { plan: u.plan, planOk, cabe, empresas: total, bytes, maxBytes: DATA_MAX_CUENTA, motivo: !planOk ? 'El plan de esta cuenta no incluye varias sociedades ni la vista de grupo: hace falta Grupos.' : !cabe ? 'Los datos no caben en la cuenta.' : '' };
+  const sale = { empresa: m[2], resumen: p.resumen, filas: p.filas, altas: p.altas, sinDatos: p.sinDatos, cuadre: p.cuadre, revisar: p.revisar, omitido: p.omitido, limites };
+  if (body.modo === 'simular') return Object.assign({ modo: 'simular', huella: E.huella, escribir: Object.keys(p.escribir).length + (p.registro ? 1 : 0) }, sale);
+  if (!planOk) throw fallo(403, limites.motivo); if (!cabe) throw fallo(413, limites.motivo);
+  if (body.huella !== E.huella) throw fallo(409, 'Los datos de esta cuenta han cambiado desde la simulación. Vuelva a simular antes de aplicar.');
+  if (!Object.keys(p.escribir).length && !p.registro) throw fallo(409, 'No hay nada que repartir: todo está ya en la cuenta o se conserva su versión.');
+  const id = nid('rep', 6), antes = {}, puesto = {}; for (const [k, v] of Object.entries(p.escribir)) { antes[k] = E.dato(k); puesto[k] = IMP.huella(v); }
+  const copia = { id, fecha: now(), quien: quienDe(req), empresa: m[2], antes, puesto, registro: p.registro ? { antes: E.registro, puesto: Object.fromEntries(p.registro.map((e) => [e.id, IMP.huella(e)])) } : null, altas: p.altas.map((a) => a.id) }, jc = JSON.stringify(copia);
+  if (bytes - (t[REP_COPIA] || 0) + Buffer.byteLength(jc) > DATA_MAX_CUENTA) throw fallo(413, 'La cuenta no tiene sitio para la copia con la que se deshace el reparto.');
+  const pon = (k, v) => D.set(u.id, k, v, JSON.stringify(v));
+  tx(() => { if (p.registro) pon('empresas', Object.assign({}, E.reg, { lista: p.registro })); for (const [k, v] of Object.entries(p.escribir)) pon(k, v); D.set(u.id, REP_COPIA, copia, jc); });
+  anotarActividad(req, 'reparto.importar', u, { despues: { reparto: id, altas: p.altas.length, nuevas: p.resumen.nuevo, completadas: p.resumen.completa, conservadas: p.resumen.conflicto, sustituidas: p.resumen.sustituye }, nota: `Reparto ${id}: ${p.altas.length} sociedades dadas de alta, ${p.resumen.nuevo} filas nuevas, ${p.resumen.conflicto} conservadas` });
+  return Object.assign({ modo: 'aplicar', reparto: id }, sale);
+}, { public: true, maxBody: DATA_MAX_CUENTA });
+route('GET', /^\/api\/admin\/users\/([\w-]+)\/reparto$/, async (req, res, body, me, m) => { const u = usuarioDe(m[1]), c = D.get(u.id, REP_COPIA); return { ultimo: c ? { id: c.id, fecha: c.fecha, empresa: c.empresa, altas: c.altas.length } : null }; }, { admin: true });
+route('POST', /^\/api\/admin\/users\/([\w-]+)\/deshacer-reparto$/, async (req, res, body, me, m) => {
+  if (!isAdmin(req)) throw fallo(currentUser(req) ? 403 : 401, currentUser(req) ? 'Solo la administración puede deshacer un reparto' : 'Entre con la contraseña de administración');
+  const u = usuarioDe(m[1]); noDemoAdmin(u); const c = D.get(u.id, REP_COPIA); if (!c) throw fallo(404, 'No hay ningún reparto que deshacer en esta cuenta.');
+  const E = repEstado(u), cambiados = [], vuelve = []; for (const k of Object.keys(c.puesto)) { if (IMP.huella(D.get(u.id, k)) === c.puesto[k]) vuelve.push(k); else cambiados.push(k); }
+  // Una sociedad dada de alta solo se quita si no se ha tocado nada suyo y no se le ha añadido nada (tampoco un mapa)
+  const claves = Object.keys(D.tamanos(u.id)), quitar = c.altas.filter((id) => !claves.some((k) => (k.endsWith('--' + id) && !vuelve.includes(k) && !/^(nota|avisos)--/.test(k)) || k.startsWith(`mapa/${id}/`)));
+  let lista = E.registro; if (c.registro) { const A = Object.fromEntries(c.registro.antes.map((e) => [e.id, e])); lista = lista.filter((e) => !quitar.includes(e.id)).map((e) => (A[e.id] && IMP.huella(e) === c.registro.puesto[e.id] ? A[e.id] : e)); }
+  const pon = (k, v) => D.set(u.id, k, v, JSON.stringify(v));
+  tx(() => { vuelve.forEach((k) => { if (c.antes[k] == null) D.del(u.id, k); else pon(k, c.antes[k]); }); quitar.forEach((id) => claves.filter((k) => /^(nota|avisos)--/.test(k) && k.endsWith('--' + id)).forEach((k) => D.del(u.id, k))); pon('empresas', Object.assign({}, E.reg, { lista })); D.del(u.id, REP_COPIA); });
+  anotarActividad(req, 'reparto.deshacer', u, { despues: { reparto: c.id, devueltos: vuelve.length, quitadas: quitar.length, cambiadosDespues: cambiados.length }, nota: `Reparto ${c.id} deshecho: ${vuelve.length} datos devueltos, ${quitar.length} sociedades quitadas, ${cambiados.length} datos cambiados después y conservados` });
+  return { ok: true, reparto: c.id, devueltos: vuelve.length, quitadas: quitar.length, cambiadosDespues: cambiados };
 }, { public: true });
 // Lectura de escrituras: cuántas a la vez y cuántas consultas de IA a la vez en total (MAPA_LECTURAS_A_LA_VEZ, 3, y
 // MAPA_IA_A_LA_VEZ, 4: se pueden bajar si la cuenta de la API tiene poco límite de ritmo)

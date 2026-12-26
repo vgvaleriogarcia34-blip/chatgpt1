@@ -25,6 +25,8 @@
   R.persona = (id) => R.state.personas.find((p) => p.id === id);
   R.puesto = (id) => R.state.puestos.find((p) => p.id === id);
   R.equipo = (id) => R.state.equipos.find((e) => e.id === id);
+  // Quién ocupa un puesto: su puesto principal o, si lleva más de uno, cualquiera de los otros (otrosPuestos)
+  R.ocupa = (p, id) => p.puestoId === id || (p.otrosPuestos || []).includes(id);
   R.puestoDe = (p) => (p && p.puestoId ? R.puesto(p.puestoId) : null);
   R.nombre = (id) => { const p = R.persona(id); return p ? p.nombre : '—'; };
 
@@ -158,7 +160,7 @@
     const mandos = ps.filter((p) => hijos(p.id).length).map((p) => ({ p, n: hijos(p.id).length }));
     const nivel = (p) => { let k = 0, c = p; const seen = new Set(); while (c && c.responsable && R.persona(c.responsable) && !seen.has(c.id) && k < 30) { seen.add(c.id); c = R.persona(c.responsable); k++; } return k; };
     const niveles = ps.length ? Math.max(...ps.map(nivel)) + 1 : 0;
-    const ocupantes = (id) => ps.filter((p) => p.puestoId === id);
+    const ocupantes = (id) => ps.filter((p) => R.ocupa(p, id));
     const avisos = [];
     if (ps.length > 1 && raices.length > 1) avisos.push({ st: 'warn', t: `${raices.length} personas no dependen de nadie (${raices.slice(0, 4).map((p) => p.nombre).join(', ')}${raices.length > 4 ? '…' : ''}). Lo habitual es una sola cabecera: conviene aclarar la línea de dependencia de cada una.` });
     mandos.filter((m) => m.n > 8).forEach((m) => avisos.push({ st: 'warn', t: `${m.p.nombre} tiene ${m.n} personas a su cargo: más de 8 suele significar poco tiempo para cada una. Valore un mando intermedio.` }));
@@ -297,7 +299,7 @@
     const y = scrollY;
     panel.innerHTML = `${m.portada ? '' : `<div class="st-repbar st-head"><div class="st-hd"><span class="st-kick">${esc(R.grupoN(m.grupo))}</span><h2 class="st-title">${A.tituloCalado ? A.tituloCalado(m.nombre) : esc(m.nombre)}</h2>${m.pregunta ? `<p class="st-q">${esc(m.pregunta)}</p>` : ''}</div><span class="spacer"></span>${m.informe ? `<button class="btn" id="peRep">${esc(m.informeTxt || 'Generar informe')}</button>` : ''}</div>`}<div class="pe-body stack" id="peBody"></div>`;
     const body = $('#peBody', panel);
-    try { m.render(body); } catch (e) { body.innerHTML = `<div class="alert stop">No se pudo mostrar este módulo: ${esc(e.message)}</div>`; console.error(e); }
+    if (m.id === 'envios' && A.vistaGrupo && A.vistaGrupo.activa()) A.vistaGrupo.pedir(body, m.nombre, 'Las invitaciones salen de una sociedad y las respuestas vuelven a ella.'); else try { m.render(body); } catch (e) { body.innerHTML = `<div class="alert stop">No se pudo mostrar este módulo: ${esc(e.message)}</div>`; console.error(e); }
     const rb = $('#peRep', panel); if (rb) rb.onclick = () => m.informe();
     $$('[data-go]', panel).forEach((b) => (b.onclick = () => show(b.dataset.go)));
     (R.onShowExtra || []).forEach((f) => { try { f(id, body); } catch (e) { console.error(e); } });

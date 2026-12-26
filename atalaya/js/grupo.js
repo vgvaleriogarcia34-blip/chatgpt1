@@ -97,12 +97,12 @@
     if (!out.ok) return out;
     const s = Object.assign(A.defaultState(), sim);
     let r = null; try { r = A.analyze(s, A.scenarioMods(s, s.escenario || 'base')); } catch (x) { r = null; }
-    const em = s.empresa, c = out.c && !out.c.sinDatos ? out.c : null, v = (k, alt) => (c && c[k] != null ? c[k] : alt);
+    const c = out.c && !out.c.sinDatos ? out.c : null, v = (k, alt) => (c && c[k] != null ? c[k] : alt), b = A.cifras.deEmpresa(s, e, out.personasN, out.c);
     // Cifras de la fuente única: las del último año de la empresa (no la previsión del primer año del simulador)
-    const ventas = v('ventas', em.ventas), ebitda = v('ebitda', em.ventas * em.margen / 100 - em.personal - em.fijos), plantilla = v('plantilla', em.plantilla);
+    const { ventas, ebitda, plantilla } = b;
     out.m = {
-      ventas, ebitda, ebitdaPct: v('ebitdaPct', ventas > 0 ? ebitda / ventas * 100 : null), caja: v('caja', em.caja), deuda: v('deuda', em.deudaViva), deudaNeta: v('deudaNeta', em.deudaViva - em.caja),
-      deudaEbitda: v('deudaEbitda', ebitda > 0 ? (em.deudaViva - em.caja) / ebitda : null), dso: v('dso', em.dso), plantilla, ventasEmpleado: ventas / Math.max(1, plantilla || 1),
+      ventas, ebitda, ebitdaPct: v('ebitdaPct', ventas > 0 ? ebitda / ventas * 100 : null), caja: b.caja, deuda: b.deuda, deudaNeta: v('deudaNeta', b.deuda - b.caja),
+      deudaEbitda: v('deudaEbitda', ebitda > 0 ? (b.deuda - b.caja) / ebitda : null), dso: b.dso, plantilla, ventasEmpleado: ventas / Math.max(1, plantilla || 1),
       liquidezMin: r ? r.cajaRef : null, serieLiq: r && r.w ? (r.contarPoliza ? r.w.liquidez : r.w.cash) : null, verdict: r ? r.verdict : null, rojos: r ? r.lights.filter((l) => l.estado === 'stop').map((l) => l.nombre) : [], ambar: r ? r.lights.filter((l) => l.estado === 'warn').length : 0,
       sector: (A.SECTORS[s.sector] || {}).nombre || '', inversion: s.inversion ? s.inversion.importe : 0, nombre: s.empresaNombre
     };

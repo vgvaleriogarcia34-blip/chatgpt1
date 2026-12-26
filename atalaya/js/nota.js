@@ -364,14 +364,15 @@
   };
   const cerrar = () => { if (panel) panel.hidden = true; chip && chip.setAttribute('aria-expanded', 'false'); };
   A.nota.abrir = abrir; A.nota.cerrar = cerrar;
-  A.nota.refrescar = async () => { try { await A.nota.calcular(); } catch (e) { console.error(e); } pintarChip(); if (panel && !panel.hidden) pintarPanel(); return ultima; };
+  const enGrupo = () => !!(A.vistaGrupo && A.vistaGrupo.activa()); // la vista de grupo no tiene nota: la nota es de cada sociedad
+  A.nota.refrescar = async () => { if (enGrupo()) return null; try { await A.nota.calcular(); } catch (e) { console.error(e); } pintarChip(); if (panel && !panel.hidden) pintarPanel(); return ultima; };
   A.nota.ultima = () => ultima;
   // Fotos de una carpeta hechas al «Poner al día» (js/puesta.js): una por día, las doce últimas, en la clave «nota» (_fotos)
   A.nota.fotos = (clave) => { const c = memoCache[actId()], f = c && c._fotos && c._fotos.de; return (f && f[clave]) || []; };
   A.nota.guardarFoto = (clave, foto) => { const id = actId(), c = memoCache[id]; if (!c) return; const de = Object.assign({}, c._fotos && c._fotos.de); de[clave] = (de[clave] || []).filter((x) => x.f !== foto.f).concat([foto]).slice(-12); c._fotos = { fecha: new Date().toISOString(), de }; guardarCache(id, c); };
 
   const iniciar = async () => {
-    if (!mundoDePagina()) return;
+    if (!mundoDePagina() || enGrupo()) return;
     const P0 = P(); if (P0 && P0.ready) await P0.ready;
     const acc = document.querySelector('.topbar .account'); if (!acc) return;
     chip = document.createElement('button'); chip.className = 'nt-chip'; chip.type = 'button'; chip.setAttribute('aria-expanded', 'false'); chip.innerHTML = '<span class="nt-n">…</span><small>Nota</small>';

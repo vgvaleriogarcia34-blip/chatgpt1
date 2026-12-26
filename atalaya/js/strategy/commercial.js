@@ -109,26 +109,47 @@
   const matrix = (items, abcV, abcM, rowLbl, colLbl, val) => `<div class="matrix3"><div></div>${['A', 'B', 'C'].map((m) => `<div class="h">${m}′ ${colLbl}</div>`).join('')}
     ${['A', 'B', 'C'].map((v) => `<div class="h">${v} ${rowLbl}</div>` + ['A', 'B', 'C'].map((m) => { const l = items.filter((c) => abcV.get(c) === v && abcM.get(c) === m); const k = CROSS[v + m]; return `<div class="c" data-cell="${v}${m}" style="border-color:${v + m === 'AC' || v + m === 'CC' ? 'rgba(224,72,72,.45)' : v + m === 'AA' || v + m === 'CA' || v + m === 'BA' ? 'rgba(47,178,74,.45)' : 'var(--line)'}"><small>${k[0]}</small><b>${l.length}</b><small>${F.eur(l.reduce((s, c) => s + val(c), 0))}</small></div>`; }).join('')).join('')}</div>`;
 
+  /* Productos con año de venta (operaciones, promociones, proyectos): una lista de varios años no es la venta de un año. Se
+     trabaja con las de un año; el ABC admite además todas juntas. Sin año en las filas, todo sigue como siempre. */
+  const conAno = () => C().productos.filter((p) => S.num(p.ano) > 0);
+  S.anosProducto = () => Array.from(new Set(conAno().map((p) => S.num(p.ano)))).sort((a, b) => a - b);
+  S.anoProducto = (admiteTodos) => {
+    const L = S.anosProducto(); if (!L.length) return null; const v = C().anoProd;
+    if (v === 'todos' && admiteTodos) return 'todos'; if (L.includes(+v)) return +v;
+    const y = new Date().getFullYear(); return L.includes(y) ? y : L.filter((a) => a < y).pop() || L[0];
+  };
+  S.productosDe = (admiteTodos) => { const a = S.anoProducto(admiteTodos); return a == null || a === 'todos' ? C().productos : C().productos.filter((p) => !S.num(p.ano) || S.num(p.ano) === a); };
+  const elegirAno = (todos) => {
+    const L = S.anosProducto(); if (!L.length) return ''; const a = S.anoProducto(todos), D = S.productosDe(todos), prev = D.filter((p) => p.base === 'previsto').length, reg = D.filter((p) => S.num(p.ventaReal) > 0);
+    const I = (C().internas || []).filter((x) => a === 'todos' || !x.ano || x.ano === a);
+    return `<div class="row vg-ano"><label class="small">Ventas de <select class="input" data-anoprod>${L.map((x) => `<option value="${x}" ${x === a ? 'selected' : ''}>${x}</option>`).join('')}${todos ? `<option value="todos" ${a === 'todos' ? 'selected' : ''}>todos los años</option>` : ''}</select></label>
+      <span class="small muted">${prev ? `Importes previstos${reg.length ? `; ${reg.length} de ${D.length} con venta registrada (${F.eur(reg.reduce((s, p) => s + S.num(p.ventaReal), 0))})` : '; ninguno con la venta real registrada'}. ` : ''}El año es el de la venta prevista o hecha.${I.length ? ` No cuenta${I.length > 1 ? 'n' : ''} ${I.length} venta${I.length > 1 ? 's' : ''} al propio grupo (${F.eur(I.reduce((s, x) => s + x.importe, 0))}).` : ''}</span></div>`;
+  };
+  const atarAno = (host) => { const s = $('[data-anoprod]', host); if (s) s.onchange = () => { C().anoProd = s.value === 'todos' ? 'todos' : +s.value; S.save(); S.rerender(); }; };
+  const socCab = () => (A.vistaGrupo && A.vistaGrupo.activa() ? '<th style="text-align:left">Sociedad</th>' : ''), socCel = (p) => (A.vistaGrupo && A.vistaGrupo.activa() ? `<td style="text-align:left">${A.vistaGrupo.chip(p)}</td>` : '');
+
   function analisisProductos() {
-    const L = C().productos.map((p) => Object.assign(p, { ventas: S.num(p.unidades) * S.num(p.precio), mc: S.num(p.unidades) * (S.num(p.precio) - S.num(p.cv)) }));
+    const L = S.productosDe(true).map((p) => Object.assign(p, { ventas: S.num(p.unidades) * S.num(p.precio), mc: S.num(p.unidades) * (S.num(p.precio) - S.num(p.cv)) }));
     const tot = L.reduce((a, p) => a + p.ventas, 0);
     return { L, tot, vacio: !(tot > 0), abcV: S.abc(L, 'ventas'), abcM: S.abc(L, 'mc'), sorted: L.slice().sort((a, b) => b.ventas - a.ventas), hhi: S.hhi(L.map((p) => p.ventas)) };
   }
   function renderProductos(body) {
     const a = analisisProductos();
     const mcT = a.L.reduce((s, p) => s + p.mc, 0);
-    body.innerHTML = `<p class="small muted">Los productos se editan en «Margen de contribución». Aquí se ordenan por venta (ABC) y por margen (ABC′).</p>
+    const ops = conAno().length > 0;
+    body.innerHTML = `<p class="small muted">Los productos se editan en «Margen de contribución». Aquí se ordenan por venta (ABC) y por margen (ABC′).</p>${elegirAno(true)}
       ${S.kpiTiles([
         { k: 'Ventas por producto', v: F.eur(a.tot), d: `${a.L.length} líneas` },
         { k: 'Primer producto', v: a.vacio ? '—' : F.pct(S.pct(a.sorted[0] ? a.sorted[0].ventas : 0, a.tot)), d: a.vacio ? 'sin ventas por producto' : a.sorted[0] ? a.sorted[0].nombre : '' },
         { k: 'Concentración de clientes (índice HHI)', v: a.vacio ? '—' : S.miles(a.hhi), st: a.vacio ? null : S.hhiSt(a.hhi), d: 'toque para ver qué significa', info: 'Concentración de clientes', exp: S.hhiCtx(a.hhi, a.sorted[0] && a.sorted[0].nombre, S.pct(a.sorted[0] ? a.sorted[0].ventas : 0, a.tot), 'productos') },
-        { k: 'Margen de contribución', v: a.vacio ? '—' : F.pct(S.pct(mcT, a.tot)), info: 'Margen de contribución', exp: `${F.eur(mcT)} al año entre todos los productos.` }
+        { k: 'Margen de contribución', v: a.vacio ? '—' : F.pct(S.pct(mcT, a.tot)), info: 'Margen de contribución', exp: `${F.eur(mcT)}${S.anoProducto(true) === 'todos' ? '' : ' al año'} entre todos los productos.` }
       ])}
       <div class="grid cols-2 mt"><div class="glass pad stack"><h4>Matriz ABC (ventas) × ABC′ (margen)</h4>${matrix(a.L, a.abcV, a.abcM, 'ventas', 'margen', (c) => c.ventas)}<p class="small" id="abcRead">Toque una casilla.</p></div>
         <div class="glass pad stack"><h4>Pareto de ventas por producto</h4><div class="chart" id="abcPareto"></div></div></div>
-      <div class="glass pad mt table-wrap"><table><thead><tr><th style="text-align:left">Producto</th><th>Ventas</th><th>Margen</th><th>MC %</th><th>ABC / ABC′</th><th style="text-align:left">Qué hacer</th></tr></thead><tbody>${a.sorted.map((p) => `<tr><td style="text-align:left">${esc(p.nombre)}</td><td>${F.eur(p.ventas)}</td><td>${F.eur(p.mc)}</td><td>${F.pct(S.pct(p.mc, p.ventas))}</td><td><span class="abc ${a.abcV.get(p)}">${a.abcV.get(p)}</span> <span class="abc ${a.abcM.get(p)}">${a.abcM.get(p)}′</span></td><td style="text-align:left;white-space:normal;font-family:var(--font-body)">${CROSS[a.abcV.get(p) + a.abcM.get(p)][1]}</td></tr>`).join('')}</tbody></table></div>`;
+      <div class="glass pad mt table-wrap"><table><thead><tr><th style="text-align:left">Producto</th>${socCab()}${ops ? '<th style="text-align:left">Estado</th><th>Meses</th>' : ''}<th>Ventas</th><th>Margen</th><th>MC %</th><th>ABC / ABC′</th><th style="text-align:left">Qué hacer</th></tr></thead><tbody>${a.sorted.map((p) => `<tr><td style="text-align:left">${esc(p.nombre)}</td>${socCel(p)}${ops ? `<td style="text-align:left">${esc(p.estado || '—')}</td><td>${S.num(p.meses) ? F.num(p.meses) : '—'}</td>` : ''}<td>${F.eur(p.ventas)}</td><td>${F.eur(p.mc)}</td><td>${F.pct(S.pct(p.mc, p.ventas))}</td><td><span class="abc ${a.abcV.get(p)}">${a.abcV.get(p)}</span> <span class="abc ${a.abcM.get(p)}">${a.abcM.get(p)}′</span></td><td style="text-align:left;white-space:normal;font-family:var(--font-body)">${CROSS[a.abcV.get(p) + a.abcM.get(p)][1]}</td></tr>`).join('')}</tbody></table></div>`;
     $$('[data-cell]', body).forEach((c) => c.onclick = () => { const k = c.dataset.cell, l = a.L.filter((x) => a.abcV.get(x) === k[0] && a.abcM.get(x) === k[1]); $('#abcRead', body).innerHTML = `<b>${CROSS[k][0]}.</b> ${CROSS[k][1]}<br>${l.map((x) => esc(x.nombre)).join(', ') || 'Ningún producto.'}`; });
     pareto($('#abcPareto', body), a.sorted, (c) => c.ventas, (c) => a.abcV.get(c), (c) => `<h5>${esc(c.nombre)}</h5><dl><dt>Ventas</dt><dd>${F.eur(c.ventas)}</dd><dt>Margen</dt><dd>${F.eur(c.mc)}</dd></dl>`, 'Pareto de ventas por producto');
+    atarAno(body);
   }
   function renderProveedores(body) {
     if (!S.comprasAnalisis) { body.innerHTML = '<p class="small muted">Módulo de compras no disponible.</p>'; return; }
@@ -154,9 +175,9 @@
 
   S.register({
     id: 'ventas', nombre: 'ABC y concentración', grupo: 'Comercial',
-    clave: 'comercial', datos: () => (S.state.comercial.clientes || []).some((c) => S.num(c.ventas) > 0),
+    clave: 'comercial', datos: () => (S.state.comercial.clientes || []).some((c) => S.num(c.ventas) > 0) || conAno().some((p) => S.num(p.precio) > 0),
     render(host) {
-      const vista = S.state.comercial.vistaABC || 'clientes';
+      const vista = S.state.comercial.vistaABC || (!C().clientes.length && conAno().length ? 'productos' : 'clientes');
       host.innerHTML = `${S.section('Análisis ABC y ABC′', 'El ABC ordena por lo que facturan (o por lo que se les compra, en proveedores); el ABC′ (ABC prima) por el margen de contribución que dejan. Cruzarlos enseña a quién proteger, con quién renegociar y a quién atender por un canal más barato. Toque cualquier indicador con «?» para ver qué significa y cómo leer su dato.')}
         <div class="tabs" role="tablist" id="abcTabs">${[['clientes', 'Clientes'], ['productos', 'Productos'], ['proveedores', 'Proveedores y compras']].map(([k, l]) => `<button role="tab" data-v="${k}" aria-selected="${k === vista}">${l}</button>`).join('')}</div>
         <div id="abcBody" class="stack"></div>`;
@@ -211,7 +232,7 @@
   /* ---------- Margen de contribución sobre la demanda (cuadro operativo funcional) ---------- */
   function mcModel(lev) {
     lev = lev || C().palancas;
-    const P = C().productos;
+    const P = S.productosDe(false);
     // Las filas sin precio (p. ej. recién añadidas) no cuentan: sin precio no hay margen que medir
     const base = P.map((p) => ({ p, u: S.num(p.unidades), precio: S.num(p.precio), cv: S.num(p.cv) })).filter((b) => b.precio > 0);
     const fijos = S.sim.empresa.personal + S.sim.empresa.fijos;
@@ -223,7 +244,7 @@
       const mixF = 1 + (lev.mix / 100) * ((b.precio > 0 ? (b.precio - b.cv) / b.precio : avgMcPct) - avgMcPct) * 4; // el mix desplaza volumen hacia lo de más margen
       const demanda = b.u * (1 + lev.volumen / 100) * (1 + S.num(b.p.elasticidad) * lev.precio / 100) * Math.max(0, mixF);
       const u = Math.max(0, Math.min(S.num(b.p.capacidad) || Infinity, demanda));
-      return { nombre: b.p.nombre, u, precio, cv, ventas: u * precio, mc: u * (precio - cv), limitado: demanda > (S.num(b.p.capacidad) || Infinity), demanda };
+      return { nombre: b.p.nombre, p: b.p, u, precio, cv, ventas: u * precio, mc: u * (precio - cv), limitado: demanda > (S.num(b.p.capacidad) || Infinity), sinCap: !S.num(b.p.capacidad), demanda };
     });
     const sum = (arr, k) => arr.reduce((a, x) => a + x[k], 0);
     const actual = base.map((b) => ({ nombre: b.p.nombre, u: b.u, precio: b.precio, cv: b.cv, ventas: b.u * b.precio, mc: b.u * (b.precio - b.cv) }));
@@ -245,7 +266,7 @@
     id: 'margen', nombre: 'Margen y demanda', grupo: 'Comercial',
     clave: 'comercial', datos: () => (S.state.comercial.productos || []).some((p) => S.num(p.unidades) * S.num(p.precio) > 0),
     render(host) {
-      const L = C().palancas;
+      const L = C().palancas, base0 = S.productosDe(false);
       // [clave, nombre, mínimo y máximo de la barra, paso, qué significa, qué hace en el cálculo]. La casilla numérica admite valores fuera de la barra (entre LV_MIN y LV_MAX).
       const lv = [
         ['precio', 'Precio', -30, 50, 0.5, 'Sube o baja el precio de venta de todos los productos en ese porcentaje.', 'Cada unidad deja más (o menos) margen, pero las unidades vendidas reaccionan según la elasticidad de cada producto: con elasticidad −1, subir el precio un 10 % resta un 10 % de unidades.'],
@@ -256,7 +277,7 @@
       ];
       const LV_MIN = -90, LV_MAX = 300;
       host.innerHTML = `${S.section('Cuadro operativo: margen de contribución sobre la demanda', 'Compara lo que deja la demanda actual con lo que dejaría su estrategia. Mueva las palancas: el volumen reacciona al precio según la elasticidad de cada producto y se limita a la capacidad. El efecto se descompone en precio, volumen, mix y coste.')}
-        <div id="mcKpis"></div>
+        ${elegirAno(false)}${conAno().length ? '<p class="small muted">El resultado compara esas ventas con el personal y los gastos fijos del simulador, que son los de las últimas cuentas cargadas.</p>' : ''}<div id="mcKpis"></div>
         <div class="grid cols-2 mt">
           <div class="glass pad stack" data-lvb><h4>Palancas de la estrategia</h4><p class="small muted" style="margin:0">Cada palanca es un cambio en porcentaje sobre la situación de hoy. Mueva la barra o escriba el porcentaje en la casilla (de ${LV_MIN} % a +${LV_MAX} %): el resultado y el desglose de la derecha se recalculan al momento.</p><div class="lever-grid lv-explica">${lv.map(([k, n, mn, mx, st, que, hace]) => `<div class="field"><div class="top"><label for="lv_${k}">${n}</label><span class="lv-num"><input class="input" type="number" id="lvn_${k}" min="${LV_MIN}" max="${LV_MAX}" step="${st}" value="${L[k]}" aria-label="${n}, en porcentaje"><span>%</span></span></div><input type="range" id="lv_${k}" min="${Math.min(mn, L[k])}" max="${Math.max(mx, L[k])}" step="${st}" value="${L[k]}" aria-describedby="lvd_${k}" style="--p:${((L[k] - Math.min(mn, L[k])) / (Math.max(mx, L[k]) - Math.min(mn, L[k]))) * 100}%"><details class="lv-ayuda" id="lvd_${k}"><summary>Qué significa y qué hace</summary><p><b>Qué es.</b> ${que}</p><p><b>Qué hace en el cálculo.</b> ${hace}</p></details></div>`).join('')}</div>
             <div class="row"><input class="input" id="lvName" placeholder="Nombre de la estrategia" style="flex:1"><button class="btn" id="lvSave">Guardar escenario</button><button class="btn ghost" id="lvReset">Volver a cero</button></div></div>
@@ -278,14 +299,15 @@
         ]) + (M.sinPrecio ? `<p class="small muted">${M.sinPrecio} producto${M.sinPrecio > 1 ? 's' : ''} sin precio no se ${M.sinPrecio > 1 ? 'cuentan' : 'cuenta'} en el cálculo: complete su precio medio en la tabla.</p>` : '');
         $('#mcEf', host).innerHTML = S.hbars([{ n: 'Efecto precio', v: M.efectos.precio }, { n: 'Efecto volumen', v: M.efectos.volumen }, { n: 'Efecto mezcla', v: M.efectos.mix }, { n: 'Efecto coste variable', v: M.efectos.coste }, { n: 'Efecto costes fijos', v: M.efectos.fijos }].map((x) => Object.assign(x, { c: x.v >= 0 ? css('--s1') : css('--s2') })), (v) => (v >= 0 ? '+' : '') + F.eur(v)) +
           `<p class="small">Resultado: ${F.eur(M.A0.baii)} → <b>${F.eur(M.A1.baii)}</b> (${M.A1.baii - M.A0.baii >= 0 ? '+' : ''}${F.eur(M.A1.baii - M.A0.baii)}).</p>`;
-        $('#mcProd', host).innerHTML = `<table><thead><tr><th>Producto</th><th>Unidades hoy</th><th>Unidades estrategia</th><th>Precio</th><th>MC unitario</th><th>MC %</th><th>MC total</th><th>Capacidad</th></tr></thead><tbody>
-          ${M.est.map((x, i) => `<tr><td>${esc(x.nombre)}</td><td>${F.num(M.actual[i].u)}</td><td>${F.num(x.u)}</td><td>${F.eurFull(x.precio)}</td><td>${F.eurFull(x.precio - x.cv)}</td><td>${F.pct(S.pct(x.precio - x.cv, x.precio))}</td><td>${F.eur(x.mc)}</td><td>${x.limitado ? '<span class="state st-warn">al límite</span>' : 'holgura'}</td></tr>`).join('')}</tbody></table>`;
+        $('#mcProd', host).innerHTML = `<table><thead><tr><th>Producto</th>${socCab()}<th>Unidades hoy</th><th>Unidades estrategia</th><th>Precio</th><th>MC unitario</th><th>MC %</th><th>MC total</th><th>Capacidad</th></tr></thead><tbody>
+          ${M.est.map((x, i) => `<tr><td>${esc(x.nombre)}</td>${socCel(x.p)}<td>${F.num(M.actual[i].u)}</td><td>${F.num(x.u)}</td><td>${F.eurFull(x.precio)}</td><td>${F.eurFull(x.precio - x.cv)}</td><td>${F.pct(S.pct(x.precio - x.cv, x.precio))}</td><td>${F.eur(x.mc)}</td><td>${x.limitado ? '<span class="state st-warn">al límite</span>' : x.sinCap ? '—' : 'holgura'}</td></tr>`).join('')}</tbody></table>`;
         const G = C().escenariosGuardados;
         $('#mcSaved', host).innerHTML = G.length ? `<div class="glass pad mt stack"><h4>Escenarios estratégicos guardados</h4><div class="table-wrap"><table><thead><tr><th>Estrategia</th><th>Precio</th><th>Volumen</th><th>Coste var.</th><th>Fijos</th><th>Mix</th><th>Ventas</th><th>Resultado</th><th></th></tr></thead><tbody>${G.map((e, i) => { const m = mcModel(e.palancas); return `<tr><td>${esc(e.nombre)}</td>${['precio', 'volumen', 'costeVariable', 'fijos', 'mix'].map((k) => `<td>${e.palancas[k]} %</td>`).join('')}<td>${F.eur(m.A1.ventas)}</td><td>${F.eur(m.A1.baii)}</td><td><button class="btn ghost" data-load="${i}">Cargar</button><button class="icon-btn" data-del="${i}" aria-label="Borrar">×</button></td></tr>`; }).join('')}</tbody></table></div></div>` : '';
         $$('[data-load]', host).forEach((b) => b.onclick = () => { Object.assign(L, G[+b.dataset.load].palancas); S.save(); S.rerender(); });
         $$('[data-del]', host).forEach((b) => b.onclick = () => { G.splice(+b.dataset.del, 1); S.save(); paint(); });
       };
-      paint();
+      paint(); atarAno(host);
+      if (base0.length && base0.every((p) => p.elasticidad == null || p.elasticidad === '')) $('#mcProd', host).insertAdjacentHTML('beforebegin', '<p class="small muted" style="margin:0">Sin elasticidad apuntada: al mover el precio, las unidades no cambian. Apúntela en la tabla si la conoce.</p>');
       lv.forEach(([k]) => {
         const r = $('#lv_' + k, host), n = $('#lvn_' + k, host);
         const pinta = () => { const mn = +r.min, mx = +r.max; r.style.setProperty('--p', ((L[k] - mn) / (mx - mn)) * 100 + '%'); };
@@ -301,7 +323,7 @@
       $('#lvReset', host).onclick = () => { Object.keys(L).forEach((k) => { L[k] = 0; }); S.save(); S.rerender(); };
       S.etable($('#prodTable', host), {
         titulo: 'Productos y demanda', rows: C().productos, onChange: () => { S.save(); S.rerender(); }, nuevo: () => ({ nombre: '', unidades: 0, precio: 0, cv: 0, capacidad: 0, elasticidad: -1 }),
-        cols: [{ k: 'nombre', l: 'Producto', type: 'text', syn: ['producto', 'articulo', 'referencia', 'familia'] }, { k: 'unidades', l: 'Demanda (uds/año)', type: 'num', syn: ['unidades', 'cantidad', 'demanda'] }, { k: 'precio', l: 'Precio medio', type: 'num', syn: ['precio', 'pvp', 'precio medio'] }, { k: 'cv', l: 'Coste variable unitario', type: 'num', syn: ['coste', 'coste unitario', 'coste variable'] }, { k: 'capacidad', l: 'Capacidad (uds/año)', type: 'num', syn: ['capacidad'] }, { k: 'elasticidad', l: 'Elasticidad precio', type: 'num', syn: ['elasticidad'] }]
+        cols: [{ k: 'nombre', l: 'Producto', type: 'text', syn: ['producto', 'articulo', 'referencia', 'familia'] }, { k: 'unidades', l: 'Demanda (uds/año)', type: 'num', syn: ['unidades', 'cantidad', 'demanda'] }, { k: 'precio', l: 'Precio medio', type: 'num', syn: ['precio', 'pvp', 'precio medio'] }, { k: 'cv', l: 'Coste variable unitario', type: 'num', syn: ['coste', 'coste unitario', 'coste variable'] }, { k: 'capacidad', l: 'Capacidad (uds/año)', type: 'num', syn: ['capacidad'] }, { k: 'elasticidad', l: 'Elasticidad precio', type: 'num', syn: ['elasticidad'] }].concat(conAno().length ? [{ k: 'ano', l: 'Año de venta', type: 'num' }, { k: 'meses', l: 'Meses (compra a venta)', type: 'num' }, { k: 'estado', l: 'Estado', type: 'text' }, { k: 'ventaReal', l: 'Venta registrada', type: 'num' }] : [])
       });
     },
     kpis() { const M = mcModel(); return [{ k: 'Margen de seguridad', info: 'Margen de seguridad', v: M.A0.seguridad == null ? '—' : F.pct(M.A0.seguridad * 100), st: M.A0.seguridad == null ? 'stop' : M.A0.seguridad > 0.15 ? 'ok' : M.A0.seguridad > 0 ? 'warn' : 'stop' }, { k: 'Mejora de la estrategia', v: F.eur(M.A1.baii - M.A0.baii), st: M.A1.baii >= M.A0.baii ? 'ok' : 'warn' }]; },
@@ -314,36 +336,39 @@
   });
 
   /* ---------- Pipeline comercial ---------- */
-  const ETAPAS = ['Contacto', 'Cualificada', 'Propuesta', 'Negociación', 'Ganada', 'Perdida'];
+  // Las etapas de siempre o las propias de la empresa (C().etapas), y cualquier otra que traigan las filas
+  const etapas = () => { const b = (C().etapas || []).length ? C().etapas : ['Contacto', 'Cualificada', 'Propuesta', 'Negociación', 'Ganada', 'Perdida']; const x = C().oportunidades.map((o) => o.etapa).filter((e) => e && !b.includes(e)); return Array.from(new Set(b.filter((e) => e !== 'Perdida' && e !== 'Ganada').concat(x, ['Ganada', 'Perdida']))); };
+  const conProb = (o) => o.prob != null && o.prob !== '';
   S.register({
     id: 'comercial', nombre: 'Ventas en camino', grupo: 'Comercial',
     clave: 'comercial', datos: () => (S.state.comercial.oportunidades || []).some((o) => S.num(o.importe) > 0),
     render(host) {
       const O = C().oportunidades.filter((o) => o.etapa !== 'Perdida');
       const objetivo = S.num(C().objetivoAnual) || S.sim.empresa.ventas * (S.sim.empresa.crecimiento / 100 + 0.1);
-      const abiertas = O.filter((o) => o.etapa !== 'Ganada');
+      // Con etapas propias (operaciones de un año para otro) no se supone un objetivo: se pide
+      const sinObj = (C().etapas || []).length > 0 && !S.num(C().objetivoAnual), abiertas = O.filter((o) => o.etapa !== 'Ganada');
       const pipe = abiertas.reduce((a, o) => a + S.num(o.importe), 0), pond = abiertas.reduce((a, o) => a + S.num(o.importe) * S.num(o.prob) / 100, 0);
       const ganada = O.filter((o) => o.etapa === 'Ganada').reduce((a, o) => a + S.num(o.importe), 0);
       const porCom = {}; abiertas.forEach((o) => { porCom[o.comercial || 'Sin asignar'] = (porCom[o.comercial || 'Sin asignar'] || 0) + S.num(o.importe) * S.num(o.prob) / 100; });
       host.innerHTML = `${S.section('Ventas en camino (pipeline comercial)', 'Las oportunidades abiertas, su probabilidad y la previsión ponderada frente al objetivo de venta nueva del año.')}
         ${S.kpiTiles([
           { k: 'Ventas en curso', info: 'Ventas en curso', v: F.eur(pipe), d: `${abiertas.length} oportunidades` },
-          { k: 'Previsión ponderada', info: 'Previsión ponderada', v: F.eur(pond) },
+          { k: 'Previsión ponderada', info: 'Previsión ponderada', v: abiertas.length && !abiertas.some(conProb) ? '—' : F.eur(pond), d: abiertas.some((o) => !conProb(o)) ? `${abiertas.filter((o) => !conProb(o)).length} sin probabilidad apuntada: no cuentan` : '' },
           { k: 'Ganado', info: 'Ganado', v: F.eur(ganada) },
-          { k: 'Cobertura del objetivo', info: 'Cobertura del objetivo', v: F.x(pipe / Math.max(1, objetivo - ganada)), st: pipe >= (objetivo - ganada) * 3 ? 'ok' : pipe >= (objetivo - ganada) * 1.5 ? 'warn' : 'stop', d: `objetivo de venta nueva ${F.eur(objetivo)}; lo sano es 3×` }
+          { k: 'Cobertura del objetivo', info: 'Cobertura del objetivo', v: sinObj ? '—' : F.x(pipe / Math.max(1, objetivo - ganada)), st: sinObj ? null : pipe >= (objetivo - ganada) * 3 ? 'ok' : pipe >= (objetivo - ganada) * 1.5 ? 'warn' : 'stop', d: sinObj ? 'apunte abajo el objetivo anual' : `objetivo de venta nueva ${F.eur(objetivo)}; lo sano es 3×` }
         ])}
-        <div class="row mt"><label class="small">Objetivo anual de venta nueva <input class="input" id="obj" style="width:130px" value="${C().objetivoAnual || ''}" placeholder="${Math.round(objetivo)}"></label></div>
-        <div class="kanban mt">${ETAPAS.slice(0, 5).map((e) => { const l = O.filter((o) => o.etapa === e); return `<div class="col"><h4>${e}</h4><b class="num">${F.eur(l.reduce((a, o) => a + S.num(o.importe), 0))}</b>${l.map((o) => `<p class="small">${esc(o.cliente)} · ${F.eur(o.importe)} · ${o.prob} %</p>`).join('')}</div>`; }).join('')}</div>
-        <div class="glass pad mt stack"><h4>Previsión ponderada por comercial</h4><p class="small muted" style="margin:0">Solo oportunidades abiertas; lo ganado ya no es previsión.</p>${S.hbars(Object.keys(porCom).map((k) => ({ n: k, v: porCom[k] })), F.eur)}</div>
+        <div class="row mt"><label class="small">Objetivo anual de venta nueva <input class="input" id="obj" style="width:130px" value="${C().objetivoAnual || ''}" placeholder="${sinObj ? '' : Math.round(objetivo)}"></label></div>
+        <div class="kanban mt">${etapas().filter((e) => e !== 'Perdida' && (e !== 'Vendida al grupo' || O.some((o) => o.etapa === e))).map((e) => { const l = O.filter((o) => o.etapa === e); return `<div class="col"><h4>${e}</h4><b class="num">${F.eur(l.reduce((a, o) => a + S.num(o.importe), 0))}</b>${l.map((o) => `<p class="small">${esc(o.cliente)} · ${F.eur(o.importe)}${conProb(o) ? ` · ${o.prob} %` : ''}${A.vistaGrupo && A.vistaGrupo.activa() ? ' ' + A.vistaGrupo.chip(o) : ''}</p>`).join('')}</div>`; }).join('')}</div>
+        <div class="glass pad mt stack"><h4>Previsión ponderada por comercial</h4><p class="small muted" style="margin:0">Solo oportunidades abiertas; lo ganado ya no es previsión.</p>${abiertas.some(conProb) ? S.hbars(Object.keys(porCom).map((k) => ({ n: k, v: porCom[k] })), F.eur) : '<p class="small muted" style="margin:0">Apunte la probabilidad de cada oportunidad para tener previsión.</p>'}</div>
         <div class="glass pad mt" id="opTable"></div>`;
       $('#obj', host).onchange = (e) => { C().objetivoAnual = S.num(e.target.value); S.save(); S.rerender(); };
       S.etable($('#opTable', host), {
-        titulo: 'Oportunidades', rows: C().oportunidades, onChange: () => { S.save(); S.rerender(); }, nuevo: () => ({ cliente: '', importe: 0, etapa: 'Contacto', prob: 10, cierre: '', comercial: '' }),
-        cols: [{ k: 'cliente', l: 'Cliente', type: 'text', syn: ['cliente', 'cuenta', 'empresa'] }, { k: 'importe', l: 'Importe', type: 'num', syn: ['importe', 'valor', 'amount'] }, { k: 'etapa', l: 'Etapa', type: 'select', opts: ETAPAS }, { k: 'prob', l: 'Probabilidad %', type: 'num', syn: ['probabilidad', 'prob'] }, { k: 'cierre', l: 'Cierre previsto', type: 'date', syn: ['cierre', 'fecha'] }, { k: 'comercial', l: 'Comercial', type: 'text', syn: ['comercial', 'vendedor', 'propietario'] }],
+        titulo: 'Oportunidades', rows: C().oportunidades, onChange: () => { S.save(); S.rerender(); }, nuevo: () => ({ cliente: '', importe: 0, etapa: etapas()[0], prob: 10, cierre: '', comercial: '' }),
+        cols: [{ k: 'cliente', l: 'Cliente', type: 'text', syn: ['cliente', 'cuenta', 'empresa'] }, { k: 'importe', l: 'Importe', type: 'num', syn: ['importe', 'valor', 'amount'] }, { k: 'etapa', l: 'Etapa', type: 'select', opts: etapas() }, { k: 'prob', l: 'Probabilidad %', type: 'num', syn: ['probabilidad', 'prob'] }, { k: 'cierre', l: 'Cierre previsto', type: 'date', syn: ['cierre', 'fecha'] }, { k: 'comercial', l: 'Comercial', type: 'text', syn: ['comercial', 'vendedor', 'propietario'] }],
         dictar: (t) => { const v = A.docs.parseAmount(t); if (!isFinite(v)) return null; return { cliente: t.split(/\d/)[0].replace(/oportunidad( con| de)?/i, '').trim() || t, importe: v, etapa: 'Contacto', prob: 10, cierre: '', comercial: '' }; }
       });
     },
-    kpis() { const O = C().oportunidades.filter((o) => !['Ganada', 'Perdida'].includes(o.etapa)); const p = O.reduce((a, o) => a + S.num(o.importe) * S.num(o.prob) / 100, 0); return [{ k: 'Previsión ponderada', info: 'Previsión ponderada', v: F.eur(p) }]; },
+    kpis() { const O = C().oportunidades.filter((o) => !['Ganada', 'Perdida'].includes(o.etapa)); const p = O.reduce((a, o) => a + S.num(o.importe) * S.num(o.prob) / 100, 0); return [{ k: 'Previsión ponderada', info: 'Previsión ponderada', v: O.length && !O.some(conProb) ? '—' : F.eur(p) }]; },
     risks() { const O = C().oportunidades.filter((o) => !['Ganada', 'Perdida'].includes(o.etapa)); const pipe = O.reduce((a, o) => a + S.num(o.importe), 0); const inc = S.sim.inversion.incVentas / 100 * S.sim.empresa.ventas; return pipe < inc ? [S.mkRisk('Las ventas en curso no cubren la venta nueva que exige la inversión', 4, 4, `Hace falta ${F.eur(inc)} de venta nueva; las ventas en curso suman ${F.eur(pipe)}. Precomprometer clientes antes de invertir.`)] : []; }
   });
 

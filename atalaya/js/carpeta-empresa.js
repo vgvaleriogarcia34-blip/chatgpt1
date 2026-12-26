@@ -219,7 +219,7 @@
   async function registro(emp) { try { const r = await P().api(ruta(emp, '/c/archivos')); return Object.values((r && r.docs) || {}); } catch (e) { return []; } }
   async function apuntar(emp, docs) { if (!Object.keys(docs).length) return; await P().api(ruta(emp, '/lote'), { method: 'POST', body: JSON.stringify({ docs }) }); }
 
-  function bloqueo(emp) {
+  function bloqueo(emp) { if (window.Atalaya.vistaGrupo && emp === window.Atalaya.vistaGrupo.ID) return 'Los documentos se suben en su sociedad: elija una arriba.';
     if (!AC()) return 'La carpeta de la empresa no está disponible en esta página.';
     const p = P(); if (!p) return 'Sin el servidor de Atalaya no se puede llevar el registro de la carpeta.';
     const e = p.empresas && p.empresas.lista ? p.empresas.lista().find((x) => x.id === emp) : null;

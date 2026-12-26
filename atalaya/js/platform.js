@@ -86,7 +86,7 @@
   const RUTA_IA = /^\/(chat|extract|escucha|mercado\/actualizar|me\/creditos)(\?|$)/;
   async function api(path, opts) {
     const o = Object.assign({ credentials: 'same-origin' }, opts || {}), cab = { 'Content-Type': 'application/json' };
-    if (RUTA_IA.test(path)) { try { const id = P.empresaId(); if (id) cab['X-Atalaya-Empresa'] = id; } catch (e) { /* sin empresa: cuenta como la principal */ } }
+    if (RUTA_IA.test(path)) { try { const id = P.empresaId(); if (id) cab['X-Atalaya-Empresa'] = A.vistaGrupo ? A.vistaGrupo.real(id) : id; } catch (e) { /* sin empresa: cuenta como la principal */ } }
     o.headers = Object.assign(cab, (opts && opts.headers) || {});
     const r = await fetch('/api' + path, o);
     let body = null; try { body = await r.json(); } catch (e) { /* sin cuerpo */ }
@@ -260,6 +260,7 @@
     // Alta con tarjeta: el nombre y el sector de la empresa se guardaron antes de ir al Checkout y se aplican al volver
     const fp = LS.get('atalaya.fichaPendiente');
     if (fp && u && fp.cuenta === u.id) { try { await P.fichaInicial(fp); LS.del('atalaya.fichaPendiente'); } catch (e) { /* se completa en la ficha */ } }
+    if (enGrupo()) { if (!A.vistaGrupo.disponible()) { ponerAct('principal'); location.reload(); return false; } if (!(await A.vistaGrupo.entrar())) return false; }
     prepararMapa();
     P.esperarPago();
     // Entrada por una página de producto (acceso.html?destino=mapa): tras el alta o el pago se llega a ese mundo
@@ -295,6 +296,9 @@
   try { sessionStorage.setItem(SACT, JSON.stringify(actTab)); } catch (e) { /* sin sesión */ }
   P.empresaId = () => actTab;
   P.ponerEmpresa = ponerAct;
+  // Vista de grupo (js/vista-grupo.js): empresa virtual que junta las sociedades; aquí solo se le pasa lo que se lee y se guarda
+  const enGrupo = () => !!(A.vistaGrupo && actTab === A.vistaGrupo.ID);
+  P.planGrupo = (u) => { u = u || P.user; return !!(u && PLANES[u.plan] && PLANES[u.plan].grupo); };
   /* ---------- Empresa modelo ----------
      Valdenorte (js/modelo/datos.js): una empresa ficticia completa que vive solo en este navegador. No se guarda en el
      servidor ni cuenta para el límite del plan. Sus datos se crean de la fuente común la primera vez que un mundo los pide y
@@ -445,7 +449,7 @@
       // Un paseo virtual terminado o abandonado: se vuelve a la empresa y a la configuración de antes
       if (!REG_SIN_LEER && vueltaPendiente()) P.modelo.vuelta.restaurar();
       // Si el navegador recuerda una empresa que no es de esta cuenta, se vuelve a la principal
-      if (!REG_SIN_LEER && !REG.lista.some((e) => e.id === P.empresaId())) { ponerAct('principal'); location.reload(); return REG; }
+      if (!REG_SIN_LEER && !(enGrupo() && (!P.user || A.vistaGrupo.disponible())) && !REG.lista.some((e) => e.id === P.empresaId())) { ponerAct('principal'); location.reload(); return REG; }
       const av = ssGet('atalaya.aviso'); if (av) { try { sessionStorage.removeItem('atalaya.aviso'); } catch (x) { /* sin almacenamiento */ } P.toast(av, 6000); }
       return REG;
     },
@@ -454,7 +458,7 @@
     reales: () => (REG ? REG.lista.filter((e) => !e.modelo) : []),
     // Las que cuentan para el límite y el tramo del plan (en Consultora, sin la principal)
     cuentan: (plan) => P.nCuenta(plan || (P.user && P.user.plan) || 'profesional', P.empresas.reales().length),
-    activa: () => (REG ? REG.lista.find((e) => e.id === P.empresaId()) || REG.lista[0] : null),
+    activa: () => (REG && enGrupo() ? A.vistaGrupo.ficha() : REG ? REG.lista.find((e) => e.id === P.empresaId()) || REG.lista[0] : null),
     // En el servidor el alta de empresas se comprueba: si el plan no lo permite, el error llega aquí
     async guardar() { await P.ready; if (REG_SIN_LEER) throw new Error('No se ha podido leer la lista de empresas de su cuenta: vuelva a cargar la página antes de cambiarla.'); const out = Object.assign({}, REG, { lista: REG.lista.filter((e) => !e.modelo) }); if (P.mode === 'server') { await api('/data/empresas', { method: 'PUT', body: JSON.stringify(out) }); return; } await P.saveData('empresas', out); },
     async crear(d) {
@@ -498,6 +502,7 @@
   /* Uso de IA de este mes de una empresa (Consultora y Grupos): { n, lim } o null si el plan no tiene cuota por empresa.
      Se lee de la cuenta tal como llegó al abrir la página. */
   P.iaEmpresa = (id, u) => {
+    if (A.vistaGrupo) id = A.vistaGrupo.real(id);
     u = u || P.user; if (!u || !u.iaEmpresaLimite) return null;
     const x = (u.usoIAEmpresa || {})[id || 'principal'] || {}, m = x[new Date().toISOString().slice(0, 7)] || {};
     return { n: m.n || 0, lim: u.iaEmpresaLimite.mes };
@@ -624,6 +629,14 @@
       }
       return out;
     }
+    // Tablas sin identificador (productos, clientes, ventas en camino…): las altas y cambios de los dos lados. Lo que el otro
+    // quitó o cambió y aquí sigue como estaba se va; una fila con el mismo nombre tocada en los dos lados se queda con la de aquí
+    const filas = (a) => Array.isArray(a) && a.every(esObj);
+    if (filas(mio) && filas(suyo)) {
+      const set = (a) => new Set((filas(a) ? a : []).map((x) => JSON.stringify(x))), B = set(base), M = set(mio), S = set(suyo), nom = (x) => x.ref || x.nombre || x.cliente || x.area || x.canal || x.zona || null;
+      const mias = mio.filter((x) => { const j = JSON.stringify(x); return !(B.has(j) && !S.has(j)); }), nombres = new Set(mias.map(nom).filter(Boolean));
+      return mias.concat(suyo.filter((x) => { const j = JSON.stringify(x); return !B.has(j) && !M.has(j) && !(nom(x) && nombres.has(nom(x))); }));
+    }
     return mio;
   }
   P.combinar3 = combinar3;
@@ -705,11 +718,12 @@
   });
 
   /* Datos de otra empresa de la cuenta (grupo empresarial) */
-  P.loadDataOf = async function (key, id) {
+  P.loadDataOf = async function (key, id, op) {
     await P.ready;
+    if (A.vistaGrupo && (id || P.empresaId()) === A.vistaGrupo.ID && SCOPED.includes(key)) return A.vistaGrupo.leer(key);
     if ((id || P.empresaId()) === MID && SCOPED.includes(key)) return P.modelo.leer(key);
     const k = dk(key, id);
-    if (P.mode === 'server') { const pd = leerPend(k); if (pd) return pd.v; try { const r = await api('/data/' + encodeURIComponent(k)); return r && r.data; } catch (e) { return null; } }
+    if (P.mode === 'server') { const pd = leerPend(k); if (pd) return pd.v; try { const r = await api('/data/' + encodeURIComponent(k)); return r && r.data; } catch (e) { if (op && op.estricto) throw e; return null; } }
     const s = L.session(); return s ? LS.get(`atalaya.data.${s.id}.${k}`) : null;
   };
 
@@ -718,6 +732,7 @@
   P.saveDataOf = async function (key, id, obj) {
     await P.ready;
     id = id || P.empresaId();
+    if (A.vistaGrupo && id === A.vistaGrupo.ID && SCOPED.includes(key)) return A.vistaGrupo.guardar(key, obj);
     if (id === MID && SCOPED.includes(key)) { P.modelo.guardar(key, obj); return; }
     const k = dk(key, id);
     if (P.mode === 'server') {
@@ -729,6 +744,7 @@
   };
   P.saveData = async function (key, obj) {
     await P.ready;
+    if (enGrupo() && SCOPED.includes(key)) return A.vistaGrupo.guardar(key, obj);
     if (P.empresaId() === MID && SCOPED.includes(key)) {
       const mk = MK('d.' + key);
       guardarLocal('m:' + key, key, obj, () => { try { return localStorage.getItem(mk); } catch (e) { return null; } }, (o) => P.modelo.guardar(key, o));
@@ -747,6 +763,7 @@
   };
   P.loadData = async function (key) {
     await P.ready;
+    if (enGrupo() && SCOPED.includes(key)) { await P.empresas.cargar(); return A.vistaGrupo.leer(key); }
     if (P.empresaId() === MID && SCOPED.includes(key)) return verlo('m:' + key, P.modelo.leer(key));
     key = dk(key);
     if (P.mode === 'server') {
@@ -2064,7 +2081,7 @@
         <form data-pwform hidden class="stack" style="padding:8px 12px 12px"><input class="input" type="password" name="actual" placeholder="Contraseña actual" autocomplete="current-password" required><input class="input" type="password" name="nueva" placeholder="Nueva (mín. 8 caracteres)" autocomplete="new-password" minlength="8" required><button class="btn solid" type="submit">Guardar</button><small data-pwmsg></small></form>
       </div>`;
     // Selector de empresa o sociedad (planes con varias empresas, o si ya hay más de una)
-    const lista = P.empresas.lista(), act = P.empresas.activa(), lim = P.limiteEmpresas(u);
+    const lista = P.empresas.lista(), act = P.empresas.activa(), lim = P.limiteEmpresas(u), VG = A.vistaGrupo && A.vistaGrupo.disponible() ? A.vistaGrupo : null, todo = !!(VG && VG.activa());
     const plan = PLANES[u.plan] || PLANES.profesional, grupo = !!plan.grupo;
     if (act && lim === 1 && lista.length <= 1) {
       const sel = document.createElement('div'); sel.className = 'emp';
@@ -2075,15 +2092,20 @@
     if (act && (lim > 1 || lista.length > 1)) {
       const sel = document.createElement('div'); sel.className = 'emp';
       const pal = ['#c9f24d', '#3987e5', '#199e70', '#d55181', '#d95926', '#9b7bff'];
-      sel.innerHTML = `<button class="emp-btn" aria-haspopup="true" title="${esc(act.nombre)} · cambiar de ${grupo ? 'sociedad' : 'empresa'}" aria-label="${esc(act.nombre)} · cambiar de ${grupo ? 'sociedad' : 'empresa'}"><i style="background:${pal[lista.indexOf(act) % pal.length]}"></i><span class="nc">${P.nombreCortado(act.nombre)}</span><b>▾</b></button>
+      sel.innerHTML = `<button class="emp-btn" aria-haspopup="true" title="${esc(act.nombre)} · cambiar de ${grupo ? 'sociedad' : 'empresa'}" aria-label="${esc(act.nombre)} · cambiar de ${grupo ? 'sociedad' : 'empresa'}"><i style="background:${todo ? 'var(--muted)' : pal[lista.indexOf(act) % pal.length]}"></i><span class="nc">${todo ? 'Sociedad' : P.nombreCortado(VG ? VG.nombre(act) : act.nombre)}</span><b>▾</b></button>
         <div class="emp-menu glass" hidden>
           <div class="acc-head"><b>${grupo ? 'Sociedades del grupo' : lim > 1 ? 'Empresas cliente' : 'Su empresa'}</b><small>${lim > 1 ? `${P.empresas.cuentan()}${isFinite(lim) ? ' de ' + lim : ''}${grupo ? ' · plan a medida' : ''} · más ${PLANES[u.plan] && PLANES[u.plan].clientes ? 'su empresa y ' : ''}la empresa modelo` : 'Y la empresa modelo, para probar sin tocar la suya'}</small></div>
-          <div class="emp-list">${lista.map((e, i) => `<div class="emp-it ${e.id === act.id ? 'on' : ''}"><button data-emp="${esc(e.id)}"><i style="background:${pal[i % pal.length]}"></i><span><b>${esc(e.nombre)}</b><small>${e.modelo ? 'Empresa modelo · datos ficticios' : grupo && e.rol === 'holding' ? 'Holding · sociedad dominante' : grupo && e.rol === 'filial' ? `Filial · ${esc(e.participacion != null ? e.participacion : 100)} %` : lim === 1 ? 'Su empresa' : e.id === 'principal' ? 'Principal' : 'Empresa cliente'}</small></span></button>${e.id !== 'principal' && !e.modelo ? `<button class="icon-btn" data-empdel="${esc(e.id)}" title="Borrar" aria-label="Borrar ${esc(e.nombre)}">×</button>` : ''}<button class="icon-btn" data-empren="${esc(e.id)}" title="Ficha de la empresa" aria-label="Ficha de ${esc(e.nombre)}">✎</button></div>`).join('')}</div>
+          <div class="emp-list">${VG ? `<div class="emp-it ${todo ? 'on' : ''}"><button data-emp="${VG.ID}"><i style="background:var(--muted)"></i><span><b>Todo el grupo</b><small>${VG.sociedades().length} sociedades juntas, sin operaciones internas</small></span></button></div>` : ''}${lista.map((e, i) => `<div class="emp-it ${e.id === act.id ? 'on' : ''}"><button data-emp="${esc(e.id)}"><i style="background:${pal[i % pal.length]}"></i><span><b>${esc(e.nombre)}</b><small>${e.modelo ? 'Empresa modelo · datos ficticios' : grupo && e.rol === 'holding' ? 'Holding · sociedad dominante' : grupo && e.rol === 'filial' ? `Filial · ${esc(e.participacion != null ? e.participacion : 100)} %` : lim === 1 ? 'Su empresa' : e.id === 'principal' ? 'Principal' : 'Empresa cliente'}</small></span></button>${e.id !== 'principal' && !e.modelo ? `<button class="icon-btn" data-empdel="${esc(e.id)}" title="Borrar" aria-label="Borrar ${esc(e.nombre)}">×</button>` : ''}<button class="icon-btn" data-empren="${esc(e.id)}" title="Ficha de la empresa" aria-label="Ficha de ${esc(e.nombre)}">✎</button></div>`).join('')}</div>
           <a class="emp-group" href="portal.html#empresas">Mapa de ${grupo ? 'sociedades' : 'empresas'} y fichas →</a>
           ${lim === 1 ? '' : P.empresas.cuentan() < lim ? `<form class="emp-new stack" data-empnew><input class="input" name="nombre" placeholder="Nombre de la ${grupo ? 'sociedad' : 'empresa'}" required>${grupo ? '<div class="row"><select class="input" name="rol"><option value="filial">Filial</option><option value="holding">Holding</option><option value="cliente">Empresa cliente</option></select><input class="input" name="participacion" type="number" min="0" max="100" value="100" title="% de participación" style="width:90px"></div>' : ''}<button class="btn solid" type="submit">Añadir ${grupo ? 'sociedad' : 'empresa'}</button><small class="muted" data-empmsg></small></form>` : `<p class="small muted" style="padding:8px 12px">Ha llegado al máximo de su plan.</p>`}
           ${P.esGrupo(u) ? `<a class="emp-group" href="grupo.html">${grupo ? 'Grupo empresarial →' : 'Cartera de clientes →'}</a>` : ''}${grupo && P.puede('cartera', u, true) ? '<a class="emp-group" href="grupo.html?vista=cartera">Cartera de clientes →</a>' : ''}
         </div>`;
       el.prepend(sel);
+      // Grupo | Sociedad: a la vista en todos los mundos, sin perder la pestaña abierta
+      if (VG) {
+        sel.classList.add('emp-vg'); const g = document.createElement('button'); g.type = 'button'; g.className = 'vg-btn'; g.textContent = 'Grupo'; g.title = 'Ver todo el grupo junto'; g.setAttribute('aria-pressed', String(todo));
+        g.onclick = (e) => { e.stopPropagation(); if (!todo) P.empresas.cambiar(VG.ID); }; sel.prepend(g);
+      }
       const eb = sel.querySelector('.emp-btn'), em = sel.querySelector('.emp-menu');
       eb.onclick = (e) => { e.stopPropagation(); em.hidden = !em.hidden; };
       em.addEventListener('click', (e) => e.stopPropagation());

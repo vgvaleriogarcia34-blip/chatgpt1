@@ -142,7 +142,7 @@
           <textarea class="input" id="peCsvT" rows="5" placeholder="nombre;puesto;área;responsable&#10;Ana Ruiz;Jefa de taller;Producción;&#10;Luis Gómez;Soldador;Producción;Ana Ruiz"></textarea></div>
         <p class="small muted" id="peMsg" style="margin:0">Basta con el nombre. Puesto, área y de quién depende se pueden completar después.</p></div>
         ${ps.length ? `<div class="glass pad"><div class="table-wrap"><table class="pe-table"><thead><tr><th style="text-align:left">Persona</th><th style="text-align:left">Puesto</th><th style="text-align:left">Área</th><th style="text-align:left">Depende de</th><th>Consentimiento</th><th>Herramientas</th><th></th></tr></thead><tbody>
-          ${ps.map((p) => `<tr data-id="${p.id}"><td><input class="input" data-k="nombre" value="${esc(p.nombre)}"></td><td><select class="input" data-k="puestoId">${optPuesto(p.puestoId)}</select></td><td><input class="input" data-k="area" value="${esc(p.area || '')}" placeholder="${esc((R.puestoDe(p) || {}).area || '')}"></td><td><select class="input" data-k="responsable">${optResp(p)}</select></td><td style="text-align:center"><input type="checkbox" data-k="consentimiento" ${p.consentimiento ? 'checked' : ''} aria-label="Consentimiento de ${esc(p.nombre)}"></td><td class="pe-tools">${hecho(p.disc, 'DISC')}${hecho(p.roles && p.roles.scores, 'Aportaciones')}${hecho(p.enea && p.enea.tipo, 'Eneagrama')}</td><td class="pe-act"><button class="btn ghost small" data-ficha>Ficha</button><button class="btn ghost small" data-del>Borrar</button></td></tr>`).join('')}
+          ${ps.map((p) => `<tr data-id="${p.id}"><td><input class="input" data-k="nombre" value="${esc(p.nombre)}">${p._soc ? A.vistaGrupo.chip(p) : ''}</td><td><select class="input" data-k="puestoId">${optPuesto(p.puestoId)}</select>${(p.otrosPuestos || []).map((id) => R.puesto(id)).filter(Boolean).map((x) => `<small class="muted" style="display:block">y ${esc(x.nombre)}</small>`).join('')}</td><td><input class="input" data-k="area" value="${esc(p.area || '')}" placeholder="${esc((R.puestoDe(p) || {}).area || '')}"></td><td><select class="input" data-k="responsable">${optResp(p)}</select></td><td style="text-align:center"><input type="checkbox" data-k="consentimiento" ${p.consentimiento ? 'checked' : ''} aria-label="Consentimiento de ${esc(p.nombre)}"></td><td class="pe-tools">${hecho(p.disc, 'DISC')}${hecho(p.roles && p.roles.scores, 'Aportaciones')}${hecho(p.enea && p.enea.tipo, 'Eneagrama')}</td><td class="pe-act"><button class="btn ghost small" data-ficha>Ficha</button><button class="btn ghost small" data-del>Borrar</button></td></tr>`).join('')}
         </tbody></table></div></div>` : ''}${R.aviso()}`;
       const add = () => {
         const n = $('#peNom', host).value.trim(); if (!n) { $('#peNom', host).focus(); return; }
@@ -352,6 +352,14 @@
 
   /* ================= ESTRUCTURA ================= */
   let puestoSel = null;
+  // Lo que dice la ficha del puesto (funciones, tareas, decisiones e indicadores), si se trajo con el organigrama
+  const COB = { cubierto: 'Cubierto', compartido: 'Compartido', propuesto: 'Propuesto', sin_cubrir: 'Sin cubrir' };
+  const fichaPuesto = (q) => {
+    const li = (t, l) => ((l || []).length ? `<div><div class="eyebrow">${t}</div><ul class="small">${l.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '');
+    const j = q.dependeDe && R.puesto(q.dependeDe), h = li('Funciones', q.funciones) + li('Tareas', q.tareas) + li('Decide', q.decide) + li('Objetivos', q.objetivos);
+    const k = (q.kpis || []).length ? `<div class="eyebrow">Indicadores</div><div class="table-wrap"><table class="pe-table"><thead><tr><th style="text-align:left">Indicador</th><th style="text-align:left">Meta</th><th style="text-align:left">Cada cuánto</th></tr></thead><tbody>${q.kpis.map((x) => `<tr><td>${esc(x.nombre)}</td><td>${esc(x.meta || '—')}</td><td>${esc(x.frecuencia || '—')}</td></tr>`).join('')}</tbody></table></div>` : '';
+    return (q.cobertura || j ? `<p class="small" style="margin:0" id="peCob">${q.cobertura ? `<b>${esc(COB[q.cobertura] || q.cobertura)}</b>` : ''}${q.cobertura && j ? ' · ' : ''}${j ? 'depende de ' + esc(j.nombre) : ''}</p>` : '') + (h ? `<div class="grid pe-two" id="peFicha">${h}</div>` : '') + k;
+  };
   R.register({
     id: 'puestos', grupo: 'Estructura', nombre: 'Puestos', pregunta: '¿Qué pide cada puesto: comportamiento, aportaciones y misión?',
     render(host) {
@@ -360,7 +368,7 @@
       const q = R.puesto(puestoSel);
       host.innerHTML = `<div class="glass pad stack"><p style="margin:0">Cada puesto tiene un <b>perfil ideal</b>: el comportamiento DISC que pide y las aportaciones clave al equipo. Así se mide el encaje de quien lo ocupa y se detecta qué entrenar. Marque como <b>crítico</b> el puesto cuya ausencia pararía la empresa.</p>
         <div class="row pe-add"><select class="input" id="peTpl"><option value="">Plantilla de puesto…</option>${Object.keys(H.PUESTOS_TIPO).map((k) => `<option value="${k}">${esc(H.PUESTOS_TIPO[k].n)}</option>`).join('')}</select><input class="input" id="peQn" placeholder="Nombre del puesto"><button class="btn solid" id="peQadd">Crear puesto</button></div></div>
-        ${pu.length ? `<div class="grid pe-side"><div class="glass pad pe-list">${pu.map((x) => { const occ = R.state.personas.filter((p) => p.puestoId === x.id); return `<button class="pe-li ${x.id === puestoSel ? 'on' : ''}" data-q="${x.id}"><b>${esc(x.nombre)}</b><small>${occ.length ? esc(occ.map((p) => p.nombre).join(', ')) : 'sin persona'}${x.critico ? ' · crítico' : ''}${!x.disc ? ' · sin perfil' : ''}</small></button>`; }).join('')}</div>
+        ${pu.length ? `<div class="grid pe-side"><div class="glass pad pe-list">${pu.map((x) => { const occ = R.state.personas.filter((p) => R.ocupa(p, x.id)); return `<button class="pe-li ${x.id === puestoSel ? 'on' : ''}" data-q="${x.id}"><b>${esc(x.nombre)}</b><small>${occ.length ? esc(occ.map((p) => p.nombre).join(', ')) : 'sin persona'}${x.critico ? ' · crítico' : ''}${!x.disc ? ' · sin perfil' : ''}${x._soc ? ' ' + A.vistaGrupo.chip(x) : ''}</small></button>`; }).join('')}</div>
           <div class="glass pad stack" id="peQed"></div></div>` : ''}`;
       const crear = () => {
         const tk = $('#peTpl', host).value, T = H.PUESTOS_TIPO[tk], n = $('#peQn', host).value.trim() || (T ? T.n : '');
@@ -372,19 +380,20 @@
       $('#peTpl', host).onchange = (e) => { if (!$('#peQn', host).value && e.target.value) $('#peQn', host).value = H.PUESTOS_TIPO[e.target.value].n; };
       $$('.pe-li', host).forEach((b) => (b.onclick = () => { puestoSel = b.dataset.q; R.rerender(); }));
       if (!q) return;
-      if (!q.disc) q.disc = { D: 50, I: 50, S: 50, C: 50 };
+      // Sin perfil no se inventa uno: los mandos salen a 50 y solo se guarda lo que se mueva
+      const dq = q.disc || { D: 50, I: 50, S: 50, C: 50 }; if (!Array.isArray(q.roles)) q.roles = [];
       const ed = $('#peQed', host);
       ed.innerHTML = `<div class="pe-qgrid"><label class="small">Nombre<input class="input" data-k="nombre" value="${esc(q.nombre)}"></label><label class="small">Área<input class="input" data-k="area" value="${esc(q.area || '')}"></label>
         <label class="small" style="grid-column:1/-1">Misión del puesto (para qué existe)<input class="input" data-k="mision" value="${esc(q.mision || '')}" placeholder="Ej.: que cada pedido salga completo y a tiempo"></label></div>
         <div class="row"><select class="input" id="peQtpl"><option value="">Aplicar perfil de plantilla…</option>${Object.keys(H.PUESTOS_TIPO).map((k) => `<option value="${k}">${esc(H.PUESTOS_TIPO[k].n)}</option>`).join('')}</select><label class="small row"><input type="checkbox" data-k="critico" ${q.critico ? 'checked' : ''}> Puesto crítico</label></div>
-        <div class="eyebrow">Comportamiento que pide (DISC)</div>
-        <div class="pe-sliders">${['D', 'I', 'S', 'C'].map((k) => `<label class="small"><span><b style="color:${H.DISC[k].c}">${k}</b> ${H.DISC[k].n} <output>${q.disc[k]}</output></span><input type="range" min="0" max="100" step="5" data-d="${k}" value="${q.disc[k]}"></label>`).join('')}</div>
+        ${fichaPuesto(q)}<div class="eyebrow">Comportamiento que pide (DISC)${q.disc ? '' : ' · sin definir'}</div>
+        <div class="pe-sliders">${['D', 'I', 'S', 'C'].map((k) => `<label class="small"><span><b style="color:${H.DISC[k].c}">${k}</b> ${H.DISC[k].n} <output>${dq[k]}</output></span><input type="range" min="0" max="100" step="5" data-d="${k}" value="${dq[k]}"></label>`).join('')}</div>
         <div class="eyebrow">Aportaciones clave del puesto (hasta tres)</div>
         <div class="row pe-rchips">${R.ROL_IDS.map((k) => `<button class="chip" aria-pressed="${q.roles.includes(k)}" data-r="${k}" title="${esc(H.ROLES[k].aporta)}">${esc(H.ROLES[k].n)}</button>`).join('')}</div>
         ${q.critico ? `<label class="small">Sucesor preparado<select class="input" data-k="sucesor"><option value="">— nadie —</option>${R.state.personas.filter((p) => p.puestoId !== q.id).map((p) => `<option value="${p.id}" ${p.id === q.sucesor ? 'selected' : ''}>${esc(p.nombre)}</option>`).join('')}</select></label>` : ''}
         <div class="row"><button class="btn ghost small" id="peQdel">Borrar puesto</button><span class="spacer"></span><button class="btn small" data-go="encaje">Ver encaje</button></div>`;
       $$('[data-k]', ed).forEach((el) => (el.onchange = () => { q[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value; R.save(); if (['critico', 'nombre'].includes(el.dataset.k)) R.rerender(); }));
-      $$('[data-d]', ed).forEach((el) => { el.oninput = () => { el.parentElement.querySelector('output').textContent = el.value; q.disc[el.dataset.d] = +el.value; R.save(); }; });
+      $$('[data-d]', ed).forEach((el) => { el.oninput = () => { el.parentElement.querySelector('output').textContent = el.value; if (!q.disc) q.disc = Object.assign({}, dq); q.disc[el.dataset.d] = +el.value; R.save(); }; });
       $$('[data-r]', ed).forEach((b) => (b.onclick = () => { const k = b.dataset.r; if (q.roles.includes(k)) q.roles = q.roles.filter((x) => x !== k); else if (q.roles.length < 3) q.roles.push(k); else return; R.save(); R.rerender(); }));
       $('#peQtpl', ed).onchange = (e) => { const T = H.PUESTOS_TIPO[e.target.value]; if (!T) return; q.disc = Object.assign({}, T.disc); q.roles = T.roles.slice(); q.tipo = e.target.value; R.save(); R.rerender(); };
       $('#peQdel', ed).onclick = (e) => confirmar(e.target, () => { R.state.puestos = R.state.puestos.filter((x) => x.id !== q.id); R.state.personas.forEach((p) => { if (p.puestoId === q.id) p.puestoId = ''; }); R.save(); R.rerender(); });

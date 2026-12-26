@@ -19,7 +19,7 @@ suite() {
 }
 sintaxis() {
   local mal=0
-  for f in server/server.mjs server/generar-semilla-demo.mjs server/importar-mapa.mjs js/*.js js/*/*.js pruebas/*.mjs pruebas/*/*.mjs; do
+  for f in server/server.mjs server/generar-semilla-demo.mjs server/importar-mapa.mjs server/importar-reparto.mjs js/*.js js/*/*.js pruebas/*.mjs pruebas/*/*.mjs; do
     node --check "$f" || { echo "Sintaxis: $f"; mal=1; }
   done
   return $mal
@@ -42,6 +42,8 @@ suite "Poner al día: qué se trae de una carpeta a otra (cuentas, empresa hoy, 
 suite "Matriz de la empresa: cálculo (enlaces, arrastre, por dónde empezar, lo que se forma, previsión)" node --test pruebas/matriz.test.mjs
 suite "Mapa del ecosistema: cálculo (notas por carpeta, regla de áreas, triaje, mapa societario, fotos y tendencia)" node --test pruebas/ecosistema.test.mjs
 suite "Recomponer el mapa: motor (ventas parciales, actas de titular real, numeración, porcentajes, holding, familia)" node --test pruebas/reconstruir.test.mjs
+suite "Reparto por los mundos y vista de grupo (conversión, unión, vuelta a cada sociedad, simular, aplicar, cuadre, deshacer)" node --test pruebas/reparto.test.mjs
+suite "Navegador: reparto y vista de grupo (Grupo o Sociedad en cada pestaña, consolidado, equipo, lo que no se suma, 390 px)" node pruebas/navegador/vista-grupo.mjs
 suite "Navegador: humo de todos los mundos y navegación" node pruebas/navegador/humo.mjs
 suite "Navegador: Mapa societario de principio a fin" node pruebas/navegador/mapa.mjs
 suite "Navegador: página del Mapa societario" node pruebas/navegador/portada.mjs

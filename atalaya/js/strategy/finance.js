@@ -488,7 +488,7 @@
     }
     const z = prm.metodo === 'cero';
     const mk = (grupo, nombre, meses) => ({ id: uidP(), grupo, nombre, meses: meses.map((v) => (z ? 0 : Math.round(v))) });
-    const prods = (S.state.comercial && S.state.comercial.productos) || [];
+    const prods = S.productosDe ? S.productosDe(false) : (S.state.comercial && S.state.comercial.productos) || [];
     const pv = prods.map((p) => S.num(p.unidades) * S.num(p.precio)), tv = sum(pv);
     const lineas = [];
     if (tv > 0 && prods.length <= 8) prods.forEach((p, i) => lineas.push(mk('ventas', 'Ventas · ' + p.nombre, ventasM.map((v) => v * pv[i] / tv))));

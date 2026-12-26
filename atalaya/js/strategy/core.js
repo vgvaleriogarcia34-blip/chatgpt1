@@ -84,7 +84,9 @@
   /* Tabla editable genérica.
      cols: [{k, l, type: 'text'|'num'|'select'|'date'|'bool', opts, syn: [sinónimos para importar], calc(row) → texto, w}] */
   S.etable = function (host, cfg) {
-    const { cols, rows, onChange, nuevo, titulo, dictar } = cfg;
+    const { rows, onChange, nuevo, titulo, dictar } = cfg;
+    // Vista de grupo: cada fila dice de qué sociedad es
+    const cols = A.vistaGrupo && A.vistaGrupo.activa() ? [{ k: '_soc', l: 'Sociedad', calc: (r) => A.vistaGrupo.chip(r) || '<span class="muted">Nueva</span>' }].concat(cfg.cols) : cfg.cols;
     const id = 'et' + Math.random().toString(36).slice(2, 7);
     const head = `<tr>${cols.map((c) => `<th style="${c.type === 'text' ? 'text-align:left' : ''}">${c.l}</th>`).join('')}<th></th></tr>`;
     const cell = (c, r, i) => {
@@ -262,7 +264,9 @@
     A.charts.hideTip(); A.charts.closePop();
     const m = S.mod(id);
     S._vacio = !S.conDatos(m);
-    try { m.render(panel); } catch (e) { panel.innerHTML = `<div class="alert stop">No se pudo mostrar este módulo: ${esc(e.message)}</div>`; console.error(e); }
+    // Vista de grupo: un módulo sin regla para juntar sociedades pide elegir una, no enseña una suma equivocada
+    const vg = A.vistaGrupo && !S.sinPagina && A.vistaGrupo.activa() ? A.vistaGrupo : null, pide = !!(vg && !vg.MODULOS.includes(id));
+    if (pide) { vg.pedirModulo(panel, m); S._vacio = false; } else try { m.render(panel); } catch (e) { panel.innerHTML = `<div class="alert stop">No se pudo mostrar este módulo: ${esc(e.message)}</div>`; console.error(e); }
     const vacio = S._vacio; S._vacio = false;
     // Cada módulo puede generar su informe
     // Cabecera del módulo: área, nombre con volumen, la pregunta que responde y sus informes
@@ -275,9 +279,9 @@
       const ab = $('#stAudit', panel); if (ab) ab.onclick = () => S.auditReport();
     }
     // Exigencia del área para esta empresa (esencial, recomendada o no aplica) y la decisión de la propia empresa
-    const exH = S.AREAS_VALORABLES.includes(id) ? exigenciaHTML(id) : '';
+    const exH = !vg && S.AREAS_VALORABLES.includes(id) ? exigenciaHTML(id) : '';
     if (exH) { const head = panel.querySelector('.st-head'); if (head) head.insertAdjacentHTML('afterend', exH); else panel.insertAdjacentHTML('afterbegin', exH); montarExigencia(panel, id); }
-    if (S.noAplica(id)) { /* no aplica: lo dice la franja de exigencia */ }
+    if (pide || (!vg && S.noAplica(id))) { /* no aplica: lo dice la franja de exigencia */ }
     // Cuenta con datos reales: el módulo sin datos lo dice y pide la subida
     else if (vacio) { const head = panel.querySelector('.st-head'), sim = m.datosSim; const av = `<div class="alert ${S.real() ? 'warn' : 'info'} st-pide st-sindatos"><b>Sin datos en este módulo.</b> ${S.real() ? 'Esta empresa trabaja con datos reales: aquí no hay datos de ejemplo. ' : ''}Los indicadores quedan «Sin datos» y no cuentan en la nota, en el DAFO ni en las prioridades hasta que haya datos propios. ${sim ? 'Cargue las cuentas en el <a href="app.html#empresa">simulador</a> o en <a href="#origen">Origen de datos</a>.' : 'Súbalos en <a href="#origen">Origen de datos</a> (Excel, CSV o PDF) o escríbalos en las tablas.'}</div>`; if (head) head.insertAdjacentHTML('afterend', av); else panel.insertAdjacentHTML('afterbegin', av); }
     else if (id === 'tablero' && A.simEsEjemplo && S.sim && S.sim.sinDatos && !(S.sim.empresa && S.sim.empresa.ventas > 0)) panel.insertAdjacentHTML('afterbegin', '<div class="alert warn st-pide"><b>Faltan las cuentas de la empresa.</b> Esta empresa trabaja con datos reales y el simulador está a cero: suba el balance y la cuenta de resultados en <a href="#origen">Origen de datos</a> o en el <a href="app.html#empresa">simulador</a>.</div>');
@@ -1239,7 +1243,7 @@
     if (S.real()) S.aDatosReales();
     buildTabs();
     const h = location.hash.replace('#', '');
-    show(S.mod(h) ? h : 'tablero');
+    show(S.mod(h) ? h : A.vistaGrupo && A.vistaGrupo.activa() ? 'ventas' : 'tablero');
     // Atrás y adelante del navegador: se vuelve al módulo de esa entrada sin añadir otra
     const alVolver = () => { const k = location.hash.replace('#', '') || 'tablero'; if (S.mod(k) && k !== current) { S._volviendo = true; try { show(k); } finally { S._volviendo = false; } } };
     addEventListener('hashchange', alVolver); addEventListener('popstate', alVolver);

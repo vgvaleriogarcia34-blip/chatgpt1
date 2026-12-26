@@ -1629,3 +1629,17 @@ dialog.pd-dlg { width: min(760px, calc(100% - 32px)); padding: 24px; border: 1px
 .pd-l fieldset { border: 1px solid var(--warn); border-radius: 10px; margin: 0; padding: 8px 12px 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; min-width: 0; } .pd-l legend { font-weight: 600; padding: 0 6px; } .pd-l fieldset p { grid-column: 1 / -1; }
 .pd-soc { display: grid; gap: 6px; } .pd-foto { border-top: 1px solid var(--line); padding-top: 14px; }
 @media (max-width: 560px) { .pd-l fieldset { grid-template-columns: 1fr; } }
+/* Vista de grupo (js/vista-grupo.js) */
+.emp-vg { display: flex; align-items: center; gap: 0; }
+.vg-btn { height: 36px; padding: 0 12px; border: 1px solid var(--line-strong); border-right: 0; border-radius: 999px 0 0 999px; background: none; color: var(--fg); font: inherit; font-size: var(--t-s); cursor: pointer; }
+.emp-vg .emp-btn { border-radius: 0 999px 999px 0; }
+.vg-btn[aria-pressed="true"] { background: var(--gold); color: #0b0d13; font-weight: 600; }
+.vg-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.vg-franja { padding: 10px 16px; margin: 0 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-solid); }
+.vg-franja.alta { margin: 0 16px 14px; position: relative; z-index: 2; }
+.vg-soc { display: inline-block; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--muted); font-size: var(--t-xs); white-space: nowrap; }
+.vg-pide { padding-top: 110px; }
+.vg-elige { max-width: 760px; }
+.vg-ano { gap: 12px; align-items: center; margin: 4px 0 10px; }
+@media (max-width: 760px) { .vg-btn { padding: 0 9px; } .emp-vg .emp-btn { max-width: 110px; } }
+@media print { .vg-franja, .vg-btn { display: none; } }

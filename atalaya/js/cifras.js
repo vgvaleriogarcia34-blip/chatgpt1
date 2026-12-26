@@ -99,6 +99,14 @@
     return out;
   };
 
+  /* Las cifras con las que una empresa entra en la cartera, en el consolidado del grupo (js/grupo.js) y en la vista de grupo
+     (js/vista-grupo.js): las de desdeSim y, donde no hay dato, las casillas del simulador. np: personas dadas de alta. */
+  const deEmpresa = (sim, ficha, np, c0) => {
+    const c1 = c0 || desdeSim(sim, ficha, { personas: np }), c = c1 && !c1.sinDatos ? c1 : null, em = Object.assign({ ventas: 0, margen: 0, personal: 0, fijos: 0, caja: 0, deudaViva: 0, dso: 0, plantilla: 0 }, sim && sim.empresa);
+    const v = (k, alt) => (c && c[k] != null ? c[k] : alt);
+    return { ventas: v('ventas', em.ventas), ebitda: v('ebitda', em.ventas * em.margen / 100 - em.personal - em.fijos), personal: v('personal', em.personal), fijos: v('fijos', em.fijos), caja: v('caja', em.caja), deuda: v('deuda', em.deudaViva), dso: v('dso', em.dso), plantilla: v('plantilla', em.plantilla) };
+  };
+
   /* ---------- Semáforos de las cifras (un único criterio: Foto 360, triaje, tablero y cartera) ---------- */
   const semaforos = (c) => {
     const out = [];
@@ -145,5 +153,5 @@
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', css); else css();
 
-  A.cifras = { CAMPOS, desdeSim, leer, actual: () => leer(), semaforos, html, fmt, eur, fechaTxt };
+  A.cifras = { CAMPOS, desdeSim, deEmpresa, leer, actual: () => leer(), semaforos, html, fmt, eur, fechaTxt };
 })();
