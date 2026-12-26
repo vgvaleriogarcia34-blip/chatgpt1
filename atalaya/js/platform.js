@@ -260,7 +260,8 @@
     // Alta con tarjeta: el nombre y el sector de la empresa se guardaron antes de ir al Checkout y se aplican al volver
     const fp = LS.get('atalaya.fichaPendiente');
     if (fp && u && fp.cuenta === u.id) { try { await P.fichaInicial(fp); LS.del('atalaya.fichaPendiente'); } catch (e) { /* se completa en la ficha */ } }
-    if (enGrupo()) { if (!A.vistaGrupo.disponible()) { ponerAct('principal'); location.reload(); return false; } if (!(await A.vistaGrupo.entrar())) return false; }
+    // Sin haber podido leer las sociedades (un corte de red) no se sale de la vista de grupo: se dice y se vuelve a intentar
+    if (enGrupo()) { if (REG_SIN_LEER) { A.vistaGrupo.sinLeer(); return false; } if (!A.vistaGrupo.disponible()) { ponerAct('principal'); location.reload(); return false; } if (!(await A.vistaGrupo.entrar())) return false; }
     prepararMapa();
     P.esperarPago();
     // Entrada por una página de producto (acceso.html?destino=mapa): tras el alta o el pago se llega a ese mundo
@@ -429,6 +430,14 @@
     inversion: { importe: 0, pctFin: 0, incVentas: 0, contrataciones: 0, fijosNuevos: 0, aportacion: 0, lineas: [] },
     humano: { mandos: 0, mandosFormados: 0, dependencia: 0, procesos: 0, rotacion: 0, clima: 0, polivalencia: 0, absentismo: 0, horasExtra: 0, sucesion: 0 },
     opciones: [], hipotesis: [] });
+  /* Una simulación guardada, con todas las casillas que espera el motor. Las que no trae la inversión o el equipo (una empresa sin
+     proyecto, unas cuentas importadas) toman los parámetros por defecto con los importes a cero: sin esto, una casilla que
+     falta convierte en «no es un número» los impuestos, la liquidez y el valor. */
+  A.simCompleto = (s) => {
+    const d = A.defaultState(), v = A.simVacio(), o = Object.assign(d, s);
+    ['empresa', 'inversion', 'humano'].forEach((k) => { const x = s && s[k]; if (x && typeof x === 'object') o[k] = Object.assign({}, A.defaultState()[k], v[k], x); });
+    return o;
+  };
   A.simEsEjemplo = (s) => !s || !s.empresa || (s.ejemplo !== false && !s.sinDatos);
   P.esGrupo = (u) => { u = u || P.user; return !!(u && PLANES[u.plan] && (PLANES[u.plan].grupo || PLANES[u.plan].empresas > 1)); };
   let REG = null, REG_SIN_LEER = false;

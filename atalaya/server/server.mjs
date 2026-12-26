@@ -2365,7 +2365,7 @@ const REP_COPIA = 'importacion-reparto';
 function repEstado(u) {
   const reg = D.get(u.id, 'empresas'), registro = reg && Array.isArray(reg.lista) && reg.lista.length ? reg.lista : [{ id: 'principal', nombre: u.empresa || 'Mi empresa', rol: 'holding', participacion: 100, alta: u.alta || now() }];
   const memo = {}, dato = (k) => (k in memo ? memo[k] : (memo[k] = D.get(u.id, k) || null));
-  const claves = registro.flatMap((e) => ['simulador', 'estrategia', 'personas'].map((k) => (e.id === 'principal' ? k : `${k}--${e.id}`)));
+  const claves = registro.flatMap((e) => ['simulador', 'estrategia', 'personas', 'agenda'].map((k) => (e.id === 'principal' ? k : `${k}--${e.id}`)));
   return { reg, registro, dato, huella: IMP.huella([registro, claves.map((k) => [k, IMP.huella(dato(k))])]) };
 }
 route('POST', /^\/api\/admin\/users\/([\w-]+)\/empresas\/([\w-]{1,40})\/importar-reparto$/, async (req, res, body, me, m) => {

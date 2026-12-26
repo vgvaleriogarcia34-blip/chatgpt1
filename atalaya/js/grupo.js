@@ -98,7 +98,7 @@
     // En la cartera, un cliente sin ventas ni cuentas sale «sin datos»: ni 0 € ni un veredicto en rojo (en el grupo sí suma su caja)
     if (out.ok && !grupo && out.c && out.c.sinDatos && !(+sim.empresa.ventas > 0)) out.ok = false;
     if (!out.ok) return out;
-    const s = Object.assign(A.defaultState(), sim);
+    const s = A.simCompleto(sim);
     let r = null; try { r = A.analyze(s, A.scenarioMods(s, s.escenario || 'base')); } catch (x) { r = null; }
     const c = out.c && !out.c.sinDatos ? out.c : null, v = (k, alt) => (c && c[k] != null ? c[k] : alt), b = A.cifras.deEmpresa(s, e, out.personasN, out.c);
     // Cifras de la fuente única: las del último año de la empresa (no la previsión del primer año del simulador)

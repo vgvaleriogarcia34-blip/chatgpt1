@@ -3,7 +3,8 @@
 // Va después de importar el mapa societario (importar-mapa.mjs) y usa la misma exportación. Dos partes, sin dependencias:
 //  1. convertirReparto(origen): proyectos → productos (ABC y margen) y ventas en camino de su sociedad; cuentas → simulador de
 //     su sociedad (los mismos cálculos que al subirlas en la página); perfiles y organigrama → personas, puestos, equipos y
-//     organigrama de la cabecera del grupo. Lo que falta se deja vacío y se dice: nada se inventa ni se estima.
+//     organigrama de la cabecera del grupo; objetivos, acciones, líneas, cifras declaradas y reuniones → plan de empresa y
+//     mesa de la cabecera. Lo que falta se deja vacío y se dice: nada se inventa ni se estima.
 //  2. planificarReparto(estado, lote): qué haría en una cuenta, sin escribir: sociedades que se dan de alta como empresas,
 //     filas nuevas, iguales y en conflicto (se conserva la de la cuenta salvo que se marque), y el cuadre con el origen.
 // Lo usa el servidor (POST /api/admin/users/<id>/empresas/<cabecera>/importar-reparto) y se puede lanzar a mano:
@@ -86,13 +87,24 @@ function simuladorDe(nombre, sector, cuentas, revisar) {
   });
   const sim = SIM(nombre, sector), A = motor(); sim.historico = { anios, ejemplo: false };
   try { A.fin.applyToState(sim, A.fin.analyze(sim.historico)); } catch (e) { /* cuentas sin ventas: se guardan igualmente */ }
+  // Los parámetros que la inversión no trae, los del motor: sin proyecto (importes a cero) no cambian nada
+  sim.inversion = Object.assign({}, A.defaultState().inversion, sim.inversion);
   if (sim.empresa.ventas > 0) sim.sinDatos = false; else revisar.push(`${nombre}: las cuentas guardadas no tienen ventas; el simulador se queda sin punto de partida.`);
   return clon(sim);
 }
 
 /* Equipo. Se traen puestos (misión, funciones, tareas, decisiones, objetivos e indicadores), quién ocupa cada uno y de quién
    depende. Se queda fuera lo que se opina de las personas: notas, citas, relevos o salidas previstas y qué hacen «hoy». */
-function equipoDe(cols, omitido) {
+function filtroTexto(cols) {
+  const org = (cols.config && cols.config.organigrama) || {}, G = Array.isArray(org.personas) ? org.personas : [], perf = Object.values(cols.org_perfiles || {}), corto = (n) => String(n || '').replace(/\s*\(.*$/, '').trim();
+  // Nombres de persona: los que nunca salen en minúscula en los perfiles («Apoyo» o «Fiscalista» no lo son)
+  const corpus = ' ' + JSON.stringify(perf.map((o) => [o.perfil, o.mision, o.funciones, o.tareas, o.decide, o.objetivos, o.responsabilidades, o.kpis])).replace(/[^\p{L}]+/gu, ' ') + ' ', palabras = G.flatMap((p) => { const m = /\(([^)]*,[^)]*)\)/.exec(p.nombre || ''); return (m ? m[1] : corto(p.nombre)).split(/[\s,]+/); });
+  const nombres = palabras.filter((w) => /^\p{Lu}/u.test(w) && w.length > 2 && !corpus.includes(` ${w.toLowerCase()} `)).map(nrm), delicado = /[«»"]|\bhoy\b|relevo|salida|sustitu|despid|decidir si|su propuesta/i, conNombre = (t) => nrm(t).split(' ').some((w) => nombres.includes(w));
+  let nQuita = 0;
+  const texto = (t) => { let s = String(t || '').replace(/^Propuesta \w{1,4}:\s*/i, 'Propuesta: ').replace(/\(propuesta \w{1,4}\)/gi, '(propuesta)'); s = s.replace(/\s*\(([^)]*)\)/g, (x, d) => (conNombre(d) || /verificar|provisional/i.test(d) ? '' : x)).trim(); if (delicado.test(s) || conNombre(s)) { nQuita++; return ''; } return s; };
+  return { texto, conNombre, quitadas: () => nQuita };
+}
+function equipoDe(cols, omitido, filtro) {
   const org = (cols.config && cols.config.organigrama) || {}, G = Array.isArray(org.personas) ? org.personas : [], Q = Array.isArray(org.equipos) ? org.equipos : [];
   const perf = Object.entries(cols.org_perfiles || {}).map(([id, v]) => Object.assign({ id }, v)).sort((a, b) => (a.orden || 99) - (b.orden || 99)); if (!perf.length && !G.length) return null;
   const fuera = new Set(Q.filter((q) => /extern|famil/.test(nrm(q.nombre))).map((q) => q.id)), corto = (n) => String(n || '').replace(/\s*\(.*$/, '').trim();
@@ -104,18 +116,14 @@ function equipoDe(cols, omitido) {
     quien[p.id] = l.map((n, i) => { const x = { id: 'p-' + p.id + (m ? '-' + (i + 1) : ''), nombre: n, puestoId: '', area: '', responsable: '', consentimiento: false, _de: p }; personas.push(x); return x; });
     if (m) { const q = { id: 'q-' + p.id, nombre: m[1].trim(), area: '', mision: '', disc: null, roles: [], critico: false, sucesor: '', cobertura: 'cubierto', dependeDe: '' }; q._grupo = quien[p.id]; puestos.push(q); quien[p.id].forEach((x) => { x.puestoId = q.id; }); }
   });
-  // Nombres de persona: los que nunca salen en minúscula en los perfiles («Apoyo» o «Fiscalista» no lo son)
-  const corpus = ' ' + JSON.stringify(perf.map((o) => [o.perfil, o.mision, o.funciones, o.tareas, o.decide, o.objetivos, o.responsabilidades, o.kpis])).replace(/[^\p{L}]+/gu, ' ') + ' ', palabras = G.flatMap((p) => { const m = /\(([^)]*,[^)]*)\)/.exec(p.nombre || ''); return (m ? m[1] : corto(p.nombre)).split(/[\s,]+/); });
-  const nombres = palabras.filter((w) => /^\p{Lu}/u.test(w) && w.length > 2 && !corpus.includes(` ${w.toLowerCase()} `)).map(nrm), delicado = /[«»"]|\bhoy\b|relevo|salida|sustitu|despid|decidir si|su propuesta/i, conNombre = (t) => nrm(t).split(' ').some((w) => nombres.includes(w));
-  let nQuita = 0;
-  const texto = (t) => { let s = String(t || '').replace(/^Propuesta \w{1,4}:\s*/i, 'Propuesta: ').replace(/\(propuesta \w{1,4}\)/gi, '(propuesta)'); s = s.replace(/\s*\(([^)]*)\)/g, (x, d) => (conNombre(d) || /verificar|provisional/i.test(d) ? '' : x)).trim(); if (delicado.test(s) || conNombre(s)) { nQuita++; return ''; } return s; };
+  const { texto, quitadas } = filtro, q0 = quitadas();
   const lista = (l) => (Array.isArray(l) ? l.map(texto).filter(Boolean) : []);
   perf.forEach((o) => {
     const q = { id: 'q-' + o.id, nombre: String(o.perfil || o.id), area: String(o.area || ''), mision: texto(o.mision), disc: null, roles: [], critico: false, sucesor: '', cobertura: o.estado || '', dependeDe: o.reporta_a ? 'q-' + o.reporta_a : '', funciones: lista(o.funciones), tareas: lista(o.tareas), decide: lista(o.decide), objetivos: lista(o.objetivos), kpis: (o.kpis || []).filter(esObj).map((k) => ({ nombre: texto(k.nombre), meta: texto(k.meta), frecuencia: k.frecuencia || '' })).filter((k) => k.nombre) };
     q._ids = (o.personas || []).filter((id) => quien[id]); puestos.push(q);
   });
   puestos.sort((a, b) => !!a._grupo - !!b._grupo); // los grupos sin ficha, al final
-  if (nQuita) omitido.push(`${nQuita} frases de los perfiles con nombres, citas, relevos o situaciones personales.`);
+  if (quitadas() > q0) omitido.push(`${quitadas() - q0} frases de los perfiles con nombres, citas, relevos o situaciones personales.`);
   omitido.push('Notas y observaciones sobre las personas, situaciones de equipo, DAFO y citas de entrevistas.');
   // Puesto principal de cada persona: el que encabeza y está cubierto; los demás, como otros puestos
   personas.forEach((x) => {
@@ -140,6 +148,42 @@ function equipoDe(cols, omitido) {
   return { personas, puestos, equipos, areas, nodos };
 }
 
+/* Plan de empresa y mesa de la cabecera: objetivos del grupo, del equipo y de quien lleva el club; acciones; líneas de negocio
+   y departamentos; cifras dichas en las entrevistas (sin contrastar) y reuniones fijas. Cada fila lleva su origen. Fuera: las
+   citas, lo que se opina de personas con nombre y las condiciones ofrecidas a los inversores. */
+const ESTADOS_ACC = { hecha: 'Hecha', hecho: 'Hecha', en_curso: 'En marcha', 'en curso': 'En marcha', bloqueada: 'Bloqueada' };
+function planDe(cols, revisar, omitido, filtro) {
+  const C = cols.config || {}, M = esObj(C.marta) ? C.marta : {}, G = esObj(C.plan) ? C.plan : {}, E = esObj(C.vision_equipo) ? C.vision_equipo : {}, { texto, conNombre } = filtro, perf = cols.org_perfiles || {}, lista = (l) => (Array.isArray(l) ? l.filter(esObj) : []);
+  // Texto de un documento de la empresa: sin las referencias a páginas ni las comillas; las frases con nombres, fuera
+  const doc = (x) => String(x || '').replace(/\s*\([^()]*(?:p\.\s?\d|\b[A-Z]{2,6}\d*\b)[^()]*\)/g, '').replace(/\s*\([^()]{80,}\)/g, '').replace(/[«»]/g, '').split(/(?<=[.;])\s+/).filter((s) => s && !conNombre(s)).join(' ').replace(/\s+([.,;])/g, '$1').trim();
+  const sinCita = (x) => String(x || '').replace(/\s*\([^()]*«[^()]*\)/g, '').trim(), clave = (s) => huella(nrm(s)).slice(0, 8);
+  const quien = (x) => String(x || '').replace(/\s*\([^()]*\)/g, '').trim();
+  const P = { mision: doc(esObj(G.mision) ? G.mision.texto : G.mision), propuesta: doc(esObj(G.propuesta_valor) ? G.propuesta_valor.texto : G.propuesta_valor), vision: '', objetivos: [], acciones: [], lineas: [], declaradas: [] }; let fuera = 0;
+  if (G.vision || E.vision) revisar.push('Visión: no hay una aprobada por la propiedad; se deja vacía para que la escriba.');
+  if (/rentab/i.test(P.mision) && /segur|garant/i.test(P.mision)) revisar.push('Misión: habla de una rentabilidad segura; que la revise la asesoría antes de usarla fuera.');
+  const obj = (id, o) => { if (o.nombre) P.objetivos.push(Object.assign({ id, indicador: '', actual: '', meta: '', fecha: '' }, o)); else fuera++; };
+  lista(E.objetivos).forEach((o) => obj('eq-' + (o.id || clave(o.titulo)), { nombre: texto(o.titulo), indicador: texto(o.kpi), cifra: texto(o.meta), detalle: texto(o.detalle), responsable: perf[o.lidera] ? String(perf[o.lidera].perfil || '') : '', origen: 'Plan de trabajo con el equipo' }));
+  const nombreClub = (Object.values(perf).find((p) => /club/i.test(p.perfil || '')) || {}).perfil || 'Dirección';
+  lista(M.objetivos).forEach((o) => { const g = /^grupo$/i.test(o.de || ''); obj('cl-' + clave(o.texto), { nombre: texto(sinCita(o.texto)), plazo: String(o.plazo || ''), responsable: g ? '' : nombreClub, origen: g ? 'Meta del grupo dicha en la reunión con el club' : 'Reunión con la responsable del club' }); });
+  lista(G.objetivos_grupo).forEach((o) => obj('gr-' + clave(o.texto), { nombre: doc(o.texto), cifra: doc(o.cifra), plazo: /no consta/i.test(o.plazo || '') ? '' : doc(o.plazo), origen: 'Presentaciones del grupo' }));
+  const rent = P.objetivos.filter((o) => /rentabilidad|contractual|TIR/i.test(o.nombre)).length; if (rent) revisar.push(`${rent} objetivos hablan de rentabilidad: antes de enseñarlos fuera, que los revise la asesoría.`);
+  Object.entries(cols.plan_acciones || {}).filter(([, a]) => esObj(a)).sort(([a], [b]) => a.localeCompare(b)).forEach(([id, a]) => { const x = doc(a.titulo); if (!x) { fuera++; return; } P.acciones.push({ id: 'acc-' + id, area: String(a.area || 'Dirección'), accion: x, responsable: quien(a.quien), inicio: '', fin: '', estado: ESTADOS_ACC[nrm(a.estado)] || 'Pendiente', plazo: String(a.plazo || ''), prioridad: a.prioridad ? String(a.prioridad)[0].toUpperCase() + String(a.prioridad).slice(1) : '', detalle: texto(a.detalle) }); });
+  // Líneas de negocio, con las funciones y el responsable que dice el reparto por empresa; los departamentos, aparte
+  const palabras = (s) => nrm(s).split(' ').filter((w) => w.length > 3), L = Object.entries(cols.plan_lineas || {}).filter(([, l]) => esObj(l)).sort(([, a], [, b]) => (a.orden || 99) - (b.orden || 99)), F = lista(G.funciones_por_empresa), veces = {}; L.forEach(([, l]) => new Set(palabras(l.nombre)).forEach((w) => { veces[w] = (veces[w] || 0) + 1; })); const usadas = new Set();
+  L.forEach(([id, l]) => { const ws = palabras(l.nombre).filter((w) => veces[w] === 1), f = F.find((x) => !usadas.has(x) && !/transversal|direccion general/.test(nrm(x.empresa)) && palabras(x.empresa).some((w) => ws.includes(w))); if (f) usadas.add(f); P.lineas.push({ id: 'lin-' + id, nombre: doc(l.nombre) || id, que: doc(l.que_hace), cliente: doc(l.cliente), ingresos: doc(l.como_gana), responsable: quien((f || l).responsable), funciones: f ? (f.funciones || []).map(doc).filter(Boolean) : [], riesgos: (l.riesgos || []).map(doc).filter(Boolean) }); });
+  F.filter((f) => !usadas.has(f)).forEach((f) => P.lineas.push({ id: 'dep-' + clave(f.empresa), nombre: quien(f.empresa), que: '', cliente: '', ingresos: '', responsable: quien(f.responsable), funciones: (f.funciones || []).map(doc).filter(Boolean), riesgos: [] }));
+  if (L.length) omitido.push('Condiciones, plazos y rentabilidades que se ofrecen a los inversores en cada línea.');
+  lista(M.cifras_marta).forEach((c) => { const m = /de memoria|≈|\bcree\b/i.test(`${c.valor} ${c.nota}`), v = sinCita(c.valor); P.declaradas.push({ id: 'dec-' + clave(c.dato), dato: String(c.dato || ''), valor: v, nota: /[«»]|\bcree\b/i.test(c.nota || '') ? '' : texto(c.nota), memoria: m, fuente: 'Reunión con la responsable del club' }); });
+  if (fuera) omitido.push(`${fuera} objetivos o acciones cuyo texto nombra a una persona o recoge una cita.`);
+  // Mesa: las acciones del plan como tareas (la misma acción, enlazada) y las reuniones fijas con su frecuencia
+  const FR = [[/diari/i, 'diaria'], [/seman/i, 'semanal'], [/mensual/i, 'mensual'], [/trimes/i, 'trimestral'], [/anual/i, 'anual']];
+  const tareas = P.acciones.filter((a) => a.estado !== 'Hecha').map((a) => ({ id: 't-' + a.id, oid: 'estrategia:plan:' + a.id, t: a.accion, area: a.area, resp: a.responsable, fecha: '', tipo: 'importante', estado: 'pendiente', impacto: a.prioridad === 'Alta' ? 5 : 3, esfuerzo: 3, clave: false, mundo: 'estrategia', origen: 'Plan de empresa', notas: [a.plazo ? 'Plazo: ' + a.plazo : '', a.detalle].filter(Boolean).join('\n') })), repetitivas = []; let sinF = 0;
+  lista(M.reuniones).forEach((x) => { const f = FR.find(([re]) => re.test(x.frecuencia || '')); if (!f) { sinF++; return; } repetitivas.push({ id: 'reu-' + clave(x.con), t: 'Reunión: ' + String(x.con).replace(/\s*·\s*/g, ', '), freq: f[1], hora: '', clave: false, resp: nombreClub, sinDia: f[1] !== 'diaria' }); });
+  if (repetitivas.some((x) => x.sinDia)) revisar.push('Reuniones fijas: el origen dice cada cuánto, no qué día. Se fija en la mesa de trabajo.'); if (sinF) omitido.push(`${sinF === 1 ? 'Una reunión' : sinF + ' reuniones'} sin una frecuencia fija.`); if (lista(M.reuniones).some((x) => x.nota || x.seCumple != null)) omitido.push('Si cada reunión se celebra o no y los comentarios sobre ellas.');
+  [['bloqueos', 'Bloqueos que cuenta la responsable del club.', M], ['necesidades', 'Necesidades del equipo, con sus citas.', E], ['alineamiento', 'Alineamiento de cada persona con el plan.', E], ['contradicciones', 'Contradicciones entre documentos y puntos para la asesoría.', G], ['criterios_inversion', 'Criterios de inversión y procesos internos: no hay todavía una pestaña para ellos.', G]].forEach(([k, s, o]) => { if (o[k] && (Array.isArray(o[k]) ? o[k].length : Object.keys(o[k]).length)) omitido.push(s); });
+  const hay = P.mision || P.propuesta || P.objetivos.length || P.acciones.length || P.lineas.length || P.declaradas.length || repetitivas.length; return hay ? { plan: P, agenda: { tareas, repetitivas } } : null;
+}
+
 // Parte de la cabecera en cada sociedad: multiplicando los porcentajes conocidos por los caminos del mapa. Sin dato, sin dato.
 function participaciones(S, matriz) {
   const de = (id, vistos) => { if (id === matriz) return 100; if (vistos.has(id)) return 0; const s = S[id]; if (!s || !(s.socios || []).length) return null; let t = 0, algo = false; const v = new Set(vistos).add(id);
@@ -160,18 +204,18 @@ export function convertirReparto(origen, op = {}) {
   const C = {}; Object.values(cols.cuentas || {}).forEach((c) => { if (c && c.soc && num(+c.ejercicio)) (C[c.soc] = C[c.soc] || []).push(c); });
   [...new Set([...Object.keys(pr), ...Object.keys(C)])].filter((s) => !S[s]).forEach((s) => { revisar.push(`«${s}» tiene proyectos o cuentas y no está entre las sociedades del grupo: no se reparte.`); delete pr[s]; delete C[s]; });
   const empresas = {}; Object.keys(S).forEach((s) => { const e = {}; if (pr[s]) e.comercial = Object.assign({ etapas: ETAPAS.slice() }, pr[s]); if (C[s]) e.simulador = simuladorDe(S[s].nombre || s, sector, C[s], revisar); if (Object.keys(e).length) empresas[s] = e; });
-  const equipo = equipoDe(cols, omitido);
+  const filtro = filtroTexto(cols), equipo = equipoDe(cols, omitido, filtro), dir = planDe(cols, revisar, omitido, filtro);
   if ((cols.devoluciones && Object.keys(cols.devoluciones).length) || Object.values(P).some((p) => p.inv_inversores)) omitido.push('Inversores y devoluciones: datos personales de terceros, pendientes de decidir.');
   if (Object.values(P).some((p) => (p.unidades_det || []).length)) omitido.push('Detalle por unidad de los proyectos y sus comentarios.');
   Object.entries(part).filter(([s, v]) => v == null && s !== matriz && empresas[s]).forEach(([s]) => revisar.push(`${S[s].corto || S[s].nombre}: no se conoce qué parte es de la cabecera; el atribuible del grupo no es fiable hasta completarla.`));
   const lote = { formato: FORMATO, version: 1, creado: new Date().toISOString(), matriz, sector,
-    sociedades: Object.entries(S).map(([id, s]) => ({ id, nombre: String(s.nombre || s.corto || id), corto: String(s.corto || s.nombre || id), cif: s.cif || s.nif || '', participacion: part[id], datos: !!empresas[id] || id === matriz })), empresas, equipo, revisar, omitido };
+    sociedades: Object.entries(S).map(([id, s]) => ({ id, nombre: String(s.nombre || s.corto || id), corto: String(s.corto || s.nombre || id), cif: s.cif || s.nif || '', participacion: part[id], datos: !!empresas[id] || id === matriz })), empresas, equipo, direccion: dir, revisar, omitido };
   lote.cuadre = cuadreLote(P, lote); return lote;
 }
 // Lo que dice el origen, contado directamente sobre los proyectos (no sobre lo convertido)
 function cuadreLote(P, lote) {
   const o = {}; Object.values(P).forEach((p) => { if (!p.soc || !lote.sociedades.some((s) => s.id === p.soc)) return; const x = (o[p.soc] = o[p.soc] || { n: 0, venta: 0, coste: 0 }); x.n++; x.venta += num(p.venta_est) || 0; x.coste += num(p.total_gastos) || 0; });
-  Object.values(o).forEach((x) => { x.venta = cent(x.venta); x.coste = cent(x.coste); }); return { proyectos: o, personas: lote.equipo ? lote.equipo.personas.length : 0, puestos: lote.equipo ? lote.equipo.puestos.length : 0 };
+  Object.values(o).forEach((x) => { x.venta = cent(x.venta); x.coste = cent(x.coste); }); return { proyectos: o, personas: lote.equipo ? lote.equipo.personas.length : 0, puestos: lote.equipo ? lote.equipo.puestos.length : 0, objetivos: lote.direccion ? lote.direccion.plan.objetivos.length : 0, acciones: lote.direccion ? lote.direccion.plan.acciones.length : 0 };
 }
 
 /* ---------- 2. Plan sobre una cuenta ----------
@@ -221,7 +265,10 @@ export function planificarReparto(estado, lote, op = {}) {
     }
     if (D.simulador) {
       const v = leer('simulador', emp), libre = !v || !v.empresa || (v.ejemplo !== false && !v.sinDatos) || !(+v.empresa.ventas > 0), id = `${emp}/simulador/cuentas`, mismo = v && v.empresa && huella([v.empresa, v.historico]) === huella([D.simulador.empresa, D.simulador.historico]), n = `Cuentas de ${D.simulador.historico.anios.map((a) => a.anio).join(', ')}`;
+      // Las mismas cuentas de un reparto anterior con otro crecimiento automático: se corrige solo si nadie lo ha tocado
+      const sinC = (e) => { const x = Object.assign({}, e); delete x.crecimiento; return x; }, auto = !mismo && v && v.empresa && v.dados && v.dados['empresa.crecimiento'] === 'cuentas' && huella([sinC(v.empresa), v.historico]) === huella([sinC(D.simulador.empresa), D.simulador.historico]);
       if (mismo) fila(emp, 'simulador', 'cuentas', n, 'igual');
+      else if (auto) { const d = Object.assign({}, v.dados); delete d['empresa.crecimiento']; escribir[claveDato('simulador', emp)] = Object.assign(v, { empresa: Object.assign({}, v.empresa, { crecimiento: D.simulador.empresa.crecimiento }), dados: d }); fila(emp, 'simulador', 'cuentas', n, 'completa', `crecimiento anual: ${v.empresa.crecimiento} % → ${D.simulador.empresa.crecimiento} %`); }
       else if (libre || usar.has(id)) { const ej = !v || !v.empresa || (v.ejemplo !== false && !v.sinDatos); escribir[claveDato('simulador', emp)] = ej ? clon(D.simulador) : Object.assign(v, clon({ empresa: D.simulador.empresa, historico: D.simulador.historico, dados: D.simulador.dados || {}, ejemplo: false, sinDatos: D.simulador.sinDatos })); fila(emp, 'simulador', 'cuentas', n, libre ? 'nuevo' : 'sustituye'); }
       else fila(emp, 'simulador', 'cuentas', n, 'conflicto', `ventas: ${Math.round(+v.empresa.ventas)} → ${D.simulador.empresa.ventas}`);
     }
@@ -240,6 +287,20 @@ export function planificarReparto(estado, lote, op = {}) {
     else if (!propios.length || usar.has(id)) { pe.organigrama = { nodos: E.nodos, trazos: [] }; fila(emp, 'organigrama', 'organigrama', 'Organigrama', propios.length ? 'sustituye' : 'nuevo'); }
     else fila(emp, 'organigrama', 'organigrama', 'Organigrama', 'conflicto', `la cuenta tiene otro, con ${propios.length} puestos con persona`);
     escribir[claveDato('estrategia', emp)] = st;
+  }
+  if (lote.direccion) {
+    const D = clon(lote.direccion), emp = cab.id, st = leer('estrategia', emp) || {}, ej = !st.plan || nrm(st.plan.mision).startsWith('fabricar soluciones fiables'), p = (st.plan = Object.assign({ mision: '', vision: '', propuesta: '', valores: [], dafoItems: { d: [], a: [], f: [], o: [] }, came: [], objetivos: [], areas: [], acciones: [] }, ej ? {} : st.plan));
+    [['mision', 'Misión'], ['propuesta', 'Propuesta de valor']].forEach(([k, n]) => { const v = D.plan[k], id = `${emp}/identidad/${k}`; if (!v) return; if (p[k] === v) fila(emp, 'identidad', k, n, 'igual'); else if (vacio(p[k]) || usar.has(id)) { fila(emp, 'identidad', k, n, vacio(p[k]) ? 'nuevo' : 'sustituye'); p[k] = v; } else fila(emp, 'identidad', k, n, 'conflicto', `${String(p[k]).slice(0, 60)} → ${v.slice(0, 60)}`); });
+    ['lineas', 'declaradas'].forEach((k) => { if (!Array.isArray(p[k])) p[k] = []; });
+    // Lo que ya se ha trabajado en la cuenta (estado, fechas, medición) no lo toca una importación
+    unir(emp, 'objetivos', p.objetivos, D.plan.objetivos, 'nombre', 'id'); unir(emp, 'acciones', p.acciones, D.plan.acciones, 'accion', 'id', ['estado']); unir(emp, 'lineas', p.lineas, D.plan.lineas, 'nombre', 'id'); unir(emp, 'declaradas', p.declaradas, D.plan.declaradas, 'dato', 'id');
+    if (!p.lineas.length) delete p.lineas; if (!p.declaradas.length) delete p.declaradas; delete p.__vacio; escribir[claveDato('estrategia', emp)] = st;
+    const v0 = leer('agenda', emp), v = Object.assign({ v: 1, tareas: [], repetitivas: [], metas: [], semana: [], reuniones: [], delegaciones: [], descartadas: [], logros: {} }, v0 || {}), desc = new Set(v.descartadas || []);
+    // Una acción que ya estaba en el plan con otro identificador: su tarea se enlaza a la que había
+    D.agenda.tareas.forEach((t) => { const id = t.oid.slice(16), a = p.acciones.find((x) => x.id === id) || p.acciones.find((x) => nrm(x.accion) === nrm(t.t)); if (a) t.oid = 'estrategia:plan:' + a.id; });
+    const nuevas = D.agenda.tareas.filter((t) => !desc.has(t.oid)); if (nuevas.length < D.agenda.tareas.length) D.agenda.tareas.filter((t) => desc.has(t.oid)).forEach((t) => fila(emp, 'tareas', t.id, t.t, 'igual', 'la cuenta la quitó de la mesa'));
+    nuevas.forEach((t) => { const x = v.tareas.find((y) => y && (y.oid === t.oid || y.id === t.id)); if (x) fila(emp, 'tareas', t.id, t.t, 'igual'); else { v.tareas.push(Object.assign({ entrada: fecha.slice(0, 10) }, t)); fila(emp, 'tareas', t.id, t.t, 'nuevo'); } });
+    unir(emp, 'reuniones', v.repetitivas, D.agenda.repetitivas, 't', 'id', ['sinDia', 'freq', 'hora']); escribir[claveDato('agenda', emp)] = v;
   }
   Object.keys(escribir).forEach((k) => { if (huella(escribir[k]) === huella(estado.dato(k))) delete escribir[k]; });
   const cambiaReg = huella(reg) !== huella(estado.registro), cuenta = (e) => filas.filter((f) => f.estado === e).length;

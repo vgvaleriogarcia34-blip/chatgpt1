@@ -327,7 +327,11 @@
     if (r.dso) e.dso = Math.round(r.dso);
     if (r.dio) e.dio = Math.round(r.dio);
     if (r.dpo) e.dpo = Math.round(r.dpo);
-    if (an.rows.length > 1) e.crecimiento = Math.round(Math.max(-10, Math.min(30, an.cagr)) * 10) / 10;
+    // Compra y venta de inmuebles con más de un año de existencias: lo que se vende un año depende de qué obra se cierra. Alargar
+    // ese salto cinco años daría una falta de caja de muchos millones que nadie ha previsto: sin crecimiento hasta que lo diga la persona
+    const inmo = A.SECTORS && A.SECTORS[state.sector] && A.SECTORS[state.sector].inmo;
+    if (inmo && r.dio > 365) e.crecimiento = 0;
+    else if (an.rows.length > 1) e.crecimiento = Math.round(Math.max(-10, Math.min(30, an.cagr)) * 10) / 10;
     Object.keys(e).forEach((k) => { if (e[k] !== antes[k]) state.dados = Object.assign({}, state.dados, { ['empresa.' + k]: 'cuentas' }); });
     return state;
   };
