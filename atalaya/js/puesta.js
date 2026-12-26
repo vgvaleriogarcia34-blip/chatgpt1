@@ -58,7 +58,7 @@
       ${bloque('', R.aqui)}${bloque('También en este mundo', R.mundo)}
       ${R.resto.some((x) => x.st !== 'igual') ? `<details id="pdResto"><summary>En otros mundos (${R.resto.filter((x) => x.st !== 'igual').length})</summary>${bloque('', R.resto, true)}</details>` : ''}
       ${con.length && !soc ? `<label class="pd-soc">Ninguna sociedad del mapa societario se llama como esta empresa. ¿De cuál son sus cuentas?<select id="pdSoc"><option value="">Elegir sociedad…</option>${con.map((s) => `<option value="${esc(s.id)}">${esc(s.nombre)}</option>`).join('')}</select></label>` : ''}
-      ${soc && D.sociedad ? `<p class="small muted">Las cuentas oficiales son las de ${esc(soc.nombre)}. <button class="btn ghost small" type="button" id="pdOtra">Elegir otra</button></p>` : ''}
+      ${soc && D.sociedad ? `<p class="small muted">Cuentas oficiales de ${esc(soc.nombre)} <button class="btn ghost small" type="button" id="pdOtra">Elegir otra</button></p>` : ''}
       <section class="pd-foto"><h3>Foto de esta carpeta</h3><p>${ahora ? `Ahora: <b>${N10(ahora.n)}</b> sobre 10, ${ahora.pend ? pl(ahora.pend, 'punto pendiente', 'puntos pendientes') : 'nada pendiente'}.` : 'Esta carpeta todavía no tiene una nota que fotografiar.'}${u ? ` Última foto, el ${esc(fechaT(u.f))}: <b>${N10(u.n)}</b>.` : ''}</p></section>
       <div class="row"><button class="btn solid" type="button" id="pdOk">${act.length ? 'Poner al día' : 'Guardar la foto'}</button>${des ? `<button class="btn" type="button" id="pdDes">Deshacer la del ${esc(fechaT(des.f))}</button>` : ''}<span class="small muted">No usa IA.</span></div>`);
     if (!act.length && !ahora) dlg.querySelector('#pdOk').hidden = true;
