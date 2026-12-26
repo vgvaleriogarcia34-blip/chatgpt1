@@ -282,6 +282,9 @@
     let st = null; try { st = JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { /* sin almacenamiento */ }
     if (p) { try { const r = await p.loadDataOf('personas', emp); if (r) st = r; } catch (e) { /* sin servidor */ } }
     st = Object.assign({ v: 1, personas: [], puestos: [], equipos: [] }, st || {});
+    // Última barrera: una fila con nombre de inmueble no se da de alta como persona, venga de donde venga
+    if (!A.quienEs) await script('js/quien-es.js');
+    rows = rows.filter((r) => !A.quienEs.raro(r.nombre));
     ['personas', 'puestos', 'equipos'].forEach((x) => { if (!Array.isArray(st[x])) st[x] = []; });
     const n0 = st.personas.length, q0 = st.puestos.length, id = (x) => x + Math.random().toString(36).slice(2, 9), hoy = new Date().toISOString().slice(0, 10);
     rows.filter((r) => r.nombre && String(r.nombre).trim()).forEach((r) => {

@@ -2,9 +2,9 @@
    La empresa arriba, sus mundos debajo y, en cada mundo, sus áreas y carpetas (módulos), cada una con su nota, su semáforo,
    hacia dónde va y lo que tiene pendiente. No hay un criterio nuevo: la nota de cada carpeta sale de las MISMAS
    comprobaciones de la nota de la empresa (js/nota.js), agrupadas por el módulo al que llevan.
-   · Sistema estratégico: con su regla de áreas (esencial sin documentación, 0; recomendada sin entregar o que no aplica, sin nota).
+   · Sistema estratégico: con su regla de áreas. Un área esencial sin documentación sale en gris con el documento que falta.
    · Auditoría integral: el triaje del consultor por áreas (js/triaje.js), con semáforo y sin nota numérica.
-   · Mapa societario: socios por confirmar, riesgos abiertos y documentos que faltan. No cuenta en la nota de la empresa.
+   · Mapa societario: socios por confirmar, riesgos abiertos y documentos que faltan. Cuenta en la nota global, dentro de «proteger a la familia».
    · Lo que no tiene comprobaciones o datos sale en gris: nunca en rojo por no saberlo, ni en verde por suponerlo.
    Tendencia: cada semana se guarda una foto de la nota de cada carpeta (clave «nota», _eco). Se compara la de hoy con la última
    que tenga entre tres semanas y tres meses; hasta entonces no se dice hacia dónde va.
@@ -25,14 +25,15 @@
 
   /* Nota de cada módulo de un mundo a partir de sus comprobaciones: { zona: { n, st, puntos, motivo } } */
   const porZona = (k, m, puntuar, evaluar) => {
-    const out = {}, puntos = (m && m.puntos) || [], sinNota = !!(m && m.nota == null && m.motivo);
+    const out = {}, puntos = (m && m.puntos) || [], sinNota = !!(m && m.nota == null && m.motivo && !m.parcial);
     for (const x of puntos) { if (!x.zona || x.tipo === 'area') continue; (out[x.zona] = out[x.zona] || { n: null, st: '', puntos: [], motivo: '' }).puntos.push(x); }
-    for (const z of Object.values(out)) { const r = puntuar(z.puntos); z.n = r && !sinNota ? r.n100 : null; z.st = stN(z.n); if (z.n == null) z.motivo = sinNota ? m.motivo : 'sin datos'; }
-    if (k === 'estrategia' && !sinNota) for (const a of evaluar(puntos).areas) {
+    for (const z of Object.values(out)) { const r = z.puntos.some((x) => !x.cob && ORD[x.st] != null && x.st !== 'nd') ? puntuar(z.puntos) : null; z.n = r && !sinNota ? r.n100 : null; z.st = stN(z.n); if (z.n == null) z.motivo = sinNota ? m.motivo : z.puntos.some((x) => x.cob) ? 'faltan datos por subir' : 'sin datos'; }
+    // Lo que falta se dice también cuando el mundo no tiene nota, salvo con datos de ejemplo
+    if (k === 'estrategia' && !(sinNota && /ejemplo/.test(m.motivo))) for (const a of evaluar(puntos).areas) {
       const z = out[a.zona] || (out[a.zona] = { n: null, st: '', puntos: [], motivo: '' });
       if (a.estado === 'noaplica') Object.assign(z, { n: null, st: '', motivo: 'no aplica a su empresa', puntos: [] });
       else if (a.estado === 'pendiente') Object.assign(z, { n: null, st: '', motivo: 'recomendada, sin entregar todavía' });
-      else if (a.estado === 'sindoc') { Object.assign(z, { n: 0, st: 'stop' }); z.puntos = [{ st: 'stop', peso: 3, t: 'Documentación esencial pendiente', d: a.falta || a.motivo || '' }].concat(z.puntos.filter((x) => x.st !== 'nd')); }
+      else if (a.estado === 'sindoc') { Object.assign(z, { n: null, st: '', motivo: 'falta el documento', falta: a.falta || a.motivo || 'Falta su documentación' }); z.puntos = [{ st: 'nd', peso: 3, t: 'Falta el documento', d: a.falta || a.motivo || '' }].concat(z.puntos.filter((x) => x.st !== 'nd')); }
     }
     return out;
   };
@@ -99,7 +100,7 @@
         Z = porZona(NOTA_K[c.k] || c.k, m, o.puntuar, o.evaluar);
         const vistas = new Set();
         w.areas = c.areas.map((a) => {
-          const mods = a.modulos.map((x) => { vistas.add(x.k); const z = Z[x.k] || { n: null, st: '', puntos: [], motivo: w.nota == null ? w.motivo : 'sin comprobaciones propias' }; const puntos = z.puntos.slice().sort((p, q) => ORD[p.st] - ORD[q.st] || (q.peso || 1) - (p.peso || 1)); return { k: x.k, clave: c.k + '.' + x.k, n: x.n, pregunta: x.pregunta, href: x.href, nota: z.n, st: z.st, motivo: z.n == null ? z.motivo : '', puntos, tendencia: tendencia(antes, c.k + '.' + x.k, z.n) }; });
+          const mods = a.modulos.map((x) => { vistas.add(x.k); const z = Z[x.k] || { n: null, st: '', puntos: [], motivo: w.nota == null ? w.motivo : 'sin comprobaciones propias' }; const puntos = z.puntos.slice().sort((p, q) => ORD[p.st] - ORD[q.st] || (q.peso || 1) - (p.peso || 1)); return { k: x.k, clave: c.k + '.' + x.k, n: x.n, falta: z.falta || '', pregunta: x.pregunta, href: x.href, nota: z.n, st: z.st, motivo: z.n == null ? z.motivo : '', puntos, tendencia: tendencia(antes, c.k + '.' + x.k, z.n) }; });
           return { k: a.k, n: a.n, modulos: mods };
         });
         w.sueltos = Object.entries(Z).filter(([z]) => !vistas.has(z)).flatMap(([, z]) => z.puntos).filter((x) => x.st === 'stop' || x.st === 'warn');

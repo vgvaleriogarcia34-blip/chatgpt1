@@ -500,7 +500,15 @@
         lectura: `Absentismo del ${String(h.absentismo).replace('.', ',')} %: cada contratación cuesta un ${String(h.absentismo).replace('.', ',')} % más. ${h.horasExtra > 8 ? 'El equipo está saturado.' : 'Hay holgura razonable.'}` }
     ];
     const weights = { mando: 0.16, absorcion: 0.12, fundador: 0.14, procesos: 0.13, estabilidad: 0.09, reclutamiento: 0.1, aprendizaje: 0.1, sucesion: 0.09, carga: 0.07 };
-    const score = dims.reduce((a, d) => a + d.score * weights[d.key], 0);
+    /* Sin respuestas no hay nota. Una dimensión cuyas casillas del equipo están todas a cero y que nadie ha contestado
+       (state.dados) no puntúa: antes una casilla vacía salía como «independencia del fundador, 100». La nota es la de las
+       dimensiones con dato; con menos de la mitad contestadas no hay nota del equipo. */
+    const dados = state.dados || {}, hu = state.humano || {}, propias = (d) => d.vars.filter((v) => /^humano\./.test(v)).map((v) => v.slice(7));
+    // Estas cuatro traen un valor de partida: por sí solos no son respuestas de nadie
+    const PART = ['tiempoContratacion', 'costeSeleccion', 'curva', 'formacion'], nadie = !Object.keys(hu).some((k) => dados['humano.' + k] || (!PART.includes(k) && +hu[k]));
+    dims.forEach((d) => { const v = propias(d); d.nd = v.length > 0 && (nadie || v.every((k) => !(+hu[k]) && !dados['humano.' + k])); });
+    const con = dims.filter((d) => !d.nd), contestadas = con.length, sinDatos = contestadas * 2 < dims.length;
+    const pesoT = con.reduce((a, d) => a + weights[d.key], 0), score = pesoT ? con.reduce((a, d) => a + d.score * weights[d.key], 0) / pesoT : 0;
     const acciones = [];
     if (gapMandos) acciones.push({ que: `Incorporar o promocionar ${gapMandos} mando${gapMandos > 1 ? 's' : ''} intermedio${gapMandos > 1 ? 's' : ''}`, cuando: Math.max(1, hireStart - 3), coste: gapMandos * inv.salario * 1.35 });
     if (h.mandosFormados < 50) acciones.push({ que: 'Programa de formación en dirección de equipos para los mandos', cuando: 1, coste: h.mandos * 1800 });
@@ -514,7 +522,7 @@
     if (mesReclutar < 1) acciones.push({ que: `Abrir ya la selección o retrasar el arranque ${1 - mesReclutar} meses`, cuando: 1, coste: 0 });
     else acciones.push({ que: `Abrir selección de ${nuevas} perfiles`, cuando: mesReclutar, coste: nuevas * h.costeSeleccion });
     const costePreparacion = acciones.reduce((a, x) => a + x.coste, 0);
-    return { score, dims, acciones, total, nuevas, mandosNecesarios, gapMandos, crec, mesReclutar, hireStart, costePreparacion, h };
+    return { sinDatos, contestadas, score, dims, acciones, total, nuevas, mandosNecesarios, gapMandos, crec, mesReclutar, hireStart, costePreparacion, h };
   };
 
   /* ---------- Semáforos ----------

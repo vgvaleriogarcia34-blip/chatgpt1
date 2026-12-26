@@ -23,7 +23,7 @@
 
   /* ---------- Lecturas de apoyo ---------- */
   const sinInversion = (state) => { const v = state.inversion || {}; return !(+v.importe > 0 || (v.lineas || []).some((l) => +l.importe > 0)); };
-  const sinEquipo = (state) => { const h = state.humano || {}, ks = A.simVacio ? Object.keys(A.simVacio().humano) : Object.keys(h); return !ks.some((k) => +h[k] > 0); };
+  const sinEquipo = (state) => !!A.humanReadiness(state, null).sinDatos;
   const LUZ_INV = ['dimension', 'retorno', 'rentabilidad', 'circulante', 'margen'];
   const NOMBRE_LUZ = { humano: 'Preparación de la organización' };
   const luces = (state, r) => r.lights.filter((l) => !(sinInversion(state) && LUZ_INV.indexOf(l.key) >= 0) && !(l.key === 'humano' && sinEquipo(state))).map((l) => Object.assign({}, l, { nombre: NOMBRE_LUZ[l.key] || l.nombre }));

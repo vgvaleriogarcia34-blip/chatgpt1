@@ -28,10 +28,10 @@ try {
     const c = p.locator('.ec-c.stop, .ec-c.warn').first(), k = await c.getAttribute('data-carpeta'); await c.click(); afirmar(await p.locator('#ecFicha .ec-pend li').count() > 0, 'sin pendientes'); await foto('carpeta');
     await p.click('#ecFicha a.btn'); await p.waitForURL('**/estrategia.html*'); igual(await p.evaluate(() => location.hash), '#' + k.split('.')[1]);
   });
-  await T.paso('el mapa societario entra con sus riesgos y sus porcentajes, sin tocar la nota de la empresa', async () => {
+  await T.paso('el mapa societario entra con sus riesgos y sus porcentajes, y un riesgo inminente baja la nota global', async () => {
     const pon = async (k, v) => afirmar((await p.request.put('/api/mapa/cli1/d/' + k, { data: { v } })).ok(), k); const antes = (await dato('nota--cli1'))._global.nota;
     await pon('sociedades/a', { id: 'a', nombre: 'Alfa Ficticia, S.L.', corto: 'Alfa', documentada: true, reparto_dudoso: true, socios: [{ nombre: 'Ana', pct: null }] }); await pon('riesgos/r', { id: 'r', soc: 'a', titulo: 'Riesgo ficticio', nivel: 'rojo', peso: 90, estado: 'abierto' });
-    await abrir('cli1'); await p.click('.ec-m[data-mundo="mapa"]'); const m = (await arbol()).mundos.find((x) => x.k === 'mapa'); igual([m.mods.riesgos, m.mods.mapa], ['stop', 'warn']); await p.click('[data-carpeta="mapa.riesgos"]'); afirmar(/1 riesgo inminente/.test(await p.textContent('#ecFicha')), 'riesgo'); igual((await dato('nota--cli1'))._global.nota, antes, 'nota');
+    await abrir('cli1'); await p.click('.ec-m[data-mundo="mapa"]'); const m = (await arbol()).mundos.find((x) => x.k === 'mapa'); igual([m.mods.riesgos, m.mods.mapa], ['stop', 'warn']); await p.click('[data-carpeta="mapa.riesgos"]'); afirmar(/1 riesgo inminente/.test(await p.textContent('#ecFicha')), 'riesgo'); const ya = (await dato('nota--cli1'))._global.nota; afirmar(ya != null && ya < antes, `la nota global no baja con el riesgo: ${antes} → ${ya}`);
   });
   await T.paso('con una foto de hace un mes dice qué va a peor', async () => {
     const n = await dato('nota--cli1'), u = n._eco.serie[0], k = Object.keys(u.m).find((x) => x.startsWith('est.') && u.m[x] >= 50 && u.m[x] <= 80); const f = new Date(Date.parse(u.f + 'T12:00:00Z') - 30 * 864e5).toISOString().slice(0, 10);

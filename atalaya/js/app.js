@@ -112,7 +112,7 @@
         bounds[id] = { min: Math.min(resolve(f.min), getPath(f.p) || 0), max: Math.max(resolve(f.max), getPath(f.p) || 0) };
         const commit = (v, src) => {
           if (!isFinite(v)) return;
-          setPath(f.p, v); state.ejemplo = false; if (f.p.startsWith('empresa.')) marcarDado(f.p, 'casilla');
+          setPath(f.p, v); state.ejemplo = false; if (/^(empresa|humano)\./.test(f.p)) marcarDado(f.p, 'casilla');
           syncFields(src);
           schedule();
         };
@@ -308,7 +308,7 @@
   // Semáforos que solo existen con una inversión: tamaño, retorno, TIR, circulante de la venta nueva y cambio de margen
   const LUZ_INV = ['dimension', 'retorno', 'rentabilidad', 'circulante', 'margen'];
   // Preguntas del equipo sin responder (todo a cero): el sistema humano queda «sin datos», no se puntúa
-  const humanoSinDatos = () => { const h = state.humano || {}, ks = A.simVacio ? Object.keys(A.simVacio().humano) : Object.keys(h); return !ks.some((k) => +h[k] > 0); };
+  const humanoSinDatos = () => { const r = A.humanReadiness(state, null); return !!r.sinDatos; };
   const lucesEmpresa = (r) => r.lights.filter((l) => LUZ_INV.indexOf(l.key) < 0 && !(l.key === 'humano' && humanoSinDatos()));
   function irModelo() { try { if (P && P.modelo && P.modelo.ID && P.empresas && P.empresas.cambiar) { P.empresas.cambiar(P.modelo.ID); return; } } catch (e) { /* al portal */ } location.href = 'portal.html'; }
   function irCuentas() { location.hash = '#empresa'; const el = document.getElementById('empresa'); if (el) el.scrollIntoView({ behavior: 'smooth' }); }
@@ -709,18 +709,23 @@
   /* ---------------- Sistema humano ---------------- */
   function renderHuman() {
     const h = ctx.active.humano;
-    C.radar($('#radar'), h.dims);
+    // Lo que nadie ha contestado no puntúa: gris, y la nota solo con la mitad de las dimensiones contestadas
+    const sinInv = !(+state.inversion.importe > 0), T = $('#humanTit'), aviso = $('#humanAviso');
+    if (T) T.innerHTML = sinInv ? '¿Cómo está <em>el equipo</em> hoy?' : '¿Está el equipo listo <em>para la misión</em>?';
+    if (aviso) aviso.innerHTML = `Aquí se mide si la organización aguanta un cambio de tamaño. Quién ocupa cada puesto, de quién depende y qué falta por cubrir está en <a href="personas.html#puestos">Personas y equipos</a>.${sinInv ? ' No hay ninguna inversión definida: se valora el equipo tal como está.' : ''}`;
+    if (h.sinDatos) $('#radar').innerHTML = ''; else C.radar($('#radar'), h.dims.filter((d) => !d.nd));
     const st = h.score >= 70 ? 'ok' : h.score >= 50 ? 'warn' : 'stop';
-    $('#humanScore').innerHTML = `${Math.round(h.score)}<span style="font-size:1.2rem;color:var(--muted)">/100</span>`;
-    $('#humanScore').style.color = A.stateColor(st);
-    $('#humanTxt').innerHTML = (st === 'ok' ? 'La organización está preparada para el nuevo tamaño.' : st === 'warn' ? 'Preparada a medias: hay que reforzar antes del arranque.' : 'La organización no está lista para esta misión.') +
+    $('#humanScore').innerHTML = h.sinDatos ? '<span style="font-size:1.2rem;color:var(--muted)">Sin nota</span>' : `${Math.round(h.score)}<span style="font-size:1.2rem;color:var(--muted)">/100</span>`;
+    $('#humanScore').style.color = h.sinDatos ? 'inherit' : A.stateColor(st);
+    $('#humanTxt').innerHTML = h.sinDatos ? `${h.contestadas ? `Hay respuestas de ${h.contestadas} de ${h.dims.length} dimensiones: hace falta al menos la mitad.` : 'Nadie ha respondido todavía a las preguntas del equipo.'} Sin eso no se puede decir si está bien o mal.` : (st === 'ok' ? 'La organización está preparada para el nuevo tamaño.' : st === 'warn' ? 'Preparada a medias: hay que reforzar antes del arranque.' : 'La organización no está lista para esta misión.') +
       ` <br>Plantilla final: <b>${h.total}</b> personas (+${Math.round(h.crec * 100)} %). Mandos necesarios: <b>${h.mandosNecesarios}</b>. Coste de prepararla: <b>${F.eur(h.costePreparacion)}</b>.`;
     const open = $$('#humanDims details[open]').map((d) => d.dataset.k);
     $('#humanDims').innerHTML = h.dims.map((d) => {
+      if (d.nd) return `<div class="dimrow nd"><div class="small muted" style="display:flex;justify-content:space-between;gap:12px;padding:8px 0"><span>${d.nombre}</span><span>Sin responder</span></div></div>`;
       const s = d.score >= 70 ? 'ok' : d.score >= 50 ? 'warn' : 'stop';
       return `<details class="dimrow" data-k="${d.key}" ${open.indexOf(d.key) >= 0 ? 'open' : ''}><summary><span>${d.nombre}</span><span class="num" style="text-align:right">${Math.round(d.score)}</span><span class="meter"><b style="width:${d.score}%;background:${A.stateColor(s)}"></b></span></summary><p class="small">${d.lectura}</p><div class="chips">${d.vars.map((p) => varChip(p)).join('')}</div></details>`;
     }).join('');
-    $('#humanPlan').innerHTML = h.acciones.slice().sort((a, b) => a.cuando - b.cuando).map((a) => `<div class="ev"><div class="when">MES ${a.cuando}${a.coste ? ' · ' + F.eur(a.coste) : ''}</div><div>${a.que}</div></div>`).join('');
+    $('#humanPlan').innerHTML = h.sinDatos ? '<p class="small muted" style="margin:0">El plan sale de las respuestas. Responda primero las preguntas del equipo.</p>' : h.acciones.slice().sort((a, b) => a.cuando - b.cuando).map((a) => `<div class="ev"><div class="when">MES ${a.cuando}${a.coste ? ' · ' + F.eur(a.coste) : ''}</div><div>${a.que}</div></div>`).join('');
   }
 
   /* ---------------- Estructuras ---------------- */
@@ -1273,7 +1278,7 @@
       if (key === 'humano') {
         const h = r.humano, st = h.score >= 70 ? 'ok' : h.score >= 50 ? 'warn' : 'stop';
         const peor = h.dims.slice().sort((a, b) => a.score - b.score)[0];
-        return `<div class="qz-foto"><div><span>Su equipo hoy</span><b style="color:${A.stateColor(st)}">${Math.round(h.score)}/100</b><small>${st === 'ok' ? 'preparado para crecer' : st === 'warn' ? 'preparado a medias' : 'todavía no está listo'}</small></div><div><span>Punto más débil</span><b style="font-size:1rem">${esc(peor.nombre)}</b><small>${Math.round(peor.score)}/100</small></div><div><span>Mandos necesarios</span><b>${h.mandosNecesarios}</b><small>tiene ${state.humano.mandos}</small></div></div>`;
+        return `<div class="qz-foto"><div><span>Su equipo hoy</span><b style="color:${h.sinDatos ? 'inherit' : A.stateColor(st)}">${h.sinDatos ? 'Sin nota' : Math.round(h.score) + '/100'}</b><small>${h.sinDatos ? 'faltan respuestas' : st === 'ok' ? 'preparado para crecer' : st === 'warn' ? 'preparado a medias' : 'todavía no está listo'}</small></div><div><span>Punto más débil</span><b style="font-size:1rem">${esc(peor.nombre)}</b><small>${Math.round(peor.score)}/100</small></div><div><span>Mandos necesarios</span><b>${h.mandosNecesarios}</b><small>tiene ${state.humano.mandos}</small></div></div>`;
       }
       const tot = A.lineasActivas(state).length;
       return `<div class="qz-foto"><div><span>Inversión</span><b>${F.eur(state.inversion.importe)}</b><small>${tot ? tot + ' línea' + (tot > 1 ? 's' : '') : 'un solo bloque'}</small></div><div><span>Liquidez mínima</span><b style="color:${r.cajaRef < 0 ? 'var(--stop)' : 'inherit'}">${F.eur(r.cajaRef)}</b><small>mes ${r.mesCajaRef}</small></div><div><span>Recuperación</span><b>${F.months(r.payback)}</b></div><div><span>Veredicto</span><b style="font-size:1rem;color:${A.stateColor(vMap[r.verdict.key])}">${r.verdict.titulo}</b></div></div>`;
@@ -1282,7 +1287,7 @@
       if (key !== 'humano') return '';
       const h = activo().humano;
       const msg = n === 0 ? 'Empecemos: cada respuesta coloca una pieza de la foto de su equipo.' : n < N / 2 ? `Va por buen camino: ${n} de ${N}. La foto empieza a tomar forma.` : n < N ? `Se va acercando a la foto general: ${n} de ${N}.` : 'Foto completa.';
-      return `<p class="qz-msg">${msg} Hoy su equipo puntúa <b>${Math.round(h.score)}/100</b>.</p>`;
+      return `<p class="qz-msg">${msg} ${h.sinDatos ? 'Con la mitad de las dimensiones habrá nota.' : `Hoy su equipo puntúa <b>${Math.round(h.score)}/100</b>.`}</p>`;
     };
     const fin = () => {
       const L = Q.lista(state).filter((q) => (!opts.solo || opts.solo.indexOf(q.id) >= 0));
@@ -1298,7 +1303,8 @@
     };
     // Fecha de introducción de las cifras de la empresa (la enseñan las cifras clave: js/cifras.js)
     const aplicar = () => { state.ejemplo = false; if (key === 'empresa') state.fechaCifras = new Date().toISOString(); normalizeInv(); rapido = null; pendiente = true; store.set(STORE, state); };
-    const responde = (q) => { resp.add(q.id); est.delete(q.id); if (key === 'empresa') marcarDado(PREG_DATO[q.id], 'pregunta'); };
+    const responde = (q) => { resp.add(q.id); est.delete(q.id); if (key === 'empresa') marcarDado(PREG_DATO[q.id], 'pregunta'); if (key === 'humano' && PREG_HUM[q.id]) marcarDado('humano.' + PREG_HUM[q.id], 'pregunta'); };
+    const PREG_HUM = { mandos: 'mandos', formados: 'mandosFormados', dependencia: 'dependencia', procesos: 'procesos', rotacion: 'rotacion', clima: 'clima', tContratar: 'tiempoContratacion', cSeleccion: 'costeSeleccion', curva: 'curva', formacion: 'formacion', sucesion: 'sucesion', polivalencia: 'polivalencia', absentismo: 'absentismo', extras: 'horasExtra' };
     const terminar = () => { recalcular(); fin(); alCerrar = null; };
     const draw = () => {
       alCerrar = recalcular;

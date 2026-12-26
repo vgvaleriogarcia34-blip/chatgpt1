@@ -1643,3 +1643,14 @@ dialog.pd-dlg { width: min(760px, calc(100% - 32px)); padding: 24px; border: 1px
 .vg-ano { gap: 12px; align-items: center; margin: 4px 0 10px; }
 @media (max-width: 760px) { .vg-btn { padding: 0 9px; } .emp-vg .emp-btn { max-width: 110px; } }
 @media print { .vg-franja, .vg-btn { display: none; } }
+
+/* Las notas de la empresa, cada una con su pregunta (js/nota.js, notasHTML) */
+.nn { display: grid; gap: 14px; }
+.nn.ancho { grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 14px 26px; }
+.nn-g { display: grid; gap: 4px; align-content: start; min-width: 0; }
+.nn-c { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); color: inherit; text-decoration: none; }
+.nn-c:hover b, .nn-c:focus-visible b { text-decoration: underline; }
+.nn-c b, .nn-c small { display: block; }
+.nn-c small { color: var(--muted); overflow-wrap: anywhere; }
+.nn-n { font: 700 1.35rem var(--font-display); color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.nn-c.ok .nn-n { color: var(--go); } .nn-c.warn .nn-n { color: var(--warn); } .nn-c.stop .nn-n { color: var(--stop); }

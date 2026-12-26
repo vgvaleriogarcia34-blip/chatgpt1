@@ -25,6 +25,8 @@ sintaxis() {
   return $mal
 }
 suite "Sintaxis de todos los JS" sintaxis
+suite "Persona o inmueble (de qué es una tabla, limpieza de la plantilla, equipo sin respuestas sin nota)" node --test pruebas/quien-es.test.mjs
+suite "Notas de la empresa (documental, societaria, gobierno, operativa y global: familia, liquidez, rentabilidad, crecimiento)" node --test pruebas/notas.test.mjs
 suite "Lectura por partes: unión igual que la lectura seguida (cabecera, socios con cesiones en anexos, administración, hallazgos), orden indiferente, lectura a medias anterior y cupos" node --test pruebas/lectura-partes.test.mjs
 suite "Escucha: quién es quién (sin navegador: lectura, papeles y lectura de Claude filtrada)" node --test pruebas/escucha-roles.test.mjs
 suite "Servidor: /api/mapa (aislamiento, tamaño, cuota, IA simulada)" node --test pruebas/servidor-mapa.test.mjs
@@ -45,6 +47,7 @@ suite "Recomponer el mapa: motor (ventas parciales, actas de titular real, numer
 suite "Reparto por los mundos y vista de grupo (conversión, unión, vuelta a cada sociedad, simular, aplicar, cuadre, deshacer)" node --test pruebas/reparto.test.mjs
 suite "Navegador: reparto y vista de grupo (Grupo o Sociedad en cada pestaña, consolidado, equipo, lo que no se suma, 390 px)" node pruebas/navegador/vista-grupo.mjs
 suite "Navegador: humo de todos los mundos y navegación" node pruebas/navegador/humo.mjs
+suite "Navegador: sin confusión (inmuebles que no son personas, limpiar y deshacer, sin documento no hay 0, cartera sin la empresa del consultor, 390 px)" node pruebas/navegador/sin-confusion.mjs
 suite "Navegador: Mapa societario de principio a fin" node pruebas/navegador/mapa.mjs
 suite "Navegador: página del Mapa societario" node pruebas/navegador/portada.mjs
 suite "Navegador: planes (Mapa societario suelto, cartera con mapa por cliente, Grupos con grupo y cartera, demostración)" node pruebas/navegador/planes.mjs

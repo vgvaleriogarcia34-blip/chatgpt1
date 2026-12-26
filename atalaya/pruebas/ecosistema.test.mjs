@@ -19,8 +19,8 @@ test('cada carpeta lleva la nota de sus comprobaciones; sin comprobaciones, gris
   const r = arma(); A.equal(mod(r, 'sim.empresa').st, 'ok'); A.equal(mod(r, 'sim.riesgos').st, 'stop'); A.equal(mod(r, 'sim.otro').nota, null); A.equal(mod(r, 'sim.otro').st, '');
   A.equal(r.global, 55); A.equal(r.mundos[0].nota, 60); A.deepEqual(r.mundos[0].sueltos.map((x) => x.t), ['c'], 'nada se pierde aunque no tenga carpeta');
 });
-test('sistema estratégico: esencial sin documentación, rojo; la que no aplica o es recomendada, gris', () => {
-  const r = arma(); A.equal(mod(r, 'est.plan').nota, 0); A.equal(mod(r, 'est.plan').st, 'stop'); A.equal(mod(r, 'est.compras').st, ''); A.match(mod(r, 'est.compras').motivo, /no aplica/); A.equal(mod(r, 'est.lean').st, '');
+test('sistema estratégico: esencial sin documentación, en gris y con lo que falta (nunca un 0); la que no aplica o es recomendada, gris', () => {
+  const r = arma(); A.equal(mod(r, 'est.plan').nota, null); A.equal(mod(r, 'est.plan').st, ''); A.equal(mod(r, 'est.plan').falta, 'el plan'); A.equal(mod(r, 'est.compras').st, ''); A.match(mod(r, 'est.compras').motivo, /no aplica/); A.equal(mod(r, 'est.lean').st, '');
 });
 test('mundo sin nota (datos de ejemplo) o fuera del plan: gris y con su motivo, sin colores', () => {
   const r = arma({ nota: { global: null, mundos: { simulador: { nota: null, motivo: 'datos de ejemplo', puntos: nota.mundos.simulador.puntos } } } });
@@ -39,5 +39,5 @@ test('fotos: una por semana, dos equipos se juntan y la tendencia pide tres sema
   const s = E.unir([{ f: '2026-02-03', m: { 'sim.riesgos': 40 } }, { f: '2026-02-02', m: { 'sim.riesgos': 90 } }, { f: '2026-01-20', m: { 'sim.riesgos': 60 } }]); A.deepEqual(s.map((x) => x.f), ['2026-01-20', '2026-02-03']);
   A.equal(E.anterior(s, '2026-02-10').f, '2026-01-20'); A.equal(E.anterior(s, '2026-02-05'), null); A.equal(E.anterior(s, '2026-09-01'), null); A.equal(E.anterior([{ f: '2026-02-01', v: 'n2', m: {} }], '2026-03-01', 'n3'), null, 'calculada de otra forma');
   const r = arma({ serie: [{ f: '2026-02-01', m: { 'sim.riesgos': 60, 'sim.empresa': 98 } }] }); A.equal(mod(r, 'sim.riesgos').tendencia.st, 'baja'); A.equal(mod(r, 'sim.empresa').tendencia.st, 'igual'); A.deepEqual(r.empeoran.map((x) => x.clave), ['sim.riesgos']); A.equal(arma().antes, null);
-  A.deepEqual(E.fotos(nota, puntuar, evaluar), { sim: 60, 'sim.empresa': 100, 'sim.riesgos': 0, 'sim.suelta': 50, est: 50, 'est.caja': 50, 'est.plan': 0 });
+  A.deepEqual(E.fotos(nota, puntuar, evaluar), { sim: 60, 'sim.empresa': 100, 'sim.riesgos': 0, 'sim.suelta': 50, est: 50, 'est.caja': 50 });
 });

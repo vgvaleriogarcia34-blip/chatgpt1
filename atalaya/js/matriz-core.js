@@ -90,7 +90,9 @@
     const TURNO = { caja: 0, margen: 1, familia: 2, equipo: 3, crecer: 4 }, turno = (f) => { const t = TURNO[campoDe(f.clave)]; return t == null ? 5 : t; };
     const pend = filas.filter((f) => f.st !== 'ok'), raiz = pend.filter((f) => f.st === 'stop' && f.alcance).sort((a, b) => turno(a) - turno(b) || b.alcance - a.alcance || (a.nota || 0) - (b.nota || 0))[0] || null;
     if (raiz) [filas, pend].forEach((l) => { l.splice(l.indexOf(raiz), 1); l.unshift(raiz); });
-    return { filas, pend, formando, raiz, regla: raiz ? campoDe(raiz.clave) : null, sinNota: todas.length - filas.length, campos: Z.CAMPOS.map(([k, n]) => ({ k, n, mal: pend.filter((f) => f.st === 'stop' && f.campos[k]).length })), conPrevision: filas.some((f) => f.va.tipo === 'prevision'), conTendencia: filas.some((f) => f.va.tipo !== 'nada') };
+    // Carpetas esenciales sin documento: no están en rojo, no se sabe. Primero las de la caja y las que más partes tocan
+    const faltan = todas.filter((x) => !x.st && x.falta).map((x) => ({ clave: x.clave, n: x.n, href: x.href, falta: x.falta, campo: campoDe(x.clave), alcance: alcance(x.clave).size })).sort((a, b) => turno(a) - turno(b) || b.alcance - a.alcance);
+    return { faltan, filas, pend, formando, raiz, regla: raiz ? campoDe(raiz.clave) : null, sinNota: todas.length - filas.length, campos: Z.CAMPOS.map(([k, n]) => ({ k, n, mal: pend.filter((f) => f.st === 'stop' && f.campos[k]).length })), conPrevision: filas.some((f) => f.va.tipo === 'prevision'), conTendencia: filas.some((f) => f.va.tipo !== 'nada') };
   };
   if (typeof module === 'object' && module && module.exports) module.exports = Z;
 })();

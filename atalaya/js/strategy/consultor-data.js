@@ -378,6 +378,7 @@
     cuentas: { n: 'Balances y cuentas de resultados', d: 'Cuentas anuales, balance de sumas y saldos o PyG de uno o varios años.', mods: ['dinero', 'impuestos', 'presupuesto', 'tablero', 'auditoria', 'plan'] },
     ventas: { n: 'Ventas', d: 'Listado de facturas o ventas por cliente, producto y fecha, con importe (y coste o margen si lo tiene).', mods: ['ventas', 'margen', 'presupuesto', 'tesoreria', 'marketing', 'comercial', 'expansion', 'mercado', 'logistica'] },
     productos: { n: 'Productos', d: 'Catálogo o tarifa con precio, coste y unidades vendidas.', mods: ['margen', 'ventas'] },
+    activos: { n: 'Proyectos e inmuebles', d: 'Lista de proyectos, promociones o inmuebles con su coste y su venta prevista. Son activos de la empresa, nunca plantilla.', mods: ['ventas', 'margen'] },
     compras: { n: 'Compras y proveedores', d: 'Facturas de compra o compras por proveedor, con importe y plazo de pago.', mods: ['compras', 'tesoreria', 'ventas'] },
     plantilla: { n: 'Plantilla (trabajadores)', d: 'Trabajadores con nómina: área o puesto y coste (salario o coste empresa). Los inversores no van aquí.', mods: ['personas', 'tiempos'] },
     inversores: { n: 'Inversores (acreedores)', d: 'Quién aporta dinero a la empresa o a sus operaciones: aportación, participación, rentabilidad pactada y vencimiento. Son acreedores, no trabajadores.', mods: ['dinero', 'tesoreria', 'valoracion'] },

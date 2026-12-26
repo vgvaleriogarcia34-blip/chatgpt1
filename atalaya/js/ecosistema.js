@@ -43,7 +43,7 @@
     }
     const mods = w.areas.flatMap((a) => a.modulos), top = mods.filter((m) => m.st === 'stop' || m.st === 'warn').sort((p, q) => (p.st === q.st ? (p.nota || 0) - (q.nota || 0) : p.st === 'stop' ? -1 : 1)).slice(0, 5);
     return `<div class="eyebrow">Mundo</div><h3>${esc(w.n)}</h3><p class="ec-est"><i class="pr-luz ${w.st}"></i>${w.nota != null ? `<b>${N(w.nota)}</b>` : ''} ${esc(w.st ? EST[w.st] : 'Sin nota: ' + w.motivo)}</p>
-      ${!w.cuenta && !w.bloqueado ? '<p class="small muted">Se enseña aquí, pero no cuenta en la nota de la empresa.</p>' : ''}
+      ${!w.cuenta && !w.bloqueado ? '<p class="small muted">' + (w.k === 'mapa' ? 'Cuenta en la nota global: es lo que dice si la empresa protege a la familia.' : 'Se enseña aquí, pero no cuenta en la nota global.') + '</p>' : ''}
       ${top.length ? `<p class="small">Pulse una carpeta del mapa para ver qué le falta. Las primeras:</p><ul class="ec-top">${top.map((m) => `<li><button type="button" data-carpeta="${esc(m.clave)}"><i class="pr-luz ${m.st}"></i>${esc(m.n)}</button></li>`).join('')}</ul>` : ''}${w.sueltos.length ? lista(w.sueltos.slice(0, 4)) : ''}
       ${w.bloqueado ? '' : `<a class="btn" href="${esc(w.href)}">Abrir ${esc(w.n)}</a>`}`;
   };

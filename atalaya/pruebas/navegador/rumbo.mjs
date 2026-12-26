@@ -85,9 +85,9 @@ try {
   });
   await T.paso('cartera: todas las empresas calculadas, la que tiene un aviso primero, y no cambia de empresa', async () => {
     await ir('cartera'); await p.click('#rbCart'); await p.waitForSelector('#rbMain [data-emp]', { timeout: 40000 }); await foto('cartera-1440');
-    const l = await p.locator('#rbMain tbody tr').allTextContents(); igual(l.length, 3, 'empresas'); afirmar(l[0].includes('Cliente Ficticio') && l[0].includes('Caja'), l[0]);
+    const l = await p.locator('#rbMain tbody tr').allTextContents(); igual(l.length, 2, 'las empresas cliente, sin la del consultor'); afirmar(l[0].includes('Cliente Ficticio') && l[0].includes('Caja'), l[0]);
     igual(await p.evaluate(() => Atalaya.platform.empresaId()), 'cli1');
-    await p.click('#rbMain [data-emp="principal"]'); await p.waitForFunction(() => window.Atalaya && Atalaya.platform && Atalaya.platform.empresaId && Atalaya.platform.empresaId() === 'principal' && Atalaya.rumboVista && Atalaya.rumboVista.datos, null, { timeout: 20000 }); afirmar(/sin etapa/.test(await p.textContent('#rbMain')), 'no ha abierto la otra empresa');
+    const otra = await p.evaluate(() => [...document.querySelectorAll('#rbMain [data-emp]')].map((b) => b.dataset.emp).find((x) => x !== 'cli1')); await p.click(`#rbMain [data-emp="${otra}"]`); await p.waitForFunction((id) => window.Atalaya && Atalaya.platform && Atalaya.platform.empresaId && Atalaya.platform.empresaId() === id && Atalaya.rumboVista && Atalaya.rumboVista.datos, otra, { timeout: 20000 }); afirmar(/Autonomía/.test(await p.textContent('#rbMain')) && !(await p.$('#rbCart')), 'no ha abierto la otra empresa');
   });
   await T.paso('matriz: dice por dónde empezar, a qué arrastra cada carpeta y qué se está formando, sin inventar tendencia', async () => {
     await abrir('principal', 'matriz'); afirmar(/nada que cruzar/.test(await p.textContent('#rbMain')), 'sin datos no hay matriz');

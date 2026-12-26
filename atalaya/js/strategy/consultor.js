@@ -203,14 +203,14 @@
     if (P.noAplica) PL.length = 0;
     PL.sort((a, b) => N.horDe(a.plazo) - N.horDe(b.plazo) || PRI[a.prio] - PRI[b.prio] || (b.impacto || 0) - (a.impacto || 0));
     const altas = PL.filter((x) => x.prio === 'Alta');
-    // Empresa completa: la media de las áreas aplicables; un área sin documentación vale 0; la que no aplica al sector no se valora
-    const nRes = S.notaRes(P.ids), nota = P.ids === null && P.global !== undefined ? P.global : P.sinDoc ? 0 : P.noAplica || P.pendiente ? null : !P.con || !(P.eval || P.tiles).some((t) => t.st) ? null : nRes ? nRes.n100 : P.sc;
+    // Empresa completa: la media de las áreas aplicables; un área sin documentación o que no aplica al sector no se valora
+    const nRes = S.notaRes(P.ids), nota = P.ids === null && P.global !== undefined ? P.global : P.sinDoc || P.noAplica || P.pendiente ? null : !P.con || !(P.eval || P.tiles).some((t) => t.st) ? null : nRes ? nRes.n100 : P.sc;
     const stG = N.estado(nota);
     const mzOk = mz && mz.score !== null && isFinite(mz.score), debil = mzOk && mz.dims.length ? mz.dims.slice().sort((a, b) => a.v - b.v)[0] : null;
     // Resumen ejecutivo: la conclusión primero y los mensajes clave con su cifra
     const concl = P.noAplica ? `«${esc(titulo)}» no aplica a ${esc(emp || 'la empresa')}. ${esc(P.exig.motivo)} El área no se valora y no genera riesgos ni actuaciones.`
       : P.pendiente ? `«${esc(titulo)}» es un área recomendada para ${esc(emp || 'la empresa')} y no se ha entregado su documentación: ${esc(N.min(P.falta))}. No baja la valoración global; si se entrega, se valora como las demás.`
-      : P.sinDoc ? `«${esc(titulo)}» no se puede evaluar en ${esc(emp || 'la empresa')}: ${esc(N.min(P.falta))}. Sin esa documentación la valoración del área es <b>0 sobre 100</b> ${I.pill('stop')}.`
+      : P.sinDoc ? `«${esc(titulo)}» no se puede evaluar en ${esc(emp || 'la empresa')}: ${esc(N.min(P.falta))}. El área queda sin valorar: que falte el documento no quiere decir que vaya mal.`
       : !P.con ? `No se ha dispuesto de información suficiente para analizar «${esc(titulo)}» en ${esc(emp || 'la empresa')}. Este documento delimita el alcance del análisis${PL.length ? ' y fija las primeras actuaciones' : ''}.`
       : nota === null ? `Este documento analiza «${esc(titulo)}» en ${esc(emp || 'la empresa')}${P.tiles.length ? ` a partir de ${pl(P.tiles.length, 'indicador', 'indicadores')}` : ''}.`
         : P.ids === null ? `La valoración global de ${esc(emp || 'la empresa')} es de <b>${nota} sobre 100</b> ${I.pill(stG)}: ${N.califica(nota)}.${P.esenciales ? ` ${esc(P.esenciales)}.` : ''}`
@@ -237,7 +237,7 @@
     // Anexo: fuentes y limitaciones de la información
     const fuentes = need.filter((n) => n.ok).map((n) => `${esc(n.t)}: ${esc(fuenteDe(n.via))}.`).concat(docs.map((x) => `Documento de contexto: «${esc(x.nombre)}».`)).concat(resp.length ? ['Valoración de las prácticas de gestión por la dirección de la empresa.'] : []);
     const limites = [];
-    if (P.sinDoc) limites.push(`${esc(P.falta)}; el área no se ha podido evaluar y su valoración es 0.`);
+    if (P.sinDoc) limites.push(`${esc(P.falta)}; el área no se ha podido evaluar.`);
     if (P.noAplica) limites.push(esc(P.exig.motivo));
     if (P.pendiente) limites.push(`${esc(P.falta)}; el área es recomendada para la empresa y no cuenta en la valoración global mientras no se entregue.`);
     if (falta.length) limites.push(`No se ha dispuesto de: ${falta.map((n) => esc(n.t.replace(/\.$/, '').replace(/^./, (ch) => ch.toLowerCase()))).join('; ')}.${P.con ? ' Las conclusiones se apoyan en el resto de la información.' : ' El documento no incluye cifras de esta área.'}`);

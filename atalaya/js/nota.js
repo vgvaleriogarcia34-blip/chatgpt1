@@ -37,23 +37,30 @@
     const n100 = Math.round((v / w) * 100);
     return { n100, n10: n100 / 10, st: n100 >= 70 ? 'ok' : n100 >= 50 ? 'warn' : 'stop', verdes: l.filter((x) => x.st === 'ok').length, ambar: l.filter((x) => x.st === 'warn').length, rojos: l.filter((x) => x.st === 'stop').length, sinDatos: nd, total: l.length + nd };
   };
+  // ¿Tiene dato al menos la mitad de lo que se mide? Con una sola comprobación en verde no se da un 10
+  const laMitad = (puntos) => { const w = (l) => l.reduce((a, x) => a + (x.peso || 1), 0), t = (puntos || []).filter((x) => VAL[x.st] != null || x.st === 'nd'); return w(t.filter((x) => x.st !== 'nd')) * 2 >= w(t); };
   const notaDe = (puntos) => { const r = puntuar(puntos); return r ? r.n100 / 10 : null; };
   /* Regla única del sistema estratégico (cuadro de mando, nota de la empresa, cartera, informes de auditoría y 360):
      cada área valorable tiene su exigencia para la empresa (marcas «area» que pone estDesdeMotor).
-     · Esencial sin documentación: cuenta 0. · Esencial o recomendada entregada: su nota (comprobaciones de la zona, verde 1,
+     · Esencial sin documentación: sin nota («falta el documento»), nunca un 0: no saberlo no es ir mal. · Esencial o recomendada entregada: su nota (comprobaciones de la zona, verde 1,
      ámbar 0,5, rojo 0); si no tiene ninguna comprobación con estado, no cuenta. · Recomendada sin entregar y no aplica: fuera.
      Devuelve la nota sobre 100, las áreas y «documentación esencial entregada: X de Y». */
+  /* «cob»: comprobaciones de cobertura (datos por subir). Bajan la nota de una carpeta que tiene algo medido, pero solas no
+     dicen cómo va: una carpeta con nada más que datos por subir no tiene nota */
+  const midenAlgo = (l) => l.some((x) => !x.cob && VAL[x.st] != null);
   const tieneAreas = (p) => (p || []).some((x) => x.tipo === 'area');
   const evalEst = (puntos) => {
     const p = puntos || [], marcas = p.filter((x) => x.tipo === 'area');
     const areas = marcas.map((m) => {
       if (m.exig === 'n') return Object.assign({}, m, { estado: 'noaplica', s: null });
-      if (!m.entregada) return Object.assign({}, m, { estado: m.exig === 'e' ? 'sindoc' : 'pendiente', s: m.exig === 'e' ? 0 : null });
-      const r = puntuar(p.filter((x) => x.zona === m.zona && x.tipo !== 'area'));
+      if (!m.entregada) return Object.assign({}, m, { estado: m.exig === 'e' ? 'sindoc' : 'pendiente', s: null });
+      const z = p.filter((x) => x.zona === m.zona && x.tipo !== 'area'), r = midenAlgo(z) ? puntuar(z) : null;
       return Object.assign({}, m, { estado: 'ok', s: r ? r.n100 : null });
     });
     const cuentan = areas.filter((x) => x.s != null), ess = areas.filter((x) => x.exig === 'e');
-    return { n100: cuentan.length ? Math.round(cuentan.reduce((t, x) => t + x.s, 0) / cuentan.length) : null, areas, esenciales: { total: ess.length, entregadas: ess.filter((x) => x.entregada).length }, recomendadas: { total: areas.filter((x) => x.exig === 'r').length, entregadas: areas.filter((x) => x.exig === 'r' && x.entregada).length } };
+    // Con menos de la mitad de lo esencial entregado no hay una nota que diga cómo va la empresa: se dice cuánto falta
+    const ent = ess.filter((x) => x.entregada).length, basta = !ess.length || ent * 2 >= ess.length;
+    return { n100: basta && cuentan.length ? Math.round(cuentan.reduce((t, x) => t + x.s, 0) / cuentan.length) : null, basta, motivo: basta ? '' : `faltan documentos: ${ent} de ${ess.length} áreas esenciales entregadas`, areas, esenciales: { total: ess.length, entregadas: ess.filter((x) => x.entregada).length }, recomendadas: { total: areas.filter((x) => x.exig === 'r').length, entregadas: areas.filter((x) => x.exig === 'r' && x.entregada).length } };
   };
   const stDeNota = (n) => (n == null ? '' : n >= 7 ? 'ok' : n >= 5 ? 'warn' : 'stop');
   const fmt = (n) => (n == null ? '—' : String(n.toFixed(1)).replace('.', ','));
@@ -65,7 +72,7 @@
   const evalSimulador = (o) => {
     if (o.sinDatos) return [{ st: 'nd', peso: 3, t: 'El simulador no tiene datos de la empresa', d: 'Cargue las cuentas o responda las preguntas para calcular su nota.', zona: 'empresa' }];
     if (o.ejemplo) return [{ st: 'nd', peso: 3, t: 'El simulador usa datos de ejemplo', d: 'Con datos de ejemplo no hay nota: cargue los datos de la empresa.', zona: 'empresa' }];
-    const out = [{ st: 'ok', peso: 3, t: 'Datos de la empresa cargados', zona: 'empresa' }];
+    const out = [{ st: 'ok', peso: 3, t: 'Datos de la empresa cargados', zona: 'empresa', doc: true }];
     if (o.veredicto && o.inversion) out.push({ st: o.veredicto.key === 'stop' ? 'stop' : o.veredicto.key === 'warn' ? 'warn' : 'ok', peso: 3, t: 'Veredicto de la inversión: ' + o.veredicto.titulo, zona: 'puente' });
     if (!o.inversion) out.push({ st: 'nd', peso: 1, t: 'Inversión sin definir: sin veredicto', d: 'Defina la inversión para obtener el veredicto.', zona: 'inversion' });
     if (o.humano === false) out.push({ st: 'nd', peso: 1, t: 'Equipo sin evaluar: preguntas del sistema humano sin responder', zona: 'humano' });
@@ -73,7 +80,7 @@
     const cuando = o.inversion ? 'tras la inversión' : 'en los dos próximos años';
     (o.luces || []).filter((l) => (o.inversion || !LUZ_INV.has(l.key)) && !(o.humano === false && l.key === 'humano')).forEach((l) => out.push({ st: l.st, peso: l.key === 'liquidez' ? 2 : 1, t: (l.st === 'stop' ? 'En rojo: ' : l.st === 'warn' ? 'En ámbar: ' : '') + l.nombre + (l.valor ? ' (' + l.valor + (l.key === 'endeudamiento' ? ', ' + cuando : '') + ')' : ''), d: l.st !== 'ok' ? 'Toque para ver qué lo mueve y cómo ponerlo en verde.' : '', zona: 'riesgos' }));
     if (o.deudaEbitda != null && isFinite(o.deudaEbitda)) out.push({ st: o.deudaEbitda > 4 ? 'stop' : o.deudaEbitda > 3 ? 'warn' : 'ok', peso: 2, t: o.deudaEbitda > 3 ? `Carga financiera alta ${cuando}: deuda de ${o.deudaEbitda.toFixed(1).replace('.', ',')} veces el beneficio del negocio (EBITDA)` : `Carga financiera asumible ${cuando}`, d: o.deudaEbitda > 3 ? 'Alinee la financiación con lo que genera el negocio: plazo, carencia o aportación.' : '', zona: 'inversion' });
-    if (!o.historico) out.push({ st: 'warn', peso: 1, t: 'Sin cuentas de años anteriores', d: 'Con dos o tres ejercicios la proyección es más fiable.', zona: 'historia' });
+    if (!o.historico) out.push({ st: 'warn', peso: 1, t: 'Sin cuentas de años anteriores', d: 'Con dos o tres ejercicios la proyección es más fiable.', zona: 'historia', doc: true });
     return out;
   };
   // El mismo motor en cualquier página: el estado del simulador (vivo en su página, o el guardado) → comprobaciones.
@@ -89,7 +96,7 @@
     if (sinDatos || ej) return evalSimulador({ sinDatos: sinDatos || (real && ej), ejemplo: ej });
     const r = A.analyze(st, A.scenarioMods(st, st.escenario || 'base'));
     // Preguntas del equipo sin responder: el semáforo del sistema humano no puntúa
-    const hum = !!(st.humano && (A.simVacio ? Object.keys(A.simVacio().humano) : Object.keys(st.humano)).some((k) => +st.humano[k] > 0));
+    const hum = !!(st.humano && !A.humanReadiness(Object.assign(A.defaultState(), st), null).sinDatos);
     return evalSimulador({ historico: !!(st.historico && st.historico.anios && st.historico.anios.length && !st.historico.ejemplo), inversion, humano: hum, veredicto: r.verdict, luces: r.lights.map((l) => ({ key: l.key, nombre: l.nombre, valor: l.valor, st: l.estado === 'go' ? 'ok' : l.estado })), deudaEbitda: r.deudaEbitda });
   };
   // Sistema estratégico: indicadores, datos que faltan, ejemplo, ABC, plan de empresa, objetivos y riesgos
@@ -99,9 +106,9 @@
     // ¿Tiene datos el módulo? Los de resumen (cuadro de mando, auditoría, evolución) los tienen si los tiene algún módulo
     const real = realX == null ? realActiva() : realX, alguno = S.modules.some((m) => m.datos && S.conDatos && S.conDatos(m));
     const conD = (id) => { const m = typeof id === 'string' ? mod(id) : id; return !S.conDatos || !m ? true : m.datos ? S.conDatos(m) : alguno; };
-    S.allKpis().forEach((k) => { if (k.sinDato) { out.push({ st: 'nd', peso: 1, t: k.k + ' (' + k.area + '): sin datos', zona: k.mod }); return; } if (!k.st) return; out.push({ st: k.st, peso: 1, t: (k.st === 'stop' ? 'En rojo: ' : k.st === 'warn' ? 'En ámbar: ' : '') + k.k + ' (' + k.area + ')', d: k.st !== 'ok' ? String(k.v || '') : '', zona: k.mod, kpi: k.k }); });
+    S.allKpis().forEach((k) => { if (k.sinDato) { out.push({ st: 'nd', peso: 1, t: k.k + ' (' + k.area + '): sin datos', zona: k.mod }); return; } if (!k.st) return; out.push({ st: k.st, peso: 1, t: (k.st === 'stop' ? 'En rojo: ' : k.st === 'warn' ? 'En ámbar: ' : '') + k.k + ' (' + k.area + ')', d: k.st !== 'ok' ? String(k.v || '') : '', zona: k.mod, kpi: k.k, cob: k.mod === 'origen' }); });
     // Datos pendientes: en un módulo con datos es un aviso; en uno sin datos es solo «sin datos» (no puntúa)
-    if (S.needStatus) S.modules.forEach((m) => { const f = S.needStatus(m.id).filter((x) => !x.ok); if (f.length) out.push({ st: conD(m) ? 'warn' : 'nd', peso: 1, t: `«${m.nombre}» sin gestionar del todo: ${pl(f.length, 'dato pendiente', 'datos pendientes')}`, d: f.slice(0, 2).map((x) => x.t).join(' · '), zona: m.id, inf: `Información sin facilitar: ${f.slice(0, 2).map((x) => String(x.t || '').replace(/^\w/, (c) => c.toLowerCase())).join('; ')}${f.length > 2 ? ` y ${f.length - 2} más` : ''}` }); });
+    if (S.needStatus) S.modules.forEach((m) => { const f = S.needStatus(m.id).filter((x) => !x.ok); if (f.length) out.push({ st: conD(m) ? 'warn' : 'nd', peso: 1, t: `«${m.nombre}» sin gestionar del todo: ${pl(f.length, 'dato pendiente', 'datos pendientes')}`, d: f.slice(0, 2).map((x) => x.t).join(' · '), zona: m.id, cob: true, inf: `Información sin facilitar: ${f.slice(0, 2).map((x) => String(x.t || '').replace(/^\w/, (c) => c.toLowerCase())).join('; ')}${f.length > 2 ? ` y ${f.length - 2} más` : ''}` }); });
     if (!real) S.modules.forEach((m) => { const d = S.state[m.id]; if (d && d.ejemplo === true) out.push({ st: 'warn', peso: 1, t: `«${m.nombre}» con datos de ejemplo`, d: 'Sustitúyalos por los de la empresa.', zona: m.id, inf: 'Cifras no propias de la empresa' }); });
     const com = S.state.comercial;
     if (com) {
@@ -139,10 +146,11 @@
     const out = [], h = hoy(), ps = (st && st.personas) || [];
     if (!ps.length) return [{ st: 'nd', peso: 3, t: 'Plantilla sin dar de alta', d: 'Sin personas no hay perfiles, encaje ni equipos.', zona: 'personas' }];
     const conDisc = ps.filter((p) => p.disc).length, pct = conDisc / ps.length;
-    out.push({ st: pct >= 0.8 ? 'ok' : pct >= 0.5 ? 'warn' : 'stop', peso: 2, t: pct >= 0.8 ? 'Perfiles DISC de la plantilla' : `Solo ${conDisc} de ${ps.length} personas con perfil DISC`, zona: pct >= 0.8 ? 'disc' : 'envios' });
+    // Lo que nadie ha empezado (ningún perfil, ningún puesto, ningún equipo) está sin datos: no es que vaya mal
+    out.push({ st: !conDisc ? 'nd' : pct >= 0.8 ? 'ok' : pct >= 0.5 ? 'warn' : 'stop', peso: 2, t: !conDisc ? 'Perfiles DISC sin empezar' : pct >= 0.8 ? 'Perfiles DISC de la plantilla' : `Solo ${conDisc} de ${ps.length} personas con perfil DISC`, zona: pct >= 0.8 ? 'disc' : 'envios' });
     const puestos = (st.puestos || []).length, sinP = ps.filter((p) => !p.puestoId).length;
-    out.push({ st: !puestos ? 'stop' : sinP ? 'warn' : 'ok', peso: 2, t: !puestos ? 'Sin puestos definidos' : sinP ? `${pl(sinP, 'persona', 'personas')} sin puesto asignado` : 'Cada persona tiene su puesto', d: !puestos ? 'Sin puestos no se puede medir el encaje persona-puesto.' : '', zona: 'puestos' });
-    out.push({ st: (st.equipos || []).length ? 'ok' : 'warn', peso: 1, t: (st.equipos || []).length ? 'Equipos definidos' : 'Sin equipos definidos', zona: 'equipos' });
+    out.push({ st: !puestos ? 'nd' : sinP ? 'warn' : 'ok', peso: 2, t: !puestos ? 'Sin puestos definidos' : sinP ? `${pl(sinP, 'persona', 'personas')} sin puesto asignado` : 'Cada persona tiene su puesto', d: !puestos ? 'Sin puestos no se puede medir el encaje persona-puesto.' : '', zona: 'puestos' });
+    out.push({ st: (st.equipos || []).length ? 'ok' : 'nd', peso: 1, t: (st.equipos || []).length ? 'Equipos definidos' : 'Sin equipos definidos', zona: 'equipos' });
     const lideres = ps.filter((p) => ps.some((x) => x.responsable === p.id));
     if (lideres.length) {
       const sinTest = lideres.filter((p) => !(p.lid && p.lid.estilo)).length;
@@ -184,7 +192,7 @@
      Cada mundo se calcula con sus datos guardados, se esté en la página que se esté (js/calculo-mundos.js carga solo el motor
      que haga falta). El simulador y el sistema estratégico guardan su resultado en la clave «nota» con la firma de los datos
      con que se calcularon y la fecha: mientras la firma no cambia, se usa ese resultado sin volver a cargar el motor. */
-  const VER = 'n3'; // cambia si cambia la forma de calcular: las notas guardadas antes se recalculan
+  const VER = 'n4'; // cambia si cambia la forma de calcular: las notas guardadas antes se recalculan
   const memoCache = {};
   const actId = () => (P() && P().empresaId ? P().empresaId() : 'principal');
   const lsDe = (base, id) => (P() && P().k ? P().k(base, id) : base);
@@ -242,6 +250,22 @@
     if (propia) cache._rumbo = { fecha: new Date().toISOString(), serie };
     return { autonomia: au, excelencia: e, checks: checks.checks, cumplimiento: checks.cumplimiento, etapa: R.etapa(au.n100, e, checks.checks), serie, serieEjemplo: !!o.modelo, historico: sim ? sim.historico : null, agenda: o.agenda, hoy: hoy() };
   };
+  /* Lo guardado del mapa societario: sociedades, riesgos y documentos que faltan. Se guarda cinco minutos: la nota se recalcula
+     sola cada medio minuto y el mapa cambia poco. null si no se puede leer */
+  const socMemo = {};
+  const leerSoc = async (id) => {
+    const m = socMemo[id]; if (m && Date.now() - m.t < 3e5) return m.v;
+    const Pl = P(); let v = null;
+    if (id === 'modelo' || !Pl || Pl.mode !== 'server') {
+      let d = lsGet(`atalaya.mapa.${(Pl && Pl.user && Pl.user.id) || 'anon'}.${id}`);
+      if (!d && id === 'modelo') try { const C = await calculo(); await C.script('js/mapa/ejemplo.js'); d = window.A360.ejemploMapa('modelo'); } catch (e) { d = null; }
+      const de = (c) => Object.entries(d || {}).filter(([k]) => k.startsWith(c + '/')).map(([, x]) => x); v = { sociedades: de('sociedades'), riesgos: de('riesgos'), faltantes: de('faltantes') };
+    } else {
+      const una = async (c) => { const r = await fetch(`/api/mapa/${encodeURIComponent(id)}/c/${c}`, { credentials: 'same-origin' }); if (!r.ok) throw new Error(String(r.status)); return Object.values((await r.json()).docs || {}).map((x) => (typeof x === 'string' ? JSON.parse(x) : x)); };
+      try { const [sociedades, riesgos, faltantes] = await Promise.all(['sociedades', 'riesgos', 'faltantes'].map(una)); v = { sociedades, riesgos, faltantes }; } catch (e) { v = null; }
+    }
+    if (v) socMemo[id] = { t: Date.now(), v }; return v;
+  };
   const calcularDe = async (id) => {
     const Pl = P(); const act = actId(); id = id || act; const activa = id === act;
     const ficha = (Pl && Pl.empresas && Pl.empresas.lista ? Pl.empresas.lista().find((e) => e.id === id) : null) || (activa && Pl && Pl.empresas && Pl.empresas.activa ? Pl.empresas.activa() : null) || {};
@@ -255,7 +279,7 @@
     const mundos = {}; let per = null, agenda = null;
     for (const k of Object.keys(MUNDOS)) {
       if (!MUNDOS[k].puede()) continue;
-      let puntos = null, motivo = '', fecha = null, vivo = false;
+      let puntos = null, motivo = '', fecha = null, vivo = false, parcial = false; // parcial: áreas con nota, pero no las bastantes para la del mundo
       try {
         if (k === 'simulador' || k === 'estrategia') {
           const c0 = cache[k], vale = c0 && c0.firma === firma[k] && Array.isArray(c0.puntos);
@@ -274,16 +298,31 @@
       if (vivo || (puntos && !fecha)) fecha = new Date().toISOString();
       const nd = (puntos || []).find((x) => x.st === 'nd' && x.peso >= 2);
       // El sistema estratégico, con su regla de áreas (esenciales y recomendadas entregadas); el resto de mundos, con sus comprobaciones
-      let nota = motivo ? null : k === 'estrategia' && tieneAreas(puntos) ? (() => { const e = evalEst(puntos); return e.n100 == null ? null : e.n100 / 10; })() : notaDe(puntos);
+      let nota = motivo ? null : k === 'estrategia' && tieneAreas(puntos) ? (() => { const e = evalEst(puntos); return e.n100 == null ? null : e.n100 / 10; })() : k === 'personas' && !laMitad(puntos) ? null : notaDe(puntos);
+      if (nota == null && !motivo && k === 'personas' && puntos && notaDe(puntos) != null) { motivo = 'faltan perfiles, puestos o equipos para darle nota'; parcial = true; }
+      if (nota == null && !motivo && puntos && k === 'estrategia' && tieneAreas(puntos)) { motivo = evalEst(puntos).motivo; parcial = !!motivo; }
       if (nota == null && !motivo && puntos) motivo = nd ? nd.t.charAt(0).toLowerCase() + nd.t.slice(1) : puntos.length ? 'sin comprobaciones con datos' : '';
-      mundos[k] = { n: MUNDOS[k].n, nota, puntos: puntos || [], vivo, fecha: puntos ? fecha : null, motivo: nota == null ? motivo : '' };
+      mundos[k] = { n: MUNDOS[k].n, nota, puntos: puntos || [], vivo, fecha: puntos ? fecha : null, motivo: nota == null ? motivo : '', parcial };
     }
     const ns = Object.values(mundos).map((m) => m.nota).filter((n) => n != null);
-    const r = { global: ns.length ? Math.round((ns.reduce((a, b) => a + b, 0) / ns.length) * 10) / 10 : null, mundos, actual: activa ? mundoDePagina() : null, fecha: new Date().toISOString(), id };
+    /* La nota de la empresa necesita la economía: sin nota del simulador ni del sistema estratégico, un equipo en verde no dice
+       que la empresa vaya bien */
+    const base = ['simulador', 'estrategia'].some((k) => mundos[k] && mundos[k].nota != null);
+    const r = { motivo: base ? '' : 'faltan las cuentas o los documentos esenciales de la empresa', global: base && ns.length ? Math.round((ns.reduce((a, b) => a + b, 0) / ns.length) * 10) / 10 : null, mundos, actual: activa ? mundoDePagina() : null, fecha: new Date().toISOString(), id };
+    // Hacia dónde va: autonomía, etapa y serie de mediciones. Si falla, la nota no se pierde
+    const pideRumbo = (g) => rumboDe(C, cache, { sim, est, per, agenda, ficha, global: g, mundos, modelo, real: !!(sim && sim.ejemplo === false && !sim.sinDatos) });
+    /* Las notas de la empresa (js/notas.js): documental, societaria, de gobierno y operativa, y la global según si protege a la
+       familia y si tiene liquidez, rentabilidad y crecimiento. La de cada mundo sigue sirviendo para saber dónde se trabaja */
+    try {
+      if (!A.notas) await C.script('js/notas.js'); if (!A.ecosistema || !A.ecosistema.puntosMapa) await C.script('js/ecosistema-core.js');
+      const conMapa = !(Pl && Pl.puede) || Pl.puede('mapa'), filial = ficha.rol === 'filial', soc = conMapa && !filial ? await leerSoc(id) : null, checks = await pideRumbo(null).catch(() => null);
+      const ev = mundos.estrategia && !/ejemplo/.test(mundos.estrategia.motivo || '') && tieneAreas(mundos.estrategia.puntos) ? evalEst(mundos.estrategia.puntos).esenciales : null;
+      r.notas = A.notas.construir({ mundos, checks: checks ? checks.checks : [], soc, puntosMapa: soc ? A.ecosistema.puntosMapa(soc) : null, mapa: !conMapa ? 'fuera' : filial ? 'cabecera' : '', esenciales: ev, puntuar });
+      r.global = r.notas.global; r.motivo = r.notas.motivo;
+    } catch (e) { console.error(e); r.notas = null; }
     // Resumen con fecha para quien solo lee la clave «nota»: la nota de la empresa y la de cada mundo
     cache._global = { nota: r.global, fecha: r.fecha, mundos: Object.fromEntries(Object.entries(mundos).map(([k, m]) => [k, { nota: m.nota, fecha: m.fecha, rojos: m.puntos.filter((x) => x.st === 'stop').length }])) };
-    // Hacia dónde va: autonomía, etapa y serie de mediciones. Si falla, la nota no se pierde
-    try { r.rumbo = await rumboDe(C, cache, { sim, est, per, agenda, ficha, global: r.global, mundos, modelo, real: !!(sim && sim.ejemplo === false && !sim.sinDatos) }); if (r.rumbo.autonomia) cache._global.rumbo = { a: r.rumbo.autonomia.n100, e: r.rumbo.excelencia, etapa: r.rumbo.etapa.n, i: r.rumbo.etapa.i }; } catch (e) { console.error(e); r.rumbo = null; }
+    try { r.rumbo = await pideRumbo(r.global); if (r.rumbo.autonomia) cache._global.rumbo = { a: r.rumbo.autonomia.n100, e: r.rumbo.excelencia, etapa: r.rumbo.etapa.n, i: r.rumbo.etapa.i }; } catch (e) { console.error(e); r.rumbo = null; }
     // Foto semanal de la nota de cada carpeta (mapa del ecosistema): con ella se sabe cuál va a mejor o a peor
     try {
       if (!A.ecosistema || !A.ecosistema.fotos) await C.script('js/ecosistema-core.js');
@@ -297,9 +336,9 @@
   let ultima = null;
   A.nota = A.nota || {};
   A.nota.planEjemplo = planEjemplo; A.nota.accEjemplo = accEjemplo;
-  A.nota.REGLA = 'Mismo criterio en toda Atalaya: cada comprobación (indicadores con semáforo, datos pendientes, objetivos, plan, riesgos altos y madurez de la gestión) vale verde 1, ámbar 0,5 y rojo 0 según su peso; la nota es esa proporción sobre 100, o sobre 10 con la misma cifra. Lo que no tiene datos no puntúa. En el sistema estratégico la nota es la media de sus áreas: las esenciales para la empresa (sin documentación cuentan 0) y las recomendadas entregadas; las recomendadas sin entregar y las que no aplican quedan fuera. La nota de la empresa es la media de los mundos de su plan que tienen nota.';
+  A.nota.REGLA = 'Cada nota responde a una pregunta. Documental: lo entregado sobre lo que hace falta; 10 es que está toda la documentación. Estructura societaria, órgano de gobierno y estructura operativa: sus comprobaciones, verde 1, ámbar 0,5 y rojo 0 según su peso. Global: si la empresa protege a la familia, si tiene liquidez, si es rentable y si puede crecer, con peso 3, 3, 2 y 1; con la familia o la liquidez por debajo de 5 no pasa de 4,9. Lo que no tiene datos no puntúa: un papel que falta baja la documental y ninguna otra.';
   // La regla con la nota real del caso (en lugar de una cifra de ejemplo)
-  A.nota.regla = (n100) => (n100 == null ? A.nota.REGLA : A.nota.REGLA.replace('con la misma cifra.', `con la misma cifra (aquí ${n100}/100 = ${String(n100 / 10).replace('.', ',')}/10).`));
+  A.nota.regla = () => A.nota.REGLA;
   // Fecha en que se calculó la nota de un mundo
   A.nota.fechaTxt = (m) => { if (!m || !m.fecha) return 'Sin datos con los que calcularla'; const d = new Date(m.fecha); return (m.vivo ? 'Ahora · ' : 'Calculada el ') + d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' }) + ' ' + d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }); };
   A.nota.puntuar = puntuar;
@@ -308,11 +347,11 @@
   // Nota de un conjunto de módulos del sistema estratégico (un área, un módulo o todos)
   // Sin lista: la nota del sistema estratégico completo, con la regla de áreas (la misma del cuadro de mando y de los informes)
   A.nota.modulos = (ids) => { if (!ids && A.strat && A.strat.datosPropios && A.strat.state && !A.strat.datosPropios()) return null; const p = propiosDe(A.strat); if (!p) return null; if (!ids && tieneAreas(p)) { const r = puntuar(p, true) || {}; return Object.assign(r, { n100: evalEst(p).n100, n10: evalEst(p).n100 == null ? null : evalEst(p).n100 / 10, eval: evalEst(p) }); } const set = ids ? new Set([].concat(ids)) : null;
-    // Un área sola, con la misma regla: esencial sin documentación, 0; recomendada sin entregar o que no aplica, sin nota
-    if (set && set.size === 1) { const mk = p.find((x) => x.tipo === 'area' && set.has(x.zona)); if (mk && mk.exig === 'n') return null; if (mk && !mk.entregada) return mk.exig === 'e' ? { n100: 0, n10: 0, st: 'stop', verdes: 0, ambar: 0, rojos: 1, sinDatos: 0, total: 1 } : null; }
+    // Un área sola, con la misma regla: sin documentación, sin entregar o que no aplica, sin nota
+    if (set && set.size === 1) { const mk = p.find((x) => x.tipo === 'area' && set.has(x.zona)); if (mk && mk.exig === 'n') return null; if (mk && !mk.entregada) return null; }
     return puntuar(set ? p.filter((x) => set.has(x.zona)) : p); };
   A.nota.evaluacion = (puntos) => evalEst(puntos || propiosDe(A.strat));
-  A.nota.REGLA_EST = 'La nota del sistema estratégico es la media de las áreas que su empresa debe entregar (esenciales) y de las recomendadas que ha entregado. Un área esencial sin documentación cuenta 0; una recomendada sin entregar no cuenta, y las que no aplican a su empresa quedan fuera. Cada área se valora con sus comprobaciones: verde 1, ámbar 0,5 y rojo 0.';
+  A.nota.REGLA_EST = 'La nota del sistema estratégico es la media de las áreas que su empresa debe entregar (esenciales) y de las recomendadas que ha entregado. Un área sin documentación no tiene nota ni la baja, y las que no aplican a su empresa quedan fuera. Con menos de la mitad de las esenciales entregadas no hay nota. Cada área se valora con sus comprobaciones: verde 1, ámbar 0,5 y rojo 0.';
   // Un único recuento en toda Atalaya: «N comprobaciones: x verdes / y ámbar / z rojas / w sin datos»
   A.nota.desglose = (r) => (r && r.total ? `${pl(r.total, 'comprobación', 'comprobaciones')}: ${r.verdes} ${r.verdes === 1 ? 'verde' : 'verdes'} / ${r.ambar} ámbar / ${r.rojos} ${r.rojos === 1 ? 'roja' : 'rojas'} / ${r.sinDatos || 0} sin datos` : 'sin comprobaciones');
   // Un cálculo cada vez por empresa: las llamadas que llegan mientras tanto reciben el mismo resultado
@@ -337,18 +376,25 @@
     if (!chip || !ultima) return;
     const m = ultima.actual && ultima.mundos[ultima.actual];
     chip.innerHTML = `<span class="nt-n ${stDeNota(ultima.global)}${ultima.global == null ? ' nt-vacia' : ''}">${ultima.global == null ? 'Sin nota' : fmt(ultima.global)}</span><small>Empresa</small>${m ? `<span class="nt-sep"></span><span class="nt-n ${stDeNota(m.nota)}${m.nota == null ? ' nt-vacia' : ''}">${m.nota == null ? 'Sin nota' : fmt(m.nota)}</span><small>Este mundo</small>` : ''}`;
-    chip.title = 'Nota de la empresa de 0 a 10 (media de los mundos) y nota de este mundo, con el mismo criterio que el cuadro de mando y los informes. Se recalcula al guardar' + (ultima.fecha ? ' (última: ' + new Date(ultima.fecha).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ')' : '') + ': toque para ver los puntos a tratar';
+    chip.title = 'Nota global de 0 a 10 (protección de la familia, liquidez, rentabilidad y crecimiento) y nota de este mundo. Se recalcula al guardar' + (ultima.fecha ? ' (última: ' + new Date(ultima.fecha).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ')' : '') + ': toque para ver los puntos a tratar';
   };
+  /* Las notas, con su pregunta: la usan el panel de la cabecera y el tablero general (js/tablero.js) */
+  const notasHTML = (r, op) => {
+    if (!r) return ''; const cel = (x) => `<a class="nn-c ${x.st}" href="${esc(x.href)}"><span class="nn-n">${x.nota == null ? '—' : fmt(x.nota)}</span><span><b>${esc(x.n)}</b><small>${esc(x.nota == null ? x.motivo.replace(/^./, (c) => c.toUpperCase()) : x.k === 'documental' ? x.detalle : x.peor.length ? x.peor[0].t.replace(/^En (rojo|ámbar): /, '') : 'Nada en rojo ni en ámbar')}</small></span></a>`;
+    return `<div class="nn${op && op.ancho ? ' ancho' : ''}"><div class="nn-g"><div class="nt-k">En qué se basa la global</div>${r.pilares.map(cel).join('')}</div><div class="nn-g"><div class="nt-k">Papeles y órganos de la empresa</div>${r.notas.map(cel).join('')}</div></div>`;
+  };
+  A.nota.notasHTML = notasHTML;
   const pintarPanel = () => {
     if (!panel || !ultima) return;
     const ks = Object.keys(ultima.mundos);
     const ORD = { stop: 0, warn: 1, nd: 2 };
-    // Del sistema estratégico, las áreas esenciales sin documentación se listan como puntos rojos con el documento que falta
-    const ptos = ks.filter((k) => !filtro || k === filtro).flatMap((k) => ultima.mundos[k].puntos.filter((x) => x.st !== 'ok' && (x.tipo !== 'area' || (x.exig === 'e' && !x.entregada))).map((x) => Object.assign({ mundo: k }, x, x.tipo === 'area' ? { st: 'stop', peso: 3, t: `Documentación esencial pendiente · ${x.n}: ${x.falta}` } : {})))
+    // Del sistema estratégico, las áreas esenciales sin documentación se listan en gris con el documento que falta: bajan la documental
+    const ptos = ks.filter((k) => !filtro || k === filtro).flatMap((k) => ultima.mundos[k].puntos.filter((x) => x.st !== 'ok' && (x.tipo !== 'area' || (x.exig === 'e' && !x.entregada))).map((x) => Object.assign({ mundo: k }, x, x.tipo === 'area' ? { st: 'nd', peso: 3, t: `Falta el documento · ${x.n}: ${x.falta}` } : {})))
       .sort((a, b) => (a.st === b.st ? (b.peso || 1) - (a.peso || 1) : (ORD[a.st] || 0) - (ORD[b.st] || 0)));
     const rojos = ptos.filter((x) => x.st === 'stop').length, nds = ptos.filter((x) => x.st === 'nd').length;
-    panel.innerHTML = `<div class="nt-head"><div><div class="nt-k">Nota de la empresa</div><div class="nt-big ${stDeNota(ultima.global)}">${ultima.global == null ? 'Sin nota' : fmt(ultima.global)}${ultima.global == null ? '' : '<small>/10</small>'}</div></div><span class="ml-sp"></span><button class="icon-btn" data-x aria-label="Cerrar">×</button></div>
-      <p class="nt-exp">Media de los mundos de su plan que tienen nota. Cada mundo puntúa sus comprobaciones: verde suma, ámbar suma la mitad y rojo no suma; lo que no tiene datos no puntúa, y un mundo sin datos propios no tiene nota. En el sistema estratégico la nota es la media de las áreas esenciales para su empresa y de las recomendadas que ha entregado: un área esencial sin documentación cuenta 0.</p>
+    panel.innerHTML = `<div class="nt-head"><div><div class="nt-k">Nota global${ultima.notas && ultima.notas.provisional ? ' · provisional' : ''}</div><div class="nt-big ${stDeNota(ultima.global)}">${ultima.global == null ? 'Sin nota' : fmt(ultima.global)}${ultima.global == null ? '' : '<small>/10</small>'}</div>${ultima.notas ? `<p class="nt-exp" style="margin:4px 0 0">${esc(A.notas.frase(ultima.notas))}</p>` : ''}</div><span class="ml-sp"></span><button class="icon-btn" data-x aria-label="Cerrar">×</button></div>
+      ${notasHTML(ultima.notas)}
+      <div class="nt-k">Por mundos</div><p class="nt-exp">Dónde se trabaja cada cosa. Cada mundo puntúa sus comprobaciones: verde suma, ámbar suma la mitad y rojo no suma; lo que no tiene datos no puntúa, y un mundo sin datos propios no tiene nota. En el sistema estratégico la nota es la media de las áreas esenciales para su empresa y de las recomendadas que ha entregado: un área esencial sin documentación no puntúa.</p>
       <div class="nt-mundos">${ks.map((k) => { const m = ultima.mundos[k]; return `<button class="nt-m ${filtro === k ? 'on' : ''} ${k === ultima.actual ? 'aqui' : ''}" data-f="${k}"><b class="${stDeNota(m.nota)}">${m.nota == null ? '—' : fmt(m.nota)}</b><span>${esc(m.n)}</span><small>${m.nota == null ? (m.fecha ? 'Sin nota' + (m.motivo ? ': ' + esc(m.motivo) : '') + ' · ' + esc(A.nota.fechaTxt(m)) : 'Sin nota: sin datos con los que calcularla') : esc(A.nota.desglose(puntuar(m.puntos))) + ' · ' + esc(A.nota.fechaTxt(m))}</small></button>`; }).join('')}</div>
       <div class="nt-k">${filtro ? 'Puntos a tratar en ' + esc(ultima.mundos[filtro].n) : 'Puntos a tratar'} · ${pl(rojos, 'en rojo', 'en rojo')}, ${ptos.length - rojos - nds} en ámbar, ${nds} sin datos</div>
       <p class="nt-exp"><a href="tablero.html#ecosistema">Ver el mapa del ecosistema</a></p>

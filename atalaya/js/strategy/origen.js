@@ -44,6 +44,8 @@
     cobros: { f: { cliente: ['cliente', 'razon social', 'deudor', 'nombre cliente'], emision: ['fecha factura', 'emision', 'fecha emision'], cobro: ['fecha cobro', 'fecha de cobro', 'cobrado el', 'fecha pago', 'fecha de pago', 'cobro'], importe: ['importe', 'cobrado', 'importe cobrado', 'total'] }, need: (m) => 'cliente' in m && 'emision' in m && 'cobro' in m && 'importe' in m, bonus: () => 6 },
     marketing: { f: { canal: ['canal', 'medio', 'fuente', 'campana', 'origen'], inversion: ['inversion', 'gasto', 'coste', 'presupuesto', 'importe'], leads: ['leads', 'contactos', 'solicitudes', 'registros'], oportunidades: ['oportunidades'], clientes: ['clientes', 'conversiones', 'clientes nuevos', 'ventas'] }, need: (m) => 'canal' in m && ('inversion' in m || 'leads' in m) && !('cliente' in m), bonus: (m) => ('leads' in m ? 3 : 0) }
   };
+  // Proyectos e inmuebles (se llega aquí solo cuando la tabla parecía una plantilla y no lo es)
+  const DS_ACT = { producto: ['proyecto', 'inmueble', 'promocion', 'nombre', 'activo', 'vivienda', 'descripcion', 'direccion'], venta: ['venta estimada', 'precio de venta', 'precio venta', 'venta prevista', 'venta', 'pvp'], coste: ['coste total', 'total gastos', 'inversion total', 'total inversion', 'coste', 'gastos', 'compra'], estado: ['estado', 'fase', 'situacion'], ano: ['ano venta', 'ano de venta', 'ano', 'ejercicio'], zona: ['provincia', 'ciudad', 'municipio', 'zona'] };
   // Cabecera: la fila (de las diez primeras) que mejor casa con los campos de un tipo
   function header(rows, f) {
     let best = null;
@@ -71,6 +73,11 @@
       if (!best || score > best.score) best = { tipo: k, score, hd };
     });
     if (best && best.tipo === 'plantilla' && INV_RX.test(norm((rows[best.hd.h] || []).join(' ')))) { const hd = header(rows, DS.inversores.f); best = hd && 'nombre' in hd.map ? { tipo: 'inversores', score: hd.n, hd } : null; }
+    // Una lista de proyectos o de inmuebles tiene las columnas de una plantilla: no se da de alta a un piso como trabajador
+    if (best && best.tipo === 'plantilla') {
+      const cn = best.hd.map.nombre, q = A.quienEs.deTabla({ cabecera: rows[best.hd.h], nombres: cn == null ? [] : rows.slice(best.hd.h + 1).map((r) => r[cn]) });
+      if (q !== 'personas') { const hd = q === 'activos' ? header(rows, DS_ACT) : null; best = hd && 'producto' in hd.map ? { tipo: 'activos', score: hd.n, hd } : null; }
+    }
     if (!best) return null;
     const objs = rows.slice(best.hd.h + 1).map((r) => { const o = {}; Object.keys(best.hd.map).forEach((k) => { o[k] = r[best.hd.map[k]]; }); return o; })
       .filter((o) => Object.values(o).some((v) => String(v == null ? '' : v).trim() !== ''))
@@ -137,6 +144,15 @@
       S.state.inversores = { lista: L, fecha: new Date().toISOString().slice(0, 10) };
       const tot = L.reduce((a, x) => a + (x.aportacion || 0), 0);
       return { mods: TIPOS.inversores.mods, txt: `${L.length} inversores con ${F.eur(tot)} aportados: son acreedores de la empresa (cobran su rentabilidad o la devolución), no trabajadores; no cuentan como plantilla ni como coste de personal` };
+    },
+    // Proyectos e inmuebles: cada uno es una operación con su venta y su coste previstos. Los que ya estaban se completan
+    activos(res) {
+      const C = S.state.comercial, L = res.rows.map((r) => ({ nombre: String(r.producto == null ? '' : r.producto).trim(), venta: num(r.venta), coste: num(r.coste), estado: String(r.estado || '').trim(), ano: num(r.ano), zona: String(r.zona || '').trim() })).filter((x) => x.nombre && !/^[\d\s.,€%-]+$/.test(x.nombre));
+      if (C.ejemplo) C.productos = [];
+      const por = new Map((C.productos || []).map((p) => [norm(p.nombre), p])); let n = 0;
+      L.forEach((x) => { let p = por.get(norm(x.nombre)); if (!p) { p = { nombre: x.nombre, unidades: 1, precio: 0, cv: 0, base: 'previsto' }; C.productos.push(p); por.set(norm(x.nombre), p); n++; } if (x.venta) p.precio = x.venta; if (x.coste) p.cv = x.coste; if (x.estado) p.estado = x.estado; if (x.ano > 1990 && x.ano < 2100) p.ano = Math.round(x.ano); if (x.zona) p.zona = x.zona; });
+      C.ejemplo = false; const sin = L.filter((x) => !x.venta).length;
+      return { mods: TIPOS.activos.mods, txt: `${L.length} proyectos o inmuebles (${n} nuevos): son activos, no trabajadores${sin ? ` · ${sin} sin precio de venta: no cuentan en el margen hasta que lo tengan` : ''}`, aviso: sin > 0, extra: ['productos'] };
     },
     plantilla(res) {
       const rows = res.rows.filter((r) => r.nombre || r.area || r.puesto);

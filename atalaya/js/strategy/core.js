@@ -36,7 +36,7 @@
     return ['margen', 'personal', 'fijos', 'plantilla'].filter((k) => S.num(e[k]) !== 0 && (S.num(e[k]) === S.num(d.empresa[k]) || S.num(e[k]) === S.num(ds.empresa[k]))).length >= 3;
   };
   // Preguntas del equipo respondidas: las de la simulación a cero (A.simVacio) no pueden estar todas a cero
-  S.humanoConDatos = () => { const h = S.sim && S.sim.humano; return !!(h && (A.simVacio ? Object.keys(A.simVacio().humano) : Object.keys(h)).some((k) => S.num(h[k]) > 0)); };
+  S.humanoConDatos = () => !!(S.sim && S.sim.humano && !A.humanReadiness(Object.assign(A.defaultState(), S.sim), null).sinDatos);
   S.invDefinida = () => { const v = S.sim && S.sim.inversion; return !!(v && (S.num(v.importe) > 0 || (v.lineas || []).some((l) => S.num(l.importe) > 0))); };
   S.conDatos = (m) => { m = typeof m === 'string' ? S.mod(m) : m; if (!m || !m.datos) return true; try { return !!m.datos(); } catch (e) { return false; } };
   S.SIN_DATO = 'Sin datos';
@@ -297,7 +297,7 @@
      no aplicable (con motivo obligatorio) o volver a aplicarla. La empresa modelo y la demostración no se cambian. */
   function exigenciaHTML(id) {
     const ex = S.exigencia(id), ed = S.exigenciaEditable(), d = ex.decision;
-    const txt = ex.k === 'e' ? 'Para su empresa esta área es <b>esencial</b>: si falta su documentación, cuenta 0 en la nota del sistema estratégico.'
+    const txt = ex.k === 'e' ? 'Para su empresa esta área es <b>esencial</b>: mientras falte su documentación no tiene nota, y con menos de la mitad de las esenciales no hay nota del sistema estratégico.'
       : ex.k === 'r' ? `Para su empresa esta área es <b>recomendada</b>: si no la entrega, no baja la nota; si la entrega, se valora como las demás.${ex.origen === 'empresa' ? ' ' + esc(ex.motivo) : ''}`
         : `Esta área <b>no aplica</b> a su empresa y no cuenta en la nota. ${esc(ex.motivo)}`;
     const quien = d && (d.quien || d.fecha) ? ` <span class="muted">(${esc([d.quien, d.fecha ? new Date(d.fecha).toLocaleDateString('es-ES') : ''].filter(Boolean).join(', '))})</span>` : '';
@@ -713,7 +713,7 @@
 
   /* ---------- Informes disponibles ----------
      Qué informe tiene sentido sacar ya, calculado aquí sin IA con las mismas reglas de la nota (S.exigencia, S.entregada,
-     INF.falta): «listo», «incompleto» (saldrá con áreas esenciales a «0 · sin documentación», que se nombran) o
+     INF.falta): «listo», «incompleto» (saldrá con áreas esenciales sin valorar, que se nombran) o
      «sin_sentido» (no hay documentación propia con la que hacerlo). Así la guía nunca recomienda un informe que saldría casi
      a ceros sin decirlo antes. Los informes de otros mundos (personas y equipos, auditoría integral) los añade el asistente
      con sus propios datos. */
@@ -722,15 +722,15 @@
     const p = S.planDocumentacion(), propios = !!(S.datosPropios && S.datosPropios()), alguna = p.areas.some((a) => a.entregada);
     const ceros = p.faltan.length, essN = p.faltan.map((a) => a.n);
     const global = (id, tipo, titulo, como) => {
-      if (!propios && !alguna) return { id, tipo, titulo, mundo: 'estrategia', estado: 'sin_sentido', motivo: `La empresa no ha aportado todavía documentación propia: el informe saldría con las ${p.esenciales.total} áreas esenciales a «0 · sin documentación».`, faltan: essN, ceros: p.esenciales.total, como };
-      if (ceros) return { id, tipo, titulo, mundo: 'estrategia', estado: 'incompleto', motivo: `${ceros === 1 ? 'Un área esencial saldrá' : ceros + ' de ' + p.esenciales.total + ' áreas esenciales saldrán'} con «0 · sin documentación»: ${lista(essN)}.`, faltan: essN, ceros, como };
+      if (!propios && !alguna) return { id, tipo, titulo, mundo: 'estrategia', estado: 'sin_sentido', motivo: `La empresa no ha aportado todavía documentación propia: el informe saldría con las ${p.esenciales.total} áreas esenciales sin valorar.`, faltan: essN, ceros: p.esenciales.total, como };
+      if (ceros) return { id, tipo, titulo, mundo: 'estrategia', estado: 'incompleto', motivo: `${ceros === 1 ? 'Un área esencial saldrá' : ceros + ' de ' + p.esenciales.total + ' áreas esenciales saldrán'} «sin documentación», sin valorar: ${lista(essN)}.`, faltan: essN, ceros, como };
       return { id, tipo, titulo, mundo: 'estrategia', estado: 'listo', motivo: `La documentación esencial está completa (${p.esenciales.total} de ${p.esenciales.total}).`, faltan: [], ceros: 0, como };
     };
     const out = [global('auditoria', 'auditoria', 'Informe de auditoría', 'Sistema estratégico › Informe de auditoría'), global('tablero', '360', 'Informe 360 · ' + INF.titulo(S.mod('tablero')), 'Sistema estratégico › Cuadro de mando › Informe 360')];
     p.areas.forEach((a) => {
       const r360 = !!(A.C360 && A.C360[a.id] && S.report360), base = { id: a.id, tipo: r360 ? '360' : 'area', titulo: (r360 ? 'Informe 360 · ' : 'Informe · ') + a.n, mundo: 'estrategia', area: a.n, como: 'Sistema estratégico › ' + a.n + ' › ' + (r360 ? 'Informe 360' : 'Generar informe') };
       if (a.exig === 'n') out.push(Object.assign(base, { estado: 'sin_sentido', noAplica: true, motivo: a.motivo || 'El área no aplica a la empresa.', faltan: [], ceros: 0 }));
-      else if (!a.entregada) out.push(Object.assign(base, { estado: 'sin_sentido', motivo: `${a.falta}: ${a.exig === 'e' ? 'el área saldría con «0 · sin documentación»' : 'el área saldría sin datos'}.`, faltan: [a.n], ceros: a.exig === 'e' ? 1 : 0 }));
+      else if (!a.entregada) out.push(Object.assign(base, { estado: 'sin_sentido', motivo: `${a.falta}: el área saldría sin datos.`, faltan: [a.n], ceros: a.exig === 'e' ? 1 : 0 }));
       else if (a.incompleto.length) out.push(Object.assign(base, { estado: 'incompleto', motivo: a.incompleto.join(' '), faltan: [], ceros: 0 }));
       else out.push(Object.assign(base, { estado: 'listo', motivo: 'El área tiene su documentación entregada.', faltan: [], ceros: 0 }));
     });
@@ -859,17 +859,17 @@
   INF.notaGlobal = (areas) => (areas && areas.global !== undefined ? areas.global : INF.evaluacion().n100);
   INF.esencialesTxt = (areas) => { const e = areas && areas.esenciales; return e && e.total ? `Documentación esencial entregada: ${e.entregadas} de ${e.total}` : ''; };
   INF.EXIG_TXT = { e: 'Esencial', r: 'Recomendada', n: 'No aplica' };
-  INF.celdaNota = (x) => (x.estado === 'noaplica' ? '<span class="rp-muted">No aplica</span>' : x.estado === 'sindoc' ? `${A.informe.pill('stop', '0')} <span class="rp-muted">· sin documentación</span>` : x.estado === 'pendiente' ? '<span class="rp-muted">Pendiente (recomendada)</span>' : x.s === null ? '—' : A.informe.pill(INF.estado(x.s), String(x.s)));
-  INF.celdaSosten = (x) => (x.estado === 'noaplica' ? `<span class="rp-muted">${esc(x.motivo || 'No aplica a la empresa.')}</span>` : x.estado === 'sindoc' ? `<span class="rp-sosten rp-so-stop">${esc(x.falta)}</span>` : x.estado === 'pendiente' ? `<span class="rp-sosten">${esc(x.falta)}. No baja la nota: es recomendada para su empresa.</span>` : INF.sostenHTML(x.sost));
+  INF.celdaNota = (x) => (x.estado === 'noaplica' ? '<span class="rp-muted">No aplica</span>' : x.estado === 'sindoc' ? '<span class="rp-muted">Falta el documento</span>' : x.estado === 'pendiente' ? '<span class="rp-muted">Pendiente (recomendada)</span>' : x.s === null ? '—' : A.informe.pill(INF.estado(x.s), String(x.s)));
+  INF.celdaSosten = (x) => (x.estado === 'noaplica' ? `<span class="rp-muted">${esc(x.motivo || 'No aplica a la empresa.')}</span>` : x.estado === 'sindoc' ? `<span class="rp-sosten">${esc(x.falta)}</span>` : x.estado === 'pendiente' ? `<span class="rp-sosten">${esc(x.falta)}. No baja la nota: es recomendada para su empresa.</span>` : INF.sostenHTML(x.sost));
   // Filas de la tabla de áreas agrupadas por exigencia: esenciales, recomendadas y las que no aplican
   INF.filasAreas = (AR) => ['e', 'r', 'n'].flatMap((k) => { const l = AR.filter((x) => x.exig === k); return l.length ? [[{ h: `<b>${{ e: 'Áreas esenciales', r: 'Áreas recomendadas', n: 'Áreas que no aplican' }[k]}</b>` }, '', '']].concat(l.map((x) => [x.a, { h: INF.celdaNota(x) }, { h: INF.celdaSosten(x) }])) : []; });
   // Lo que falta, separado: esencial (baja la nota) y recomendada (no la baja)
   INF.faltaHTML = (AR) => { const e = AR.filter((x) => x.estado === 'sindoc'), r = AR.filter((x) => x.estado === 'pendiente'), li = (l) => `<ul>${l.map((x) => `<li><b>${esc(x.a)}.</b> ${esc(x.falta)}.</li>`).join('')}</ul>`;
-    return (e.length ? `<h3>Documentación esencial pendiente</h3><p>Cada área de esta lista cuenta 0 en la valoración hasta que se entregue.</p>${li(e)}` : '') + (r.length ? `<h3>Documentación recomendada</h3><p>No baja la valoración; si se entrega, el área se valora como las demás.</p>${li(r)}` : ''); };
+    return (e.length ? `<h3>Documentación esencial pendiente</h3><p>Estas áreas no se pueden valorar hasta que se entregue su documentación.</p>${li(e)}` : '') + (r.length ? `<h3>Documentación recomendada</h3><p>No baja la valoración; si se entrega, el área se valora como las demás.</p>${li(r)}` : ''); };
   // Nota de método para el cliente: sector usado y cómo se forma la valoración
   INF.metodoGlobal = () => { const s = S.sectorEmpresa(), n = ((A.SECTORS[s.k] || {}).nombre || '').toLowerCase();
-    return `Se ha aplicado la exigencia del sector ${n}${s.origen === 'datos' ? ', deducido de sus cifras porque la ficha de la empresa no indica sector' : s.origen === 'ficha' ? ', tomado de la ficha de la empresa' : ', tomado de sus datos económicos'}. Cada área es esencial, recomendada o no aplica a su empresa. La valoración global es la media de las áreas esenciales y de las recomendadas que usted ha entregado. Un área esencial sin documentación cuenta 0; una recomendada sin entregar no cuenta, y las que no aplican quedan fuera. Por eso se indica aparte cuánta documentación esencial se ha entregado: una valoración baja puede deberse a documentos pendientes y no a malos resultados.`; };
-  INF.METODO_GLOBAL = 'La valoración global es la media de las áreas esenciales y de las recomendadas entregadas; un área esencial sin documentación cuenta 0 y las recomendadas sin entregar y las que no aplican quedan fuera.';
+    return `Se ha aplicado la exigencia del sector ${n}${s.origen === 'datos' ? ', deducido de sus cifras porque la ficha de la empresa no indica sector' : s.origen === 'ficha' ? ', tomado de la ficha de la empresa' : ', tomado de sus datos económicos'}. Cada área es esencial, recomendada o no aplica a su empresa. La valoración global es la media de las áreas esenciales y de las recomendadas que usted ha entregado. Un área sin documentación no se valora ni baja la nota, y las que no aplican quedan fuera. Con menos de la mitad de las esenciales entregadas no se da una valoración global. Por eso se indica aparte cuánta documentación esencial se ha entregado: cuanta más, más fiable es la valoración.`; };
+  INF.METODO_GLOBAL = 'La valoración global es la media de las áreas esenciales y de las recomendadas entregadas; las que no tienen documentación y las que no aplican quedan fuera, y con menos de la mitad de las esenciales no se da valoración global.';
 
   /* ---------- Cruces entre fuentes ----------
      Beneficio y caja, cuentas y cartera de clientes, presupuesto y realidad. Si un cruce no se puede hacer, se dice qué
@@ -923,7 +923,7 @@
     const notas = AR.filter((x) => x.estado !== 'noaplica' && x.s != null).map((x) => ({ k: x.a, v: x.s }));
     const graf = notas.length >= 2 && I.barras ? I.barras(notas.map((x) => ({ k: x.k, v: x.v, st: INF.estado(x.v), t: x.v + ' / 100' })), { titulo: 'Valoración por áreas, sobre 100', max: 100, meta: 70, metaTxt: 'Desde 70, situación sólida', nota: 'Cada área pondera sus indicadores: verde cuenta 1, ámbar 0,5 y rojo 0. Por debajo de 50, situación frágil.' }) : '';
     const cr = INF.cruces();
-    return { tiles, eval: K, R, Fi, global: INF.notaGlobal(AR), areas: AR, limite: [faltanCifras.length ? `Cifras clave sin facilitar: ${faltanCifras.join('; ')}.` : '', AR.some((x) => x.estado === 'sindoc') ? `Áreas esenciales sin documentación, que cuentan 0 en la valoración global: ${AR.filter((x) => x.estado === 'sindoc').map((x) => x.a).join(', ')}.` : '', AR.some((x) => x.estado === 'pendiente') ? `Áreas recomendadas sin entregar, que no cuentan en la valoración: ${AR.filter((x) => x.estado === 'pendiente').map((x) => x.a).join(', ')}.` : '', INF.noAplican().length ? `No aplican a la empresa y no se valoran: ${INF.noAplican().join(', ')}.` : ''].filter(Boolean).join(' '),
+    return { tiles, eval: K, R, Fi, global: INF.notaGlobal(AR), areas: AR, limite: [faltanCifras.length ? `Cifras clave sin facilitar: ${faltanCifras.join('; ')}.` : '', AR.some((x) => x.estado === 'sindoc') ? `Áreas esenciales sin documentación, que no se han podido valorar: ${AR.filter((x) => x.estado === 'sindoc').map((x) => x.a).join(', ')}.` : '', AR.some((x) => x.estado === 'pendiente') ? `Áreas recomendadas sin entregar, que no cuentan en la valoración: ${AR.filter((x) => x.estado === 'pendiente').map((x) => x.a).join(', ')}.` : '', INF.noAplican().length ? `No aplican a la empresa y no se valoran: ${INF.noAplican().join(', ')}.` : ''].filter(Boolean).join(' '),
       esenciales: INF.esencialesTxt(AR), metodoGlobal: INF.metodoGlobal(),
       detalle: graf + `<div class="rp-block"><h3>Valoración por áreas</h3>${AR.esenciales && AR.esenciales.total ? `<p><b>${esc(INF.esencialesTxt(AR))}.</b></p>` : ''}${I.table(['Área', 'Valoración sobre 100', 'Lo que sostiene la valoración'], filas)}</div>` + (AR.some((x) => x.estado === 'sindoc' || x.estado === 'pendiente') ? `<div class="rp-block">${INF.faltaHTML(AR)}</div>` : '') + (cr.length ? `<div class="rp-block"><h3>Cruces de información</h3>${INF.crucesHTML(cr)}</div>` : '') };
   };
@@ -946,7 +946,7 @@
     let R = [], Fi = []; try { R = (propio && propio.R ? propio.R : m.risks ? m.risks() : []).map((r) => Object.assign({}, r, { nombre: INF.frases(r.nombre), mitigacion: INF.frases(r.mitigacion || '') })); } catch (e) { /* sin riesgos */ } try { Fi = (propio && propio.Fi ? propio.Fi : m.findings ? m.findings() : []).map((f) => Object.assign({}, f, { hallazgo: INF.frases(f.hallazgo), accion: INF.frases(f.accion) })); } catch (e) { /* sin hallazgos */ }
     R.sort((a, b) => b.nivel - a.nivel); Fi.sort((a, b) => (b.impactoEUR || 0) - (a.impactoEUR || 0));
     const lede = ($('.lede', panel) || {}).textContent || '';
-    // La empresa completa: la media de las áreas aplicables (las que no tienen documentación cuentan 0)
+    // La empresa completa: la media de las áreas aplicables (las que no tienen documentación no tienen nota)
     const sc = propio && propio.global !== undefined ? propio.global : con && (tiles.some((t) => t.st) || (propio && propio.eval)) ? S.notaN(ids, tiles) : null;
     const st = INF.estado(sc);
     let detalle = '';
@@ -963,7 +963,7 @@
     const ex = S.exigencia(m.id), noAplica = !global && ex.k === 'n', faltaDoc = !global && !noAplica && !!m.datos && (!con || !tiles.length || !medibles);
     const sinDoc = faltaDoc && ex.k === 'e', pendiente = faltaDoc && ex.k !== 'e';
     if (faltaDoc || noAplica) { tiles.length = 0; detalle = ''; R = []; Fi = []; }
-    return { noAplica, sinDoc, pendiente, exig: ex, falta: faltaDoc ? INF.falta(m) : '', esenciales: propio && propio.esenciales, metodoGlobal: propio && propio.metodoGlobal, global: propio && propio.global !== undefined ? propio.global : undefined, cruces: INF.cruces().filter((c) => global || c.mods.includes(m.id)), conRiesgos: !!(m.risks || m.findings || (propio && (propio.R || propio.Fi))), tiles, eval: propio && propio.eval ? propio.eval.map((k) => Object.assign({}, k, { k: INF.neg(k.k) })) : null, R, Fi, lede, sc: sinDoc ? 0 : noAplica || pendiente ? null : sc, st: sinDoc ? 'stop' : noAplica || pendiente ? null : st, detalle, con, sinCalc, ids, limite: propio && propio.limite, ilustrativo: con && INF.ilustrativo(global ? null : m) };
+    return { noAplica, sinDoc, pendiente, exig: ex, falta: faltaDoc ? INF.falta(m) : '', esenciales: propio && propio.esenciales, metodoGlobal: propio && propio.metodoGlobal, global: propio && propio.global !== undefined ? propio.global : undefined, cruces: INF.cruces().filter((c) => global || c.mods.includes(m.id)), conRiesgos: !!(m.risks || m.findings || (propio && (propio.R || propio.Fi))), tiles, eval: propio && propio.eval ? propio.eval.map((k) => Object.assign({}, k, { k: INF.neg(k.k) })) : null, R, Fi, lede, sc: sinDoc || noAplica || pendiente ? null : sc, st: sinDoc || noAplica || pendiente ? null : st, detalle, con, sinCalc, ids, limite: propio && propio.limite, ilustrativo: con && INF.ilustrativo(global ? null : m) };
   };
   /* Informe de área (áreas sin marco de diagnóstico propio) */
   S.moduleReport = function (m, tipo) { return INF.conPropios(() => informeArea(m, tipo)); };
@@ -977,7 +977,7 @@
       .filter((x, i, l) => x.accion && l.findIndex((y) => y.accion === x.accion) === i).sort((a, b) => INF.horDe(a.plazo) - INF.horDe(b.plazo) || (b.impacto || 0) - (a.impacto || 0));
     const concl = P.noAplica ? `«${esc(titulo)}» no aplica a ${esc(emp || 'la empresa')}. ${esc(P.exig.motivo)} El área no se valora y no genera riesgos ni actuaciones.`
       : P.pendiente ? `«${esc(titulo)}» es un área recomendada para ${esc(emp || 'la empresa')} y no se ha entregado su documentación: ${esc(INF.min(P.falta))}. No baja la valoración global; si se entrega, se valora como las demás.`
-      : P.sinDoc ? `«${esc(titulo)}» no se puede evaluar en ${esc(emp || 'la empresa')}: ${esc(INF.min(P.falta))}. Sin esa documentación la valoración del área es <b>0 sobre 100</b> ${I.pill('stop')}.`
+      : P.sinDoc ? `«${esc(titulo)}» no se puede evaluar en ${esc(emp || 'la empresa')}: ${esc(INF.min(P.falta))}. El área queda sin valorar: que falte el documento no quiere decir que vaya mal.`
       : !P.con ? `No se ha dispuesto de información suficiente para analizar «${esc(titulo)}» en ${esc(emp || 'la empresa')}. Este documento delimita el alcance del análisis.`
       : P.sc === null ? `Este documento analiza «${esc(titulo)}» en ${esc(emp || 'la empresa')} a partir de ${P.tiles.length} indicadores.`
         : `La valoración de «${esc(titulo)}» en ${esc(emp || 'la empresa')} es de <b>${P.sc} sobre 100</b> ${I.pill(P.st)}: ${INF.califica(P.sc)}.${P.ids === null && P.esenciales ? ` ${esc(P.esenciales)}.` : ''}`;
@@ -986,7 +986,7 @@
     if (!P.con) limites.push(`No se ha dispuesto de la información necesaria para analizar «${esc(titulo)}»; el documento no incluye cifras de esta área.`);
     if (P.sinCalc.length) limites.push(`No se han podido calcular por falta de información: ${esc(P.sinCalc.join(', ').toLowerCase())}.`);
     if (P.limite) limites.push(esc(P.limite));
-    if (P.sinDoc) limites.unshift(`${esc(P.falta)}; el área no se ha podido evaluar y su valoración es 0.`);
+    if (P.sinDoc) limites.unshift(`${esc(P.falta)}; el área no se ha podido evaluar.`);
     if (P.noAplica) limites.unshift(esc(P.exig.motivo));
     if (P.pendiente) limites.unshift(`${esc(P.falta)}; el área es recomendada para la empresa y no cuenta en la valoración global mientras no se entregue.`);
     // El documento nombra siempre su asunto: en la barra, el nombre del archivo, el rótulo de portada y el capítulo del libro
@@ -1082,7 +1082,7 @@
         empresa: S.sim.empresaNombre || (ea && ea.nombre), sector: A.SECTORS[S.sim.sector] && A.SECTORS[S.sim.sector].nombre,
         datos: [['Indicadores', String(k.length)], ['Módulos', String(areas.length)], ['Riesgos', String(R.length)], ['Hallazgos', String(Fi.length)]].concat((() => { const c = S.cifras(); return c && !c.sinDatos ? A.cifras.CAMPOS.map((x) => [x.n, c[x.k] == null ? 'Sin dato · ' + INF.FALTA_CIFRA[x.k] : A.cifras.fmt(x.k, c[x.k])]) : []; })()),
         acciones: [{ t: 'Informe 360', cls: 'solid', fn: () => (S.report360 ? S.report360(S.mod('tablero')) : S.moduleReport(S.mod('tablero'))) }, { t: 'Origen de datos', fn: () => show('origen') }, { t: 'Informe de auditoría', cls: 'ghost', fn: () => S.auditReport && S.auditReport() }],
-        veredicto: { kicker: 'Nota del sistema estratégico', st: stS(global), titulo: global === null ? 'Sin nota · ' + motivoSinNota : global + '/100 · ' + (global >= 70 ? 'en orden' : global >= 50 ? 'con puntos que corregir' : 'con alertas serias'), texto: `${gRes && gRes.eval && gRes.eval.esenciales.total ? `Documentación esencial entregada: ${gRes.eval.esenciales.entregadas} de ${gRes.eval.esenciales.total}. ` : ''}Media de las áreas esenciales y de las recomendadas entregadas; un área esencial sin documentación cuenta 0. ${A.nota && A.nota.desglose ? A.nota.desglose(gRes || A.nota.puntuar(compr, true)).replace(/^s/, 'S') + ' (indicadores, datos pendientes, plan, objetivos, madurez y riesgos). ' : ''}${R.filter((r) => r.estado === 'stop').length} riesgos altos. ${global === null ? (S.datosPropios() ? '' : 'Un mundo sin datos propios no tiene nota ni entra en la media de la empresa. ') : ''}Es la misma nota que «Este mundo» en la cabecera${global === null ? '' : ` (${String(global / 10).replace('.', ',')}/10)`}; la de la empresa es la media de todos los mundos. Cada franja es un indicador: tócala para ir a su módulo.`,
+        veredicto: { kicker: 'Nota del sistema estratégico', st: stS(global), titulo: global === null ? 'Sin nota · ' + motivoSinNota : global + '/100 · ' + (global >= 70 ? 'en orden' : global >= 50 ? 'con puntos que corregir' : 'con alertas serias'), texto: `${gRes && gRes.eval && gRes.eval.esenciales.total ? `Documentación esencial entregada: ${gRes.eval.esenciales.entregadas} de ${gRes.eval.esenciales.total}. ` : ''}Media de las áreas esenciales y de las recomendadas entregadas; las que no tienen documentación no cuentan. ${A.nota && A.nota.desglose ? A.nota.desglose(gRes || A.nota.puntuar(compr, true)).replace(/^s/, 'S') + ' (indicadores, datos pendientes, plan, objetivos, madurez y riesgos). ' : ''}${R.filter((r) => r.estado === 'stop').length} riesgos altos. ${global === null ? (S.datosPropios() ? '' : 'Un mundo sin datos propios no tiene nota ni entra en la media de la empresa. ') : ''}Es la misma nota que «Este mundo» en la cabecera${global === null ? '' : ` (${String(global / 10).replace('.', ',')}/10)`}; la de la empresa es la media de todos los mundos. Cada franja es un indicador: tócala para ir a su módulo.`,
           // Una franja por comprobación de la nota: el recuento de debajo es el mismo que el del texto
           luces: compr.length ? compr.map((x) => ({ n: x.t, v: String(x.d || '').replace(/<[^>]+>/g, ''), st: x.st === 'nd' ? null : x.st, fn: S.mod(x.zona) ? () => show(x.zona) : null })) : k.slice(0, 40).map((x) => ({ n: x.area + ' · ' + x.k, v: String(x.v).replace(/<[^>]+>/g, ''), st: x.st, fn: () => show(x.mod) })), enlace: { t: 'Ver riesgos', fn: () => document.getElementById('tbRisk') && document.getElementById('tbRisk').scrollIntoView({ behavior: 'smooth', block: 'center' }) } },
         kpis: [

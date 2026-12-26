@@ -62,7 +62,7 @@
         case 'escenarios': return r ? { t: `Liquidez mínima ${F.eur(r.cajaRef)}`, st: r.cajaRef < 0 ? 'stop' : r.cajaRef < s.meta.cajaMin ? 'warn' : 'ok' } : null;
         case 'riesgos': { if (!r || !r.lights) return null; const red = r.lights.filter((l) => l.estado === 'stop').length, amb = r.lights.filter((l) => l.estado === 'warn').length; return { t: red ? `${red} en rojo · ${amb} en ámbar` : amb ? `${amb} en ámbar, ninguno en rojo` : 'Todo en verde', st: red ? 'stop' : amb ? 'warn' : 'ok' }; }
         case 'tamano': return r ? { t: `${F.eur(r.tamano.antes.ventas)} → ${F.eur(r.tamano.despues.ventas)}` } : null;
-        case 'humano': return r && r.humano ? { t: `Preparación ${Math.round(r.humano.score)}/100`, st: r.humano.score >= 70 ? 'ok' : r.humano.score >= 50 ? 'warn' : 'stop' } : null;
+        case 'humano': return r && r.humano && !r.humano.sinDatos ? { t: `Preparación ${Math.round(r.humano.score)}/100`, st: r.humano.score >= 70 ? 'ok' : r.humano.score >= 50 ? 'warn' : 'stop' } : null;
         case 'estructuras': return { t: A.STRUCTURES[s.estructura].nombre };
         case 'plan': if (!r || !r.metas) return null; { const ok = r.metas.filter((m) => m.ok).length; return { t: `${ok} de ${r.metas.length} metas cumplidas`, st: ok === r.metas.length ? 'ok' : ok >= r.metas.length - 1 ? 'warn' : 'stop' }; }
         case 'informe': return { t: 'Listo para generar' };
