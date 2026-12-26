@@ -321,9 +321,10 @@
     document.body.appendChild(velo); document.body.appendChild(aside);
     // Cabecera del contenido: ruta, abiertos y pestañas de módulos
     cab = document.createElement('div'); cab.className = 'ar-cab';
-    cab.innerHTML = '<nav class="ar-ruta" aria-label="Dónde está"></nav><div class="ar-abiertos" hidden></div><div class="ar-pest" role="tablist"></div><div class="ar-portada" hidden></div>';
+    cab.innerHTML = '<div class="ar-top"><nav class="ar-ruta" aria-label="Dónde está"></nav><button type="button" class="btn small ar-pd" title="Trae a esta carpeta lo que ya saben las demás y guarda su foto. Antes le enseña qué va a cambiar.">Poner al día</button></div><div class="ar-abiertos" hidden></div><div class="ar-pest" role="tablist"></div><div class="ar-portada" hidden></div>';
     const antes = cfg.antes || (cfg.panel && cfg.panel());
     if (antes && antes.parentNode) antes.parentNode.insertBefore(cab, antes); else document.body.appendChild(cab);
+    const bPd = cab.querySelector('.ar-pd'); if (A.platform && A.platform.puesta) bPd.onclick = () => { const k = cfg.actual(), m = modDe(k); A.platform.puesta({ mundo: cfg.mundo, modulo: k, nombre: (m && m.n) || este().n }, bPd); }; else bPd.remove();
     // Pestañas: flechas, Inicio y Fin mueven el foco (Intro o espacio abren)
     cab.querySelector('.ar-pest').addEventListener('keydown', (e) => {
       const its = Array.from(cab.querySelectorAll('.ar-pest [role="tab"]')), k = its.indexOf(document.activeElement); if (k < 0) return;

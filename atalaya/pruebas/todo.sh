@@ -36,6 +36,7 @@ suite "Servidor: IA cubierta por Atalaya (sin cuotas ni créditos, tope en euros
 suite "Servidor: parada ordenada (SIGTERM en un despliegue: lo que está en curso termina, se guarda y sale; con tope de espera)" node --test pruebas/servidor-apagado.test.mjs
 suite "Rumbo: motor de previsión (sin previsión con pocos datos, margen, comprobación hacia atrás con las cuentas de la empresa modelo, metas, etapas)" node --test pruebas/rumbo.test.mjs
 suite "Cuentas oficiales sin IA (modelo 200 y Registro: casillas, balance que cuadra, sociedad inactiva) y reparto por nombre de una carpeta con varias sociedades" node --test pruebas/cuentas-oficiales.test.mjs
+suite "Poner al día: qué se trae de una carpeta a otra (cuentas, empresa hoy, plantilla, organigrama, tareas, sin duplicar ni pisar)" node --test pruebas/puesta.test.mjs
 suite "Mapa del ecosistema: cálculo (notas por carpeta, regla de áreas, triaje, mapa societario, fotos y tendencia)" node --test pruebas/ecosistema.test.mjs
 suite "Recomponer el mapa: motor (ventas parciales, actas de titular real, numeración, porcentajes, holding, familia)" node --test pruebas/reconstruir.test.mjs
 suite "Navegador: humo de todos los mundos y navegación" node pruebas/navegador/humo.mjs
@@ -57,6 +58,7 @@ suite "Navegador: lectura con fallos (IA saturada, corte del proxy sin cobrar do
 suite "Navegador: carpeta de la empresa (primer acceso, reparto por destino, cartera, plan Mapa, demostración, 390 px)" node pruebas/navegador/carpeta-empresa.mjs
 suite "Navegador: créditos extra de IA (saldo, historial, aviso de límite con y sin compra, contador del mapa, administración)" node pruebas/navegador/creditos.mjs
 suite "Navegador: mapa del ecosistema (sin datos, con datos, carpetas, mapa societario, tendencia, empresa modelo, planes, 390 px)" node pruebas/navegador/ecosistema.mjs
+suite "Navegador: poner al día (botón en todos los mundos, lo que falta, lo que no coincide, foto, deshacer, sociedad, planes, 390 px)" node pruebas/navegador/puesta.mjs
 suite "Navegador: Rumbo (etapa, previsión, metas en la mesa, prueba de ausencia, cuentas, cartera, puesto de mando, planes, 390 px)" node pruebas/navegador/rumbo.mjs
 suite "Navegador: de la carpeta a la previsión (escrituras, modelos 200, Registro, balance provisional y PDF vacío; cuentas por sociedad sin IA; Rumbo)" node pruebas/navegador/carpeta-prevision.mjs
 suite "Navegador: recomponer el mapa (lectura nueva, mapas de versiones anteriores, antes y después, familia, fuera del grupo, volver atrás)" node pruebas/navegador/mapa-recomponer.mjs

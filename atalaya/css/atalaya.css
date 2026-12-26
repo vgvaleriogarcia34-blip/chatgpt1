@@ -1346,6 +1346,8 @@ body.arch-plegado .ar-mundo { grid-template-columns: 1fr; justify-items: center;
 }
 /* Ruta: Empresa › Mundo › Área › Módulo */
 .ar-cab { display: grid; gap: 10px; min-width: 0; }
+.ar-top { display: flex; gap: 10px; align-items: stretch; min-width: 0; } .ar-top .ar-ruta { flex: 1; } .ar-pd { flex: none; white-space: nowrap; }
+@media (max-width: 560px) { .ar-top { flex-wrap: wrap; } .ar-top .ar-ruta { flex-basis: 100%; } }
 .ar-ruta { position: relative; z-index: 25; border: 1px solid var(--line); border-radius: 10px; background: linear-gradient(90deg, color-mix(in srgb, var(--wc, var(--gold)) 14%, rgba(12, 14, 19, 0.75)), rgba(12, 14, 19, 0.6) 60%); box-shadow: inset 3px 0 0 var(--wc, var(--gold)); min-width: 0; }
 .ar-ruta ol { list-style: none; margin: 0; padding: 6px 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-width: 0; }
 .ar-miga { position: relative; display: flex; align-items: center; gap: 2px; min-width: 0; max-width: 100%; }
@@ -1616,3 +1618,13 @@ body.arch-on .ar-cab + :is(#ivHero, #msHero, #lbHero):not(.ar-plegada) { margin-
 .ec-peor { border-top: 1px solid var(--line); padding-top: 16px; } .ec-peor .chip { margin-left: 8px; } .ec-peor ul { margin-top: 6px; }
 @media (max-width: 1100px) { .ec-det { grid-template-columns: 1fr; } }
 @media (max-width: 900px) { .ec-mundos { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: 20px; } .ec-m::before, .ec-m::after { display: none; } }
+
+/* «Poner al día» (js/puesta.js) */
+dialog.pd-dlg { width: min(760px, calc(100% - 32px)); padding: 24px; border: 1px solid var(--line-strong); border-radius: 14px; background: #0e1117; }
+.pd-dlg .cr-h { margin-bottom: 14px; }
+.pd-dlg h3 { margin: 0 0 6px; font-size: 1rem; } .pd-dlg p { margin: 0; } .pd-b ul { list-style: none; margin: 8px 0 14px; padding: 0; display: grid; gap: 8px; }
+.pd-l label { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; } .pd-l input { margin-top: 4px; flex: none; } .pd-l label > span { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; } .pd-l small { color: var(--muted); }
+.pd-l:not(.dif) { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.pd-l fieldset { border: 1px solid var(--warn); border-radius: 10px; margin: 0; padding: 8px 12px 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; min-width: 0; } .pd-l legend { font-weight: 600; padding: 0 6px; } .pd-l fieldset p { grid-column: 1 / -1; }
+.pd-soc { display: grid; gap: 6px; } .pd-foto { border-top: 1px solid var(--line); padding-top: 14px; }
+@media (max-width: 560px) { .pd-l fieldset { grid-template-columns: 1fr; } }

@@ -1859,6 +1859,15 @@
   /* ---------- Navegación común: una sola lista de mundos ----------
      La usan la barra superior de cada página (botón «Mundos»; en el móvil, el menú con la cuenta) y el puesto de mando.
      f: permiso del plan (P.puede); si el plan no lo incluye, el mundo se ve y al pulsarlo se ofrecen los planes. */
+  /* «Poner al día»: el mismo botón en todas las carpetas (js/puesta.js, que se carga al pulsarlo). Tras guardar, la página se
+     recarga y aquí se dice qué se ha hecho */
+  P.puesta = async (ctx, boton) => {
+    if (boton) boton.disabled = true;
+    try { if (!A.puesta || !A.puesta.abrir) await new Promise((ok, ko) => { const s = document.createElement('script'); s.src = 'js/puesta.js'; s.onload = ok; s.onerror = ko; document.head.appendChild(s); }); await A.puesta.abrir(ctx); }
+    catch (e) { console.error(e); banda('No se ha podido abrir «Poner al día». Compruebe la conexión e inténtelo de nuevo.', { tipo: 'warn', clave: 'puesta' }); }
+    finally { if (boton) boton.disabled = false; }
+  };
+  try { const h = JSON.parse(sessionStorage.getItem('atalaya.puesta.hecha')); if (h && h.t) { sessionStorage.removeItem('atalaya.puesta.hecha'); addEventListener('load', () => banda(escH(h.t), { tipo: 'ok', clave: 'puesta', dura: 12000 })); } } catch (e) { /* sin almacenamiento */ }
   P.MUNDOS = [
     { k: 'portal', n: 'Puesto de mando', d: 'Elegir mundo y empresa', href: 'portal.html', c: '#c9f24d' },
     { k: 'sim', n: 'Simulador de inversión', d: 'Decidir una inversión', href: 'app.html', c: '#d4ae64' },

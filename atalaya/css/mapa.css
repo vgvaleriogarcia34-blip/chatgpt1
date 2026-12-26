@@ -492,3 +492,5 @@
 .rec-edit{border:1px solid var(--line);border-radius:10px;padding:12px;margin:8px 0;display:grid;gap:8px}
 .rec-edit label{display:grid;grid-template-columns:minmax(0,1fr) 92px auto;gap:8px;align-items:center}
 #recPanel .rec-pie{position:sticky;bottom:-1px;background:var(--surface,#10131a);padding:12px 0;border-top:1px solid var(--line);align-items:center}
+
+.mp .a360-pill[hidden]{display:none}

@@ -366,6 +366,9 @@
   A.nota.abrir = abrir; A.nota.cerrar = cerrar;
   A.nota.refrescar = async () => { try { await A.nota.calcular(); } catch (e) { console.error(e); } pintarChip(); if (panel && !panel.hidden) pintarPanel(); return ultima; };
   A.nota.ultima = () => ultima;
+  // Fotos de una carpeta hechas al «Poner al día» (js/puesta.js): una por día, las doce últimas, en la clave «nota» (_fotos)
+  A.nota.fotos = (clave) => { const c = memoCache[actId()], f = c && c._fotos && c._fotos.de; return (f && f[clave]) || []; };
+  A.nota.guardarFoto = (clave, foto) => { const id = actId(), c = memoCache[id]; if (!c) return; const de = Object.assign({}, c._fotos && c._fotos.de); de[clave] = (de[clave] || []).filter((x) => x.f !== foto.f).concat([foto]).slice(-12); c._fotos = { fecha: new Date().toISOString(), de }; guardarCache(id, c); };
 
   const iniciar = async () => {
     if (!mundoDePagina()) return;

@@ -2804,12 +2804,13 @@ $('#ctaSoc').onchange=e=>{ctaSoc=e.target.value;pintarCuentas()};$('#ctaSubir').
 $('#ficheroCuentas').onchange=e=>{const f=e.target.files[0];if(f)leerCuentas(f)};
 $('#fichero').onchange=e=>{const L=[...e.target.files],ctx=e.target._ctx||{};e.target.value='';if(L.length)encolar(L,ctx)};
 
+{const b=$('#btnPuesta'),P=window.Atalaya&&window.Atalaya.platform;if(b&&P&&P.puesta){b.onclick=()=>{const t=$('#tabs [aria-selected="true"]');P.puesta({mundo:'mapa',modulo:(t&&t.dataset.v)||'mapa',nombre:(t&&t.firstChild&&t.firstChild.textContent.trim())||'Mapa societario'},b)}}}
 $('#btnRecomponer').onclick=()=>abrirRecomponer();$('#btnActTodo').onclick=actualizarTodo;$('#btnLineas').onclick=()=>{const d=dlgCola();if($('#dlg').open)$('#dlg').close();colaVista='lineas';if(!d.open)d.showModal();pintarCola(true)};$('#btnCriterio').onclick=revisarCriterio;$('#btnInfAse').onclick=generarInformeAsesoria;
 const COLS={docsoc:'dso',actas:'act',tributaria:'trib',cuentas:'cue',fiscal:'fis',inmuebles:'inm',normas:'nor',estrategias:'est',sociedades:'soc',personas:'per',riesgos:'rie',faltantes:'fal',movimientos:'mov',escrituras:'esc',supuestos:'sup',historial:'his',notas:'not',archivos:'arc',reparto:'rep'};
 let pend=null;function programar(){if(pend)return;pend=requestAnimationFrame(()=>{pend=null;repintar()})}
 async function arrancar(){
   const PL=window.Atalaya&&window.Atalaya.platform;
-  if(PL){const ok=await PL.guard();if(!ok)return;PL.mountAccount($('#account'));etiquetarSelector();
+  if(PL){const ok=await PL.guard();if(!ok)return;PL.mountAccount($('#account'));if($('#btnPuesta'))$('#btnPuesta').hidden=soloMapaPlan()||!PL.puesta;etiquetarSelector();
     // Plan sin el Mapa societario (Profesional; el antiguo Esencial): aviso común con el plan que lo incluye (Consultora) y
     // «Ver planes». La empresa modelo lo enseña siempre (datos ficticios); una cuenta con mapa heredado lo conserva
     if(PL.puede&&!PL.puede('mapa')){const top=document.querySelector('#mapaApp > header.top');if(top)top.hidden=true;const c=$('#carga');c.classList.remove('estado-carga');PL.bloqueo('mapa',c);
