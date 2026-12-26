@@ -41,8 +41,8 @@ function semaforo(soc){
 function alcance(soc){const ab=riesgosAbiertos(soc.id);if(ab.some(r=>r.nivel==='rojo'&&r.alcance==='grupo'))return 'Pone en riesgo el conjunto';if(ab.length)return 'Fisura local';return soc.documentada?'Sin riesgos abiertos':'Sin escrituras en la carpeta'}
 function participacionDe(socs,holders){
   const idx=Object.fromEntries(socs.map(x=>[x.id,x]));const memo={};
-  function own(holder,cid,depth){const k=holder+'>'+cid;if(k in memo)return memo[k];if(depth>8)return 0;const c=idx[cid];let t=0;
-    for(const so of (c?.socios||[])){const p=(+so.pct||0)/100;if(!p)continue;if(so.ref===holder)t+=p;else if(so.ref&&idx[so.ref]&&so.ref!==cid&&so.ref!==holder)t+=p*own(holder,so.ref,depth+1)}
+  function own(holder,cid,depth){const k=holder+'>'+cid;if(k in memo)return memo[k];if(depth>8)return 0;const c=idx[cid],s=(c?.socios||[]).reduce((a,x)=>a+(+x.pct||0),0),red=s>100&&s<=100.1?s:100;let t=0; // 100,01 % por redondeo es el 100 %
+    for(const so of (c?.socios||[])){const p=(+so.pct||0)/red;if(!p)continue;if(so.ref===holder)t+=p;else if(so.ref&&idx[so.ref]&&so.ref!==cid&&so.ref!==holder)t+=p*own(holder,so.ref,depth+1)}
     return memo[k]=t}
   const out={};for(const c of socs){out[c.id]=c.id===holders[0]&&holders.length===1?100:holders.reduce((a,f)=>a+own(f,c.id,0),0)*100}
   return out;
@@ -57,8 +57,8 @@ function grupoFiscal(socs,dom,umbral){
 function participacionFamilia(socs){
   const idx=Object.fromEntries(socs.map(x=>[x.id,x]));
   const memo={};
-  function own(holder,cid,depth){const k=holder+'>'+cid;if(k in memo)return memo[k];if(depth>8)return 0;const c=idx[cid];let t=0;
-    for(const so of (c?.socios||[])){const p=(+so.pct||0)/100;if(!p)continue;if(so.ref===holder)t+=p;else if(so.ref&&idx[so.ref]&&so.ref!==cid)t+=p*own(holder,so.ref,depth+1)}
+  function own(holder,cid,depth){const k=holder+'>'+cid;if(k in memo)return memo[k];if(depth>8)return 0;const c=idx[cid],s=(c?.socios||[]).reduce((a,x)=>a+(+x.pct||0),0),red=s>100&&s<=100.1?s:100;let t=0;
+    for(const so of (c?.socios||[])){const p=(+so.pct||0)/red;if(!p)continue;if(so.ref===holder)t+=p;else if(so.ref&&idx[so.ref]&&so.ref!==cid)t+=p*own(holder,so.ref,depth+1)}
     return memo[k]=t}
   // Si a la familia, o a una sociedad por la que pasa, le falta un porcentaje por confirmar, el total no consta: null, no una suma a medias
   const duda=(id,v)=>{const c=idx[id];if(!c||v.has(id))return false;v.add(id);return (c.socios||[]).some(so=>so.ref&&(FAMILIA.includes(so.ref)||idx[so.ref])&&(c.reparto_dudoso&&so.pct==null||duda(so.ref,v)))};
