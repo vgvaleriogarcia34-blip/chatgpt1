@@ -31,7 +31,7 @@ test('aportar a una holding las participaciones de otra sociedad cambia a la tit
 
 test('lecturas sin movimientos: sale la estructura y no se inventa ningún porcentaje', () => {
   const l = (id, sociedad, fecha, tipo, socios, movimientos) => ({ id, nombre: id, sociedad, fecha, tipo, protocolo: id, socios_despues: socios.map(([nombre, pct]) => ({ nombre, pct })), movimientos: movimientos || [], aprox: true });
-  const r = recomponer([
+  const r = R.recomponer([
     l('1', 'Holding Prueba, S.L.', '2010-01-01', 'constitución', [['Ana Ruiz Prueba', 60], ['Luis Pons Prueba', 40]]),
     l('2', 'Holding Prueba, S.L.', '2020-01-01', 'compraventa de participaciones', [['Eva Pons Prueba', 5]]),
     l('3', 'Filial Prueba, S.L.', '2011-01-01', 'constitución', [['Zoe Vila Prueba', 100]]),
@@ -39,14 +39,14 @@ test('lecturas sin movimientos: sale la estructura y no se inventa ningún porce
     l('5', 'Filial Prueba, S.L.', '2013-01-01', 'acta de titular real', [['Zoe Vila Prueba', 99]])
   ], {});
   const h = r.sociedades.find((s) => /Holding/.test(s.nombre)), f = r.sociedades.find((s) => /Filial/.test(s.nombre)), m = (s) => Object.fromEntries(s.socios.map((x) => [x.nombre, x.pct]));
-  assert.equal(r.cabecera, h.id); assert.deepEqual(m(h), { 'Ana Ruiz Prueba': null, 'Luis Pons Prueba': null, 'Eva Pons Prueba': 5 }); assert.equal(h.dudosa, true);
-  assert.deepEqual(m(f), { 'Zoe Vila Prueba': 70, 'Holding Prueba, S.L.': 30 }); assert.equal(f.dudosa, false); assert.equal(r.personas.length, 3);
+  A.equal(r.cabecera, h.id); A.deepEqual(m(h), { 'Ana Ruiz Prueba': null, 'Luis Pons Prueba': null, 'Eva Pons Prueba': 5 }); A.equal(h.dudosa, true);
+  A.deepEqual(m(f), { 'Zoe Vila Prueba': 70, 'Holding Prueba, S.L.': 30 }); A.equal(f.dudosa, false); A.equal(r.personas.length, 3);
 });
 
 test('con la familia elegida, la cabecera es la sociedad suya de la que más cuelga', () => {
   const l = (id, sociedad, socios) => ({ id, nombre: id, sociedad, fecha: '2010-01-0' + id, tipo: 'constitución', protocolo: id, participaciones_despues: 100, socios_despues: socios.map(([nombre, participaciones]) => ({ nombre, participaciones })) });
   const L = [l('1', 'Uno Prueba, S.L.', [['Ana Ruiz Prueba', 100]]), l('2', 'Dos Prueba, S.L.', [['Uno Prueba, S.L.', 100]]), l('3', 'Tres Prueba, S.L.', [['Dos Prueba, S.L.', 100]]), l('4', 'Otra Prueba, S.L.', [['Zoe Vila Prueba', 100]]), l('5', 'Quinta Prueba, S.L.', [['Otra Prueba, S.L.', 100]])];
   const nom = (r) => r.sociedades.find((s) => s.id === r.cabecera).nombre;
-  assert.equal(nom(recomponer(L, {})), 'Uno Prueba, S.L.');
-  const r = recomponer(L, { familia: ['Zoe Vila Prueba'] }); assert.equal(nom(r), 'Otra Prueba, S.L.'); assert.deepEqual(r.fuera.map((s) => s.nombre).sort(), ['Dos Prueba, S.L.', 'Tres Prueba, S.L.', 'Uno Prueba, S.L.']);
+  A.equal(nom(R.recomponer(L, {})), 'Uno Prueba, S.L.');
+  const r = R.recomponer(L, { familia: ['Zoe Vila Prueba'] }); A.equal(nom(r), 'Otra Prueba, S.L.'); A.deepEqual(r.fuera.map((s) => s.nombre).sort(), ['Dos Prueba, S.L.', 'Tres Prueba, S.L.', 'Uno Prueba, S.L.']);
 });

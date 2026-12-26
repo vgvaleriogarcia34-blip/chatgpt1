@@ -67,7 +67,7 @@ try {
     igual(reparto(d, BE), { [LUIS]: null, [HO]: null }, 'Beta'); igual(reparto(d, AL), { [ANA]: null, [LUIS]: null, [ANA2]: null }, 'Alfa'); igual(reparto(d, HO), { [ANA]: 100 }, 'Holding'); igual(d['sociedades/z'].fuera_grupo, true); igual(!!d['sociedades/n'].fuera_grupo, false, 'la hecha a mano sigue');
     igual(d['config/general'].familia, [ANA], 'familia guardada'); igual(d['config/general'].cabecera, 'h', 'cabecera guardada'); igual(await arriba(), [ANA], 'arriba, solo la familia'); const y = await nivelesDe(); afirmar(y['Holding Ficticia'] < y['BETA SERVICIOS FICTICIOS'], 'niveles: ' + JSON.stringify(y));
     const t = await p.locator('#red').textContent(); afirmar(/% \?/.test(t) && /Beta Servicios/.test(t), 'rótulos'); await foto(p, 'mapa-anterior');
-    await p.locator('#red .nodo', { hasText: 'Beta' }).click(); await p.waitForFunction((n) => document.querySelector('#panel').textContent.includes(n), LUIS, { timeout: 5000 });
+    await p.locator('#red .nodo', { hasText: 'Beta' }).click(); await p.waitForFunction((n) => document.querySelector('#panel').textContent.includes(n), LUIS, { timeout: 5000 }); afirmar(/De la familia—/.test(await p.textContent('#panel .ficha')), 'sin porcentajes no se da un total de la familia: ' + await p.textContent('#panel .ficha'));
   });
   await T.paso('elegir a otra familia cambia la cabecera y el árbol', async () => {
     await p.click('#btnRecomponer'); await p.waitForSelector('#recResumen'); afirmar(/: 0 sociedades cambian/.test(await p.textContent('#recResumen')), await p.textContent('#recResumen'));

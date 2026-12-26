@@ -60,7 +60,9 @@ function participacionFamilia(socs){
   function own(holder,cid,depth){const k=holder+'>'+cid;if(k in memo)return memo[k];if(depth>8)return 0;const c=idx[cid];let t=0;
     for(const so of (c?.socios||[])){const p=(+so.pct||0)/100;if(!p)continue;if(so.ref===holder)t+=p;else if(so.ref&&idx[so.ref]&&so.ref!==cid)t+=p*own(holder,so.ref,depth+1)}
     return memo[k]=t}
-  const out={};for(const c of socs){out[c.id]=FAMILIA.reduce((a,f)=>a+own(f,c.id,0),0)*100}
+  // Si a la familia, o a una sociedad por la que pasa, le falta un porcentaje por confirmar, el total no consta: null, no una suma a medias
+  const duda=(id,v)=>{const c=idx[id];if(!c||v.has(id))return false;v.add(id);return (c.socios||[]).some(so=>so.ref&&(FAMILIA.includes(so.ref)||idx[so.ref])&&(c.reparto_dudoso&&so.pct==null||duda(so.ref,v)))};
+  const out={};for(const c of socs){out[c.id]=duda(c.id,new Set())?null:FAMILIA.reduce((a,f)=>a+own(f,c.id,0),0)*100}
   return out;
 }
 
@@ -69,7 +71,7 @@ function pintarKpis(){
   const ab=ST.rie.filter(r=>r.estado!=='resuelto');
   const fam=participacionFamilia(ST.soc);
   const falt=ST.fal.filter(f=>f.estado!=='recibido').length;
-  const k=[['g',ST.soc.filter(x=>x.documentada&&!x.fuera_grupo).length,'sociedades con escrituras'],['r',ab.filter(r=>pesoR(r)>=85).length,'acciones inminentes (≥ 85 %)'],['a',ab.filter(r=>pesoR(r)>=50&&pesoR(r)<85).length,'riesgos a 30–90 días'],['',falt,'documentos que faltan'],['g',pc(fam[GRP.dom]),'de la cabecera'+(GRP.domCorto?' ('+GRP.domCorto+')':'')+' es de la familia'+(ST.soc.some(c=>c.id!==GRP.dom&&!c.fuera_grupo&&(c.socios||[]).some(s=>s.tipo==='tercero'||s.tipo==='sale'))?' · en otras sociedades hay socios de fuera':''),'kpiFamilia']];
+  const k=[['g',ST.soc.filter(x=>x.documentada&&!x.fuera_grupo).length,'sociedades con escrituras'],['r',ab.filter(r=>pesoR(r)>=85).length,'acciones inminentes (≥ 85 %)'],['a',ab.filter(r=>pesoR(r)>=50&&pesoR(r)<85).length,'riesgos a 30–90 días'],['',falt,'documentos que faltan'],['g',pc(fam[GRP.dom]),'de la cabecera'+(GRP.domCorto?' ('+GRP.domCorto+')':'')+' es de la familia'+(fam[GRP.dom]==null&&GRP.dom?' (faltan porcentajes por confirmar)':'')+(ST.soc.some(c=>c.id!==GRP.dom&&!c.fuera_grupo&&(c.socios||[]).some(s=>s.tipo==='tercero'||s.tipo==='sale'))?' · en otras sociedades hay socios de fuera':''),'kpiFamilia']];
   const c=$('#kpis');c.replaceChildren(...k.map(([cl,v,t,id])=>h('div',{class:'kpi '+cl,id:id||null},h('b',{text:String(v)}),h('span',{text:t}))));
 }
 
@@ -434,7 +436,7 @@ function vistaConjunto(){
     h('tbody',{},socs.map(c=>{const u=ultima(c.id);if(!u)return h('tr',{},h('td',{text:c.corto}),h('td',{colspan:8,class:'nota',text:'Sin cuentas'}));const al=controles(c,u,cuentasDe(c.id).slice(-2,-1)[0]);const r=al.filter(x=>x.nivel==='rojo').length,a=al.filter(x=>x.nivel==='ambar').length;
       return h('tr',{style:'cursor:pointer',onclick:()=>{ctaSoc=c.id;pintarCuentas()}},h('td',{},h('b',{text:c.corto})),h('td',{text:u.ejercicio+(u.estado==='cerrado'?'':' (prov.)')}),h('td',{class:'num',text:eur(u.cifra_negocios)}),h('td',{class:'num',text:eur(ebitda(u))}),h('td',{class:'num',text:eur(u.resultado_neto??u.resultado)}),h('td',{class:'num',text:eur(u.patrimonio_neto)}),h('td',{class:'num',text:eur((u.deudas_lp||0)+(u.deudas_cp||0)-(u.tesoreria||0))}),h('td',{class:'num',text:pc(fam[c.id])}),h('td',{},r?h('span',{class:'chip rojo',text:r+' rojas'}):null,' ',a?h('span',{class:'chip ambar',text:a+' ámbar'}):null))})),
     h('tfoot',{},h('tr',{},h('td',{},h('b',{text:'Agregado'})),h('td',{text:''}),h('td',{class:'num',text:eur(tot(u=>u.cifra_negocios))}),h('td',{class:'num',text:eur(tot(ebitda))}),h('td',{class:'num',text:eur(tot(u=>u.resultado_neto??u.resultado))}),h('td',{class:'num',text:eur(tot(u=>u.patrimonio_neto))}),h('td',{class:'num',text:''}),h('td',{class:'num',text:''}),h('td',{})),
-      h('tr',{},h('td',{},h('b',{text:'Atribuible a la familia'})),h('td',{}),h('td',{class:'num',text:eur(atrib(u=>u.cifra_negocios))}),h('td',{class:'num',text:eur(atrib(ebitda))}),h('td',{class:'num',text:eur(atrib(u=>u.resultado_neto??u.resultado))}),h('td',{class:'num',text:eur(atrib(u=>u.patrimonio_neto))}),h('td',{colspan:3})))));
+      h('tr',{},h('td',{},h('b',{text:'Atribuible a la familia'+(con.some(c=>fam[c.id]==null)?' (sin las sociedades con porcentajes por confirmar)':'')})),h('td',{}),h('td',{class:'num',text:eur(atrib(u=>u.cifra_negocios))}),h('td',{class:'num',text:eur(atrib(ebitda))}),h('td',{class:'num',text:eur(atrib(u=>u.resultado_neto??u.resultado))}),h('td',{class:'num',text:eur(atrib(u=>u.patrimonio_neto))}),h('td',{colspan:3})))));
   const S2=aplicarSupuesto(ST.soc,supuesto).S, P=proyectar(S2);
   const ctrl=(id,lab,val,min,max,step)=>h('label',{},lab,h('input',{type:'number',id,value:val??'',min,max,step,onchange:e=>{const k=id.slice(1);ctaEsc[k]=e.target.value===''?null:+e.target.value;pintarCuentas()}}));
   const esc=h('div',{class:'caja'},h('h3',{style:'margin-top:0',text:'Escenarios a varios años'}),
