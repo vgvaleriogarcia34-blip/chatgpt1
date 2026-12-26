@@ -17,16 +17,17 @@
   function compras() {
     const L = S.state.compras.proveedores; const tot = L.reduce((a, p) => a + S.num(p.compras), 0) || 1;
     const abc = S.abc(L, 'compras');
-    const R = L.map((p) => { const imp = S.num(p.compras) / tot; const riesgo = S.num(p.criticidad) + (S.num(p.alternativas) <= 1 ? 2 : 0) + (S.num(p.calidad) < 3 ? 1 : 0) + (S.num(p.puntualidad) < 85 ? 1 : 0); const q = imp >= 0.15 ? (riesgo >= 5 ? 'Estratégico' : 'Apalancado') : (riesgo >= 5 ? 'Cuello de botella' : 'No crítico'); return Object.assign({}, p, { imp, riesgo, q, abc: abc.get(p) }); });
-    const dpo = L.reduce((a, p) => a + S.num(p.plazo) * S.num(p.compras), 0) / tot;
-    return { R, tot, dpo, top: R.slice().sort((a, b) => b.imp - a.imp)[0] };
+    const R = L.map((p) => { const imp = S.num(p.compras) / tot; const riesgo = S.num(p.criticidad) + (S.num(p.alternativas) <= 1 ? 2 : 0) + (S.hay(p.calidad) && S.num(p.calidad) < 3 ? 1 : 0) + (S.hay(p.puntualidad) && S.num(p.puntualidad) < 85 ? 1 : 0); const q = !S.hay(p.criticidad) || !S.hay(p.alternativas) ? '' : imp >= 0.15 ? (riesgo >= 5 ? 'Estratégico' : 'Apalancado') : (riesgo >= 5 ? 'Cuello de botella' : 'No crítico'); return Object.assign({}, p, { imp, riesgo, q, abc: abc.get(p) }); });
+    // Plazo medio, solo de los proveedores que lo tienen apuntado. Sin criticidad o alternativas no se clasifica (q vacío)
+    const cp = L.filter((p) => S.hay(p.plazo)), wp = cp.reduce((a, p) => a + S.num(p.compras), 0), dpo = wp ? cp.reduce((a, p) => a + S.num(p.plazo) * S.num(p.compras), 0) / wp : null;
+    return { R, tot, dpo, sinPlazo: L.length - cp.length, sinQ: R.filter((p) => !p.q).length, top: R.slice().sort((a, b) => b.imp - a.imp)[0] };
   }
   S.comprasAnalisis = compras;
   const KQ = S.KQ = { 'Estratégico': 'Alianza a largo plazo, planificación conjunta y plan B documentado.', 'Apalancado': 'Negocie: concentre volumen, pida ofertas y revise el precio cada año.', 'Cuello de botella': 'Asegura el suministro: stock de seguridad, contratos y un segundo proveedor.', 'No crítico': 'Automatiza y simplifica: catálogos, pedidos agrupados, menos tiempo de gestión.' };
   S.comprasTabla = (el) => { const CO = S.state.compras; S.etable(el, {
     titulo: 'Proveedores', rows: CO.proveedores, onChange: () => { CO.ejemplo = false; S.save(); S.rerender(); }, nuevo: () => ({ nombre: '', compras: 0, plazo: 60, alternativas: 2, criticidad: 3, calidad: 4, puntualidad: 95 }),
     cols: [{ k: 'nombre', l: 'Proveedor', type: 'text', syn: ['proveedor', 'nombre', 'acreedor'] }, { k: 'compras', l: 'Compras anuales', type: 'num', syn: ['compras', 'importe', 'gasto'] }, { k: 'plazo', l: 'Días de pago', type: 'num', syn: ['plazo', 'dias'] }, { k: 'alternativas', l: 'Alternativas', type: 'num' }, { k: 'criticidad', l: 'Criticidad 1-5', type: 'num' }, { k: 'calidad', l: 'Calidad 1-5', type: 'num' }, { k: 'puntualidad', l: 'Entregas a tiempo %', type: 'num', syn: ['puntualidad', 'otif'] },
-      { k: 'q', l: 'Kraljic', calc: (r) => { const x = compras().R.find((p) => p.nombre === r.nombre); return x ? x.q : ''; } }]
+      { k: 'q', l: 'Kraljic', calc: (r) => { const x = compras().R.find((p) => p.nombre === r.nombre); return x ? x.q || '<span class="muted">—</span>' : ''; } }]
   }); };
   S.register({
     id: 'compras', nombre: 'Compras', grupo: 'Operaciones',
@@ -41,12 +42,12 @@
           { k: 'Compras anuales', info: 'Compras anuales', v: F.eur(c.tot) },
           { k: 'Primer proveedor', info: 'Primer proveedor', v: F.pct(c.top ? c.top.imp * 100 : 0), st: c.top && c.top.imp > 0.3 ? 'warn' : 'ok', d: c.top ? c.top.nombre : '' },
           { k: 'Concentración de compras (HHI)', v: F.num(Math.round(S.hhi ? S.hhi(c.R.map((p) => S.num(p.compras))) : 0)), st: S.hhi ? S.hhiSt(S.hhi(c.R.map((p) => S.num(p.compras)))) : null, info: 'Concentración de compras', exp: S.hhiCtx ? S.hhiCtx(S.hhi(c.R.map((p) => S.num(p.compras))), c.top && c.top.nombre, c.top ? c.top.imp * 100 : 0, 'proveedores') : '' },
-          { k: 'Plazo medio de pago', v: Math.round(c.dpo) + ' días', info: 'Días de pago', exp: 'Media de los días de pago ponderada por lo que se compra a cada proveedor.' },
-          { k: 'Ahorro alcanzable', info: 'Ahorro alcanzable', v: F.eur(ahorro), d: `negociando un ${CO.ahorroObjetivo} % en apalancados y estratégicos`, st: 'ok' }
+          { k: 'Plazo medio de pago', v: c.dpo == null ? '—' : Math.round(c.dpo) + ' días', d: c.sinPlazo ? `${c.sinPlazo} proveedores sin plazo: no cuentan` : '', info: 'Días de pago', exp: 'Media de los días de pago ponderada por lo que se compra a cada proveedor.' },
+          { k: 'Ahorro alcanzable', info: 'Ahorro alcanzable', v: c.sinQ === c.R.length ? '—' : F.eur(ahorro), d: c.sinQ === c.R.length ? 'apunte la criticidad y las alternativas de cada proveedor' : `negociando un ${CO.ahorroObjetivo} % en apalancados y estratégicos`, st: c.sinQ === c.R.length ? null : 'ok' }
         ])}
         <div class="grid cols-2 mt"><div class="glass pad stack"><h4>Matriz de Kraljic</h4><div class="matrix3" style="grid-template-columns:80px repeat(2,minmax(0,1fr))"><div></div><div class="h">Riesgo bajo</div><div class="h">Riesgo alto</div>
           <div class="h">Peso alto</div>${['Apalancado', 'Estratégico'].map((q) => `<div class="c" data-q="${q}"><small>${q}</small><b>${c.R.filter((p) => p.q === q).length}</b><small>${F.eur(c.R.filter((p) => p.q === q).reduce((a, p) => a + S.num(p.compras), 0))}</small></div>`).join('')}
-          <div class="h">Peso bajo</div>${['No crítico', 'Cuello de botella'].map((q) => `<div class="c" data-q="${q}"><small>${q}</small><b>${c.R.filter((p) => p.q === q).length}</b><small>${F.eur(c.R.filter((p) => p.q === q).reduce((a, p) => a + S.num(p.compras), 0))}</small></div>`).join('')}</div><p class="small" id="kqRead">Toque un cuadrante.</p></div>
+          <div class="h">Peso bajo</div>${['No crítico', 'Cuello de botella'].map((q) => `<div class="c" data-q="${q}"><small>${q}</small><b>${c.R.filter((p) => p.q === q).length}</b><small>${F.eur(c.R.filter((p) => p.q === q).reduce((a, p) => a + S.num(p.compras), 0))}</small></div>`).join('')}</div><p class="small" id="kqRead">${c.sinQ ? `${c.sinQ} proveedor${c.sinQ > 1 ? 'es' : ''} sin clasificar: falta su criticidad o sus alternativas.` : 'Toque un cuadrante.'}</p></div>
           <div class="glass pad stack"><h4>Peso de cada proveedor</h4>${S.hbars(c.R.slice().sort((a, b) => b.imp - a.imp).map((p) => ({ n: p.nombre, v: p.imp * 100, c: p.q === 'Cuello de botella' || p.q === 'Estratégico' ? css('--s2') : css('--s1') })), (v) => F.pct(v))}
           <label class="small">Ahorro objetivo en la negociación <input class="input" id="ahObj" style="width:60px" value="${CO.ahorroObjetivo}"> %</label></div></div>
         <div class="glass pad mt" id="prvTable"></div>`;
@@ -109,13 +110,13 @@
   })();
   function tiempos() {
     const T = S.state.tiempos;
-    const per = T.personas.map((p) => { const R = T.registros.filter((r) => r.persona === p.nombre); const by = {}; CATS_T.forEach((c) => { by[c.k] = R.filter((r) => r.categoria === c.k).reduce((a, r) => a + S.num(r.horas), 0); }); const tot = Object.values(by).reduce((a, b) => a + b, 0); const fact = CATS_T.filter((c) => c.fact).reduce((a, c) => a + by[c.k], 0); return { p, by, tot, fact, util: S.pct(fact, tot), coste: tot * S.num(p.costeHora), costeNoFact: (tot - fact) * S.num(p.costeHora), waste: CATS_T.filter((c) => c.waste).reduce((a, c) => a + by[c.k], 0) }; });
+    const per = T.personas.map((p) => { const R = T.registros.filter((r) => r.persona === p.nombre); const by = {}; CATS_T.forEach((c) => { by[c.k] = R.filter((r) => r.categoria === c.k).reduce((a, r) => a + S.num(r.horas), 0); }); const tot = Object.values(by).reduce((a, b) => a + b, 0); const fact = CATS_T.filter((c) => c.fact).reduce((a, c) => a + by[c.k], 0); return { p, by, tot, fact, util: S.pct(fact, tot), coste: S.hay(p.costeHora) ? tot * S.num(p.costeHora) : null, costeNoFact: S.hay(p.costeHora) ? (tot - fact) * S.num(p.costeHora) : null, waste: CATS_T.filter((c) => c.waste).reduce((a, c) => a + by[c.k], 0) }; });
     const tot = per.reduce((a, x) => a + x.tot, 0), fact = per.reduce((a, x) => a + x.fact, 0), waste = per.reduce((a, x) => a + x.waste, 0);
-    const bench = BENCH[S.sim.sector] || 72;
+    const conC = per.filter((x) => x.tot > 0 && x.coste != null), bench = BENCH[S.sim.sector] || 72;
     const semanas = 46;
     const factAnual = fact * semanas; // los registros representan una semana tipo
     const ventasHora = factAnual ? S.sim.empresa.ventas / factAnual : 0;
-    return { per, tot, fact, waste, util: S.pct(fact, tot), bench, costeNoFact: per.reduce((a, x) => a + x.costeNoFact, 0) * semanas, costeWaste: per.reduce((a, x) => a + x.waste * S.num(x.p.costeHora), 0) * semanas, ventasHora };
+    return { per, tot, fact, waste, util: S.pct(fact, tot), bench, costeNoFact: conC.length ? conC.reduce((a, x) => a + x.costeNoFact, 0) * semanas : null, costeWaste: conC.length ? conC.reduce((a, x) => a + x.waste * S.num(x.p.costeHora), 0) * semanas : null, sinCoste: per.filter((x) => x.tot > 0).length - conC.length, sinTipo: T.registros.filter((r) => !CATS_T.some((c) => c.k === r.categoria)).reduce((a, r) => a + S.num(r.horas), 0), ventasHora };
   }
   /* ---------- Duración de las operaciones (proyectos, promociones) ----------
      Meses entre la compra y la venta de cada producto que los lleva. No son horas de nadie: es el tiempo que el dinero está
@@ -140,10 +141,11 @@
         ${S.kpiTiles([
           { k: 'Tiempo ligado a facturación', v: F.pct(t.util), st: t.util >= t.bench ? 'ok' : t.util >= t.bench - 10 ? 'warn' : 'stop', d: `referencia del sector: ${t.bench} %`, info: 'Tiempo facturable' },
           { k: 'Horas registradas', info: 'Horas registradas', v: F.num(t.tot), d: `${F.num(t.fact)} facturables` },
-          { k: 'Coste del tiempo interno', info: 'Coste del tiempo interno', v: F.eur(t.costeNoFact), d: 'al año, extrapolando la semana tipo' },
-          { k: 'Coste de errores y esperas', info: 'Coste de errores y esperas', v: F.eur(t.costeWaste), st: t.waste / Math.max(1, t.tot) > 0.08 ? 'warn' : 'ok', d: 'desperdicio puro' },
+          { k: 'Coste del tiempo interno', info: 'Coste del tiempo interno', v: S.eurO(t.costeNoFact), d: t.costeNoFact == null ? 'falta el coste por hora de cada persona' : `al año, extrapolando la semana tipo${t.sinCoste ? `; ${t.sinCoste} personas sin coste por hora no cuentan` : ''}` },
+          { k: 'Coste de errores y esperas', info: 'Coste de errores y esperas', v: S.eurO(t.costeWaste), st: t.waste / Math.max(1, t.tot) > 0.08 ? 'warn' : 'ok', d: t.costeWaste == null ? `${F.num(t.waste)} horas; falta el coste por hora` : 'desperdicio puro' },
           { k: 'Ventas por hora facturable', info: 'Ventas por hora facturable', v: F.eurFull(Math.round(t.ventasHora)) }
         ])}
+        ${t.sinTipo ? `<p class="small muted">${F.num(t.sinTipo)} horas sin tipo: elíjalo en la tabla de registros para que cuenten.</p>` : ''}
         ${ganancia > 0 ? S.note(`Si el tiempo ligado a facturación llegara al ${t.bench} % de su sector, liberaría unas <b>${F.num(Math.round(ganancia))} horas al año</b>: el equivalente a ${(ganancia / 1700).toFixed(1).replace('.', ',')} personas que podrían producir sin contratar.`) : ''}
         <div class="grid cols-2 mt">
           <div class="glass pad stack" data-inf="no"><div class="row"><h4>Reloj de tareas</h4><span class="spacer"></span><button class="btn ghost" id="tmFloat">${S.relojAbierto && S.relojAbierto() ? 'Quitar el flotante' : 'Dejar flotante'}</button><button class="btn" id="tmPip">Sacar del navegador</button></div>
@@ -152,7 +154,7 @@
             <div class="row"><button class="btn ghost" id="tmV">Dictar un registro</button><span class="small" id="tmMsg">Diga, por ejemplo: «Marta, dos horas de reuniones internas».</span></div></div>
           <div class="glass pad stack"><h4>Distribución del tiempo</h4>${S.hbars(CATS_T.map((c) => ({ n: c.n, v: t.per.reduce((a, x) => a + x.by[c.k], 0), c: c.fact ? css('--s3') : c.waste ? css('--s2') : c.ventas ? css('--s1') : css('--faint') })), (v) => F.num(v) + ' h')}</div>
         </div>
-        <div class="glass pad mt stack"><h4>Por persona</h4><div class="table-wrap"><table><thead><tr><th>Persona</th><th>Rol</th><th>Horas</th><th>Facturable</th><th>Interno</th><th>Errores y esperas</th><th>Coste interno/semana</th></tr></thead><tbody>${t.per.map((x) => `<tr><td>${esc(x.p.nombre)}</td><td>${esc(x.p.rol)}</td><td>${F.num(x.tot)}</td><td><span class="state st-${x.util >= t.bench ? 'ok' : x.util >= t.bench - 15 ? 'warn' : 'stop'}">${F.pct(x.util)}</span></td><td>${F.num(x.tot - x.fact)} h</td><td>${F.num(x.waste)} h</td><td>${F.eur(x.costeNoFact)}</td></tr>`).join('')}</tbody></table></div></div>
+        <div class="glass pad mt stack"><h4>Por persona</h4><div class="table-wrap"><table><thead><tr><th>Persona</th><th>Rol</th><th>Horas</th><th>Facturable</th><th>Interno</th><th>Errores y esperas</th><th>Coste interno/semana</th></tr></thead><tbody>${t.per.map((x) => `<tr><td>${esc(x.p.nombre)}</td><td>${esc(x.p.rol)}</td><td>${F.num(x.tot)}</td><td><span class="state st-${x.util >= t.bench ? 'ok' : x.util >= t.bench - 15 ? 'warn' : 'stop'}">${F.pct(x.util)}</span></td><td>${F.num(x.tot - x.fact)} h</td><td>${F.num(x.waste)} h</td><td>${S.eurO(x.costeNoFact)}</td></tr>`).join('')}</tbody></table></div></div>
         <div class="grid cols-2 mt"><div class="glass pad" id="tpPers"></div><div class="glass pad" id="tpReg"></div></div>`;
       const msg = (m) => { $('#tmMsg', host).textContent = m; };
       A.relojNormaliza(T);
@@ -174,7 +176,7 @@
       S.etable($('#tpReg', host), { titulo: 'Registros de tiempo', rows: T.registros, onChange: () => { T.ejemplo = false; S.save(); S.rerender(); }, nuevo: () => ({ fecha: new Date().toISOString().slice(0, 10), persona: T.personas[0] ? T.personas[0].nombre : '', tarea: '', categoria: 'produccion', horas: 1 }),
         cols: [{ k: 'fecha', l: 'Fecha', type: 'date', syn: ['fecha', 'dia'] }, { k: 'persona', l: 'Persona', type: 'select', opts: T.personas.map((p) => p.nombre), syn: ['persona', 'empleado', 'nombre'] }, { k: 'tarea', l: 'Tarea', type: 'text', syn: ['tarea', 'actividad', 'descripcion'] }, { k: 'categoria', l: 'Tipo', type: 'select', opts: CATS_T.map((c) => ({ v: c.k, l: c.n })), syn: ['tipo', 'categoria'] }, { k: 'horas', l: 'Horas', type: 'num', syn: ['horas', 'tiempo', 'duracion'] }] });
     },
-    kpis() { const t = tiempos(); return [{ k: 'Tiempo ligado a facturación', v: F.pct(t.util), st: t.util >= t.bench ? 'ok' : t.util >= t.bench - 10 ? 'warn' : 'stop' }, { k: 'Coste de errores y esperas', info: 'Coste de errores y esperas', v: F.eur(t.costeWaste) }]; },
+    kpis() { const t = tiempos(); return [{ k: 'Tiempo ligado a facturación', v: F.pct(t.util), st: t.util >= t.bench ? 'ok' : t.util >= t.bench - 10 ? 'warn' : 'stop' }, { k: 'Coste de errores y esperas', info: 'Coste de errores y esperas', v: S.eurO(t.costeWaste) }]; },
     risks() { const t = tiempos(); return t.util < t.bench - 10 ? [S.mkRisk('Demasiado tiempo del equipo se va en el sistema interno', 4, 3, 'Simplificar gestión, reuniones y retrabajos antes de contratar más personas.')] : []; },
     findings() { const t = tiempos(); const out = []; if (t.costeWaste > 0) out.push({ hallazgo: `Errores, esperas y búsquedas consumen ${F.eur(t.costeWaste)} al año en horas.`, accion: 'Atacar las tres causas principales con acciones Lean (5S, estándares, kit de material).', impactoEUR: t.costeWaste * 0.5, tipo: 'ebitda', plazo: 90 }); t.per.filter((x) => x.by.reuniones > x.tot * 0.15).forEach((x) => out.push({ hallazgo: `${x.p.nombre} dedica el ${F.pct(S.pct(x.by.reuniones, x.tot))} a reuniones internas.`, accion: 'Agenda fija, reuniones de 15 minutos y decisiones delegadas.', impactoEUR: x.by.reuniones * 0.4 * S.num(x.p.costeHora) * 46, tipo: 'ebitda', plazo: 30 })); return out; }
   });
@@ -215,11 +217,11 @@
     if (!S.state.lean || S.state.lean.sector !== S.sim.sector && S.state.lean.auto) S.state.lean = Object.assign(leanDefault(S.sim.sector), { auto: true });
     const L = S.state.lean;
     const takt = S.num(L.minutosDia) / Math.max(1, S.num(L.demandaDia));
-    const P = L.pasos.map((p) => { const oee = p.maquina ? (S.num(p.disp) / 100) * (S.num(p.rend) / 100) * (S.num(p.cal) / 100) : 1; const cicloEf = S.num(p.ciclo) / Math.max(1, S.num(p.puestos)) / Math.max(0.05, oee); return Object.assign({}, p, { oee, cicloEf, capDia: S.num(L.minutosDia) / Math.max(0.01, cicloEf) }); });
+    const P = L.pasos.map((p) => { const oee = p.maquina && S.hay(p.disp) && S.hay(p.rend) && S.hay(p.cal) ? (S.num(p.disp) / 100) * (S.num(p.rend) / 100) * (S.num(p.cal) / 100) : 1; const cicloEf = S.num(p.ciclo) / Math.max(1, S.num(p.puestos)) / Math.max(0.05, oee); return Object.assign({}, p, { oee, cicloEf, capDia: S.num(L.minutosDia) / Math.max(0.01, cicloEf) }); });
     const cuello = P.reduce((a, b) => (b.cicloEf > a.cicloEf ? b : a), P[0] || { cicloEf: 0 });
     const lead = P.reduce((a, p) => a + S.num(p.ciclo) + S.num(p.espera) + S.num(p.inventario) * takt, 0);
     const va = P.reduce((a, p) => a + S.num(p.va), 0);
-    const maqs = P.filter((p) => p.maquina);
+    const maqs = P.filter((p) => p.maquina && S.hay(p.disp) && S.hay(p.rend) && S.hay(p.cal));
     const oeeMed = maqs.length ? maqs.reduce((a, p) => a + p.oee, 0) / maqs.length : null;
     const personas = P.reduce((a, p) => a + S.num(p.puestos), 0);
     const producido = Math.min(S.num(L.demandaDia), cuello.capDia || 0);
@@ -295,9 +297,10 @@
     risks() { const l = lean(); const R = []; if (l.capacidad < l.L.demandaDia) R.push(S.mkRisk(`Cuello de botella en ${l.cuello.nombre}`, 5, 4, 'Añadir capacidad o mejorar su OEE antes de vender más.')); if (l.oeeMed !== null && l.oeeMed < 0.6) R.push(S.mkRisk('Máquinas poco eficientes (OEE bajo)', 4, 3, 'Mantenimiento preventivo, SMED en cambios de formato y control de calidad en origen.')); return R; },
     findings() {
       const l = lean(); const out = [];
-      const hora = 25;
+      // El coste por hora es el del equipo; sin él, la mejora se cuenta en horas y no en euros
+      const eq = (S.state.tiempos.personas || []).filter((p) => S.num(p.costeHora) > 0), hora = S.real() ? (eq.length ? eq.reduce((a, p) => a + S.num(p.costeHora), 0) / eq.length : 0) : 25, hay = l.L.kaizen.some((k) => k.estado !== 'Hecha' && S.num(k.horasMes) > 0);
       const kz = l.L.kaizen.filter((k) => k.estado !== 'Hecha').reduce((a, k) => a + S.num(k.horasMes) * 12 * hora, 0);
-      if (kz) out.push({ hallazgo: `Mejoras kaizen pendientes con ${F.num(l.L.kaizen.filter((k) => k.estado !== 'Hecha').reduce((a, k) => a + S.num(k.horasMes), 0))} horas al mes de ahorro.`, accion: 'Lanzar las mejoras pendientes con responsable y fecha.', impactoEUR: kz, tipo: 'ebitda', plazo: 90 });
+      if (hay) out.push({ hallazgo: `Mejoras kaizen pendientes con ${F.num(l.L.kaizen.filter((k) => k.estado !== 'Hecha').reduce((a, k) => a + S.num(k.horasMes), 0))} horas al mes de ahorro.`, accion: 'Lanzar las mejoras pendientes con responsable y fecha.', impactoEUR: kz, tipo: 'ebitda', plazo: 90 });
       if (l.oeeMed !== null && l.oeeMed < 0.75) out.push({ hallazgo: `OEE medio del ${F.pct(l.oeeMed * 100)}.`, accion: 'Plan de OEE: paradas, microparadas y calidad en las máquinas del flujo.', impactoEUR: S.sim.empresa.ventas * S.sim.empresa.margen / 100 * (0.75 - l.oeeMed) * 0.3, tipo: 'ebitda', plazo: 180 });
       return out;
     }
@@ -340,6 +343,6 @@
       if (S.orgAnalisis) { const o = S.orgAnalisis(); o.saturados.forEach((n) => R.push(S.mkRisk(`${n.puesto}: ${o.span(n)} personas a cargo`, 3, 3, 'Crear un mando intermedio o repartir el equipo: por encima de 10 personas un responsable deja de poder dirigir.'))); }
       return R;
     },
-    findings() { return S.state.personas.areas.filter((x) => S.num(x.absentismo) > 5).map((x) => ({ hallazgo: `Absentismo del ${x.absentismo} % en ${x.area}.`, accion: 'Analizar causas, turnos y clima; plan de bienestar.', impactoEUR: S.num(x.personas) * S.num(x.coste) * (S.num(x.absentismo) - 4) / 100, tipo: 'ebitda', plazo: 180 })); }
+    findings() { return S.state.personas.areas.filter((x) => S.num(x.absentismo) > 5).map((x) => ({ hallazgo: `Absentismo del ${x.absentismo} % en ${x.area}.`, accion: 'Analizar causas, turnos y clima; plan de bienestar.', impactoEUR: S.hay(x.coste) ? S.num(x.personas) * S.num(x.coste) * (S.num(x.absentismo) - 4) / 100 : 0, tipo: 'ebitda', plazo: 180 })); }
   });
 })();

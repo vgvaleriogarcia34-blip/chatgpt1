@@ -127,9 +127,9 @@
           m.analisis = r.analisis;
           const ind = [].concat((r.analisis.macroGlobal || []).map((x) => Object.assign({ ambito: 'Global' }, x)), (r.analisis.macroEspana || []).map((x) => Object.assign({ ambito: 'España' }, x)));
           if (ind.length) m.indicadores = ind.map((x) => ({ ambito: x.ambito, indicador: x.indicador, valor: x.valor, tendencia: x.tendencia || 'estable', impacto: /negativ|riesgo|desfavor|presi/i.test(x.impacto || '') ? 'negativo' : /positiv|favor|oportun/i.test(x.impacto || '') ? 'positivo' : 'neutro', palanca: /tipo|eur[ií]bor|bce|interes/i.test(x.indicador) ? 'tipos' : /ipc|inflaci|precio|energ|materia/i.test(x.indicador) ? 'costes' : /paro|empleo|salari/i.test(x.indicador) ? 'personas' : /moros|impag/i.test(x.indicador) ? 'cobros' : 'ventas', fuente: x.fuente || '', fecha: x.fecha || '', url: x.url || '' }));
-          if (Array.isArray(r.analisis.competencia) && r.analisis.competencia.length) m.competidores = r.analisis.competencia.map((c) => ({ nombre: c.nombre, posicion: c.posicion || '', amenaza: +c.amenaza || 3 }));
-          if (Array.isArray(r.analisis.porCliente) && r.analisis.porCliente.length) m.targets = r.analisis.porCliente.map((c) => ({ target: c.target, peso: (m.targets.find((t) => t.target === c.target) || {}).peso || 0, ciclo: 3, riesgo: +c.nivel || 3 }));
-          if (Array.isArray(r.analisis.porProducto) && r.analisis.porProducto.length) m.tipologias = r.analisis.porProducto.map((c) => ({ tipologia: c.tipologia, peso: (m.tipologias.find((t) => t.tipologia === c.tipologia) || {}).peso || 0, ciclo: 3, riesgo: +c.nivel || 3 }));
+          if (Array.isArray(r.analisis.competencia) && r.analisis.competencia.length) m.competidores = r.analisis.competencia.map((c) => ({ nombre: c.nombre, posicion: c.posicion || '', amenaza: +c.amenaza || null }));
+          if (Array.isArray(r.analisis.porCliente) && r.analisis.porCliente.length) m.targets = r.analisis.porCliente.map((c) => ({ target: c.target, peso: (m.targets.find((t) => t.target === c.target) || {}).peso || 0, ciclo: null, riesgo: +c.nivel || null }));
+          if (Array.isArray(r.analisis.porProducto) && r.analisis.porProducto.length) m.tipologias = r.analisis.porProducto.map((c) => ({ tipologia: c.tipologia, peso: (m.tipologias.find((t) => t.tipologia === c.tipologia) || {}).peso || 0, ciclo: null, riesgo: +c.nivel || null }));
           S.save(); S.rerender();
         } catch (e) { if (!host.isConnected) return; const mm = $('#mkMsg', host); if (mm) mm.textContent = e.message; b.disabled = false; }
       };

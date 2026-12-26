@@ -18,7 +18,7 @@
     simulador: ['js/sectors.js', 'js/engine.js'],
     estrategia: ['js/sectors.js', 'js/engine.js', 'js/valoracion-core.js', 'js/content.js', 'js/docs.js', 'js/financials.js', 'js/charts.js', 'js/reloj.js',
       'js/strategy/core.js', 'js/strategy/finance.js', 'js/strategy/commercial.js', 'js/strategy/operations.js', 'js/strategy/orgchart.js', 'js/strategy/plan.js',
-      'js/strategy/market.js', 'js/strategy/diagnostico.js', 'js/strategy/consultor-data.js', 'js/strategy/origen.js', 'js/strategy/consultor.js']
+      'js/strategy/market.js', 'js/strategy/diagnostico.js', 'js/strategy/consultor-data.js', 'js/strategy/origen.js', 'js/strategy/supuestos.js', 'js/strategy/consultor.js']
   };
   const yaEsta = (src) => Array.from(document.scripts).some((s) => (s.getAttribute('src') || '').replace(/\?.*$/, '') === src);
   const pedidos = {};

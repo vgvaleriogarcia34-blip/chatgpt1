@@ -331,7 +331,7 @@
     if (com && !com.ejemplo && Array.isArray(com.clientes) && com.clientes.length) {
       fuentes.push('sistema estratégico · clientes');
       const cl = com.clientes.filter((c) => num(c.ventas)).sort((a, b) => num(b.ventas) - num(a.ventas)), tot = cl.reduce((a, c) => a + num(c.ventas), 0) || 1, p1 = num(cl[0].ventas) / tot * 100, p3 = cl.slice(0, 3).reduce((a, c) => a + num(c.ventas), 0) / tot * 100;
-      const bajos = cl.filter((c) => num(c.ventas) && (num(c.ventas) - num(c.costeVariable)) / num(c.ventas) < 0.1), dias = cl.reduce((a, c) => a + num(c.dias) * num(c.ventas), 0) / tot;
+      const con = (v) => v != null && v !== '', cd = cl.filter((c) => con(c.dias)), td = cd.reduce((a, c) => a + num(c.ventas), 0), bajos = cl.filter((c) => con(c.costeVariable) && num(c.ventas) && (num(c.ventas) - num(c.costeVariable)) / num(c.ventas) < 0.1), dias = td ? cd.reduce((a, c) => a + num(c.dias) * num(c.ventas), 0) / td : 0;
       add('com', 'Clientes', String(cl.length)); add('com', 'Peso del primer cliente', Math.round(p1) + ' %', p1 > 30 ? 'stop' : p1 > 20 ? 'warn' : 'ok'); add('com', 'Peso de los tres primeros', Math.round(p3) + ' %', p3 > 60 ? 'stop' : p3 > 45 ? 'warn' : 'ok');
       if (bajos.length) add('com', 'Clientes con margen < 10 %', String(bajos.length), bajos.length > 2 ? 'stop' : 'warn');
       if (dias) add('fin', 'Días medios de cobro (ponderados)', Math.round(dias) + ' días', dias > 90 ? 'stop' : dias > 60 ? 'warn' : 'ok');

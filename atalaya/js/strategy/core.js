@@ -18,6 +18,11 @@
   S.stName = stName;
   S.num = (v) => { const n = typeof v === 'number' ? v : A.fin.parseNum(v); return isFinite(n) ? n : 0; };
   S.pct = (a, b) => (b ? (a / b) * 100 : 0);
+  /* Un dato que no consta es null: ni un cero ni un valor supuesto. S.hay dice si lo hay; S.eurO y S.pctO enseñan «—» si no.
+     Los valores de partida de una fila nueva solo valen en los ejemplos: con datos reales, la fila nace en blanco. */
+  S.hay = (v) => v != null && v !== '' && isFinite(typeof v === 'number' ? v : A.fin.parseNum(v));
+  S.eurO = (v) => (S.hay(v) ? F.eur(v) : '—'); S.pctO = (v) => (S.hay(v) ? F.pct(v) : '—');
+  S.enBlanco = (fila, cols) => { if (S.real()) cols.forEach((c) => { if (!c.calc && c.type === 'num' && fila[c.k] !== undefined) fila[c.k] = null; }); return fila; };
 
   /* ---------- Módulos ---------- */
   /* Sin dato no es cero: un módulo con «datos()» que devuelve false no tiene indicadores con estado, ni riesgos ni hallazgos.
@@ -92,7 +97,7 @@
     const cell = (c, r, i) => {
       if (c.calc) return `<td class="calc">${c.calc(r, i)}</td>`;
       const v = r[c.k] == null ? '' : r[c.k];
-      if (c.type === 'select') return `<td><select data-i="${i}" data-k="${c.k}" class="input">${c.opts.map((o) => `<option value="${esc(o.v || o)}" ${(o.v || o) === v ? 'selected' : ''}>${esc(o.l || o)}</option>`).join('')}</select></td>`;
+      if (c.type === 'select') return `<td><select data-i="${i}" data-k="${c.k}" class="input">${c.opts.some((o) => (o.v || o) === v) ? '' : `<option value="${esc(v)}" selected>${esc(v || '—')}</option>`}${c.opts.map((o) => `<option value="${esc(o.v || o)}" ${(o.v || o) === v ? 'selected' : ''}>${esc(o.l || o)}</option>`).join('')}</select></td>`;
       if (c.type === 'bool') return `<td style="text-align:center"><input type="checkbox" data-i="${i}" data-k="${c.k}" ${v ? 'checked' : ''}></td>`;
       const shown = c.type === 'num' && v !== '' ? new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 }).format(v) : v;
       return `<td><input data-i="${i}" data-k="${c.k}" class="${c.type === 'text' ? 'txt' : ''}" ${c.type === 'date' ? 'type="date"' : ''} value="${esc(shown)}" aria-label="${esc(c.l)}"></td>`;
@@ -107,14 +112,14 @@
     const msg = (t, err) => { $('[data-msg]', host).innerHTML = `<span style="color:${err ? 'var(--stop)' : 'var(--go)'}">${esc(t)}</span>`; };
     $$('input[data-k], select[data-k]', host).forEach((inp) => inp.addEventListener('change', () => {
       const c = cols.find((x) => x.k === inp.dataset.k), r = rows[+inp.dataset.i];
-      r[c.k] = c.type === 'num' ? S.num(inp.value) : c.type === 'bool' ? inp.checked : inp.value;
+      r[c.k] = c.type === 'num' ? (String(inp.value).trim() === '' ? null : S.num(inp.value)) : c.type === 'bool' ? inp.checked : inp.value;
       onChange();
     }));
     $$('[data-del]', host).forEach((b) => b.onclick = () => { rows.splice(+b.dataset.del, 1); onChange(); });
-    $('[data-act="add"]', host).onclick = () => { rows.push(nuevo ? nuevo() : {}); onChange(); };
+    $('[data-act="add"]', host).onclick = () => { rows.push(nuevo ? S.enBlanco(nuevo(), cfg.cols) : {}); onChange(); };
     const schema = Object.fromEntries(cols.filter((c) => !c.calc).map((c) => [c.k, [c.l].concat(c.syn || [])]));
     const ingest = (table, origen) => {
-      const objs = A.docs.mapTable(table, schema).map((o) => { const r = nuevo ? nuevo() : {}; cols.forEach((c) => { if (o[c.k] !== undefined) r[c.k] = c.type === 'num' ? S.num(o[c.k]) : c.type === 'bool' ? /^(s[ií]|x|1|true)$/i.test(String(o[c.k]).trim()) : String(o[c.k]).trim(); }); return r; });
+      const objs = A.docs.mapTable(table, schema).map((o) => { const r = nuevo ? S.enBlanco(nuevo(), cfg.cols) : {}; cols.forEach((c) => { if (o[c.k] !== undefined) r[c.k] = c.type === 'num' ? (String(o[c.k] == null ? '' : o[c.k]).trim() === '' ? null : S.num(o[c.k])) : c.type === 'bool' ? /^(s[ií]|x|1|true)$/i.test(String(o[c.k]).trim()) : String(o[c.k]).trim(); }); return r; });
       if (!objs.length) throw new Error('No hay filas con datos.');
       rows.push(...objs); onChange(); msg(`${origen}: ${objs.length} filas añadidas.`);
     };
@@ -281,6 +286,7 @@
     // Exigencia del área para esta empresa (esencial, recomendada o no aplica) y la decisión de la propia empresa
     const exH = !vg && S.AREAS_VALORABLES.includes(id) ? exigenciaHTML(id) : '';
     if (exH) { const head = panel.querySelector('.st-head'); if (head) head.insertAdjacentHTML('afterend', exH); else panel.insertAdjacentHTML('afterbegin', exH); montarExigencia(panel, id); }
+    if (S.supuestos && !pide) try { S.supuestos.pintar(panel, id); } catch (e) { console.error(e); }
     if (pide || (!vg && S.noAplica(id))) { /* no aplica: lo dice la franja de exigencia */ }
     // Cuenta con datos reales: el módulo sin datos lo dice y pide la subida
     else if (vacio) { const head = panel.querySelector('.st-head'), sim = m.datosSim; const av = `<div class="alert ${S.real() ? 'warn' : 'info'} st-pide st-sindatos"><b>Sin datos en este módulo.</b> ${S.real() ? 'Esta empresa trabaja con datos reales: aquí no hay datos de ejemplo. ' : ''}Los indicadores quedan «Sin datos» y no cuentan en la nota, en el DAFO ni en las prioridades hasta que haya datos propios. ${sim ? 'Cargue las cuentas en el <a href="app.html#empresa">simulador</a> o en <a href="#origen">Origen de datos</a>.' : 'Súbalos en <a href="#origen">Origen de datos</a> (Excel, CSV o PDF) o escríbalos en las tablas.'}</div>`; if (head) head.insertAdjacentHTML('afterend', av); else panel.insertAdjacentHTML('afterbegin', av); }

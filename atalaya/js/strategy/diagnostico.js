@@ -35,10 +35,12 @@
     const corte = fecha(C.corte) || new Date(), tasas = C.tasas || S.defaults.cobros.tasas;
     const tr = TR.map((t, i) => ({ n: t[0], imp: 0, n2: 0, tasa: tasas[i] || 0 }));
     const by = new Map();
-    let pend = 0;
+    let pend = 0, sinVenc = 0, nSinVenc = 0;
     C.partidas.forEach((p) => {
       const imp = S.num(p.importe); if (!imp) return; pend += imp;
-      const v = fecha(p.vencimiento) || fecha(p.emision); const dv = v ? Math.floor((corte - v) / DAY) : 0;
+      const v = fecha(p.vencimiento), dv = v ? Math.floor((corte - v) / DAY) : 0;
+      // Sin vencimiento no se sabe si está vencida: suma en lo pendiente y no en la antigüedad
+      if (!v) { sinVenc += imp; nSinVenc++; const k0 = String(p.cliente || 'Sin cliente').trim(), c0 = by.get(k0) || { cliente: k0, pend: 0, venc: 0, mas90: 0, maxRetraso: 0 }; c0.pend += imp; by.set(k0, c0); return; }
       const i = TR.findIndex((t) => dv >= t[1] && dv <= t[2]); const b = tr[i < 0 ? 0 : i]; b.imp += imp; b.n2++;
       const k = String(p.cliente || 'Sin cliente').trim(); const c = by.get(k) || { cliente: k, pend: 0, venc: 0, mas90: 0, maxRetraso: 0 };
       c.pend += imp; if (dv > 0) c.venc += imp; if (dv > 90) c.mas90 += imp; c.maxRetraso = Math.max(c.maxRetraso, dv); by.set(k, c);
@@ -46,17 +48,17 @@
     // Comportamiento real de pago: días entre la factura y el cobro, ponderados por importe
     const hist = new Map();
     C.historico.forEach((h) => { const e = fecha(h.emision), c = fecha(h.cobro), imp = S.num(h.importe) || 1; if (!e || !c) return; const k = String(h.cliente || '').trim(); const x = hist.get(k) || { d: 0, w: 0, n: 0 }; x.d += (c - e) / DAY * imp; x.w += imp; x.n++; hist.set(k, x); });
-    const pact = new Map((S.state.comercial.clientes || []).map((c) => [String(c.nombre).trim(), S.num(c.dias)]));
+    const pact = new Map((S.state.comercial.clientes || []).filter((c) => S.hay(c.dias)).map((c) => [String(c.nombre).trim(), S.num(c.dias)]));
     const L = Array.from(by.values()).map((c) => { const h = hist.get(c.cliente); return Object.assign(c, { pactado: pact.has(c.cliente) ? pact.get(c.cliente) : null, real: h ? Math.round(h.d / h.w) : null, cobros: h ? h.n : 0 }); }).sort((a, b) => b.venc - a.venc || b.pend - a.pend);
     const venc = tr.slice(1).reduce((a, t) => a + t.imp, 0), mas90 = tr.slice(4).reduce((a, t) => a + t.imp, 0);
     const deterioro = tr.reduce((a, t) => a + t.imp * t.tasa / 100, 0), deducible = tr[4].imp + tr[5].imp; // más de 6 meses vencido: deducible en el Impuesto sobre Sociedades (con matices)
-    const ventas = S.sim.empresa.ventas || 1, dsoReal = pend / ventas * 365;
-    const pw = (S.state.comercial.clientes || []).reduce((a, c) => a + S.num(c.ventas), 0);
-    const dsoPact = pw ? (S.state.comercial.clientes || []).reduce((a, c) => a + S.num(c.dias) * S.num(c.ventas), 0) / pw : S.sim.empresa.dso;
+    const ventas = S.num(S.sim.empresa.ventas), dsoReal = ventas > 0 ? pend / ventas * 365 : null;
+    const cd = (S.state.comercial.clientes || []).filter((c) => S.hay(c.dias)), pw = cd.reduce((a, c) => a + S.num(c.ventas), 0);
+    const dsoPact = pw ? cd.reduce((a, c) => a + S.num(c.dias) * S.num(c.ventas), 0) / pw : S.real() ? null : S.sim.empresa.dso;
     const top = L[0], concVenc = venc && top ? top.venc / venc * 100 : 0;
     const realMedio = (() => { let d = 0, w = 0; hist.forEach((x) => { d += x.d; w += x.w; }); return w ? d / w : null; })();
-    const cajaLib = Math.min(venc, Math.max(0, ventas / 365 * ((realMedio != null ? realMedio : dsoReal) - dsoPact))); // nunca más que lo ya vencido
-    return { corte, tr, L, pend, venc, mas90, deterioro, deducible, dsoReal, dsoPact, cajaLib, concVenc, top, realMedio, ejemplo: C.ejemplo };
+    const seCobra = realMedio != null ? realMedio : dsoReal, cajaLib = ventas > 0 && seCobra != null && dsoPact != null ? Math.min(venc, Math.max(0, ventas / 365 * (seCobra - dsoPact))) : null; // nunca más que lo ya vencido
+    return { corte, tr, L, pend, venc, mas90, deterioro, deducible, dsoReal, dsoPact, cajaLib, concVenc, top, realMedio, seCobra, sinVenc, nSinVenc, pendV: pend - sinVenc, ejemplo: C.ejemplo };
   };
   S.register({
     id: 'cobros', nombre: 'Cobros y morosidad', grupo: 'Finanzas',
@@ -68,20 +70,21 @@
         ${a.ejemplo ? '<p class="small muted">Datos de ejemplo. Suba en la zona de origen el listado de facturas pendientes (cliente, factura, vencimiento, importe) y, si lo tiene, el de cobros del último año (cliente, fecha de factura, fecha de cobro, importe).</p>' : ''}
         <div class="row"><label class="small">Fecha de corte <input type="date" class="input" id="cbCorte" value="${esc(C.corte || iso(a.corte))}"></label><span class="small muted">Normalmente, el último cierre de mes.</span></div>
         ${S.kpiTiles([
-          { k: 'Pendiente de cobro', info: 'Pendiente de cobro', v: F.eur(a.pend), d: `${a.L.length} clientes · ${F.num(Math.round(a.dsoReal))} días de venta` },
-          { k: 'Vencido', info: 'Vencido', v: F.pct(a.pend ? a.venc / a.pend * 100 : 0), st: a.venc / Math.max(1, a.pend) > 0.3 ? 'stop' : a.venc / Math.max(1, a.pend) > 0.15 ? 'warn' : 'ok', d: F.eur(a.venc) },
-          { k: 'Más de 90 días', info: 'Más de 90 días', v: F.eur(a.mas90), st: a.mas90 / Math.max(1, a.pend) > 0.1 ? 'stop' : a.mas90 > 0 ? 'warn' : 'ok', d: F.pct(a.pend ? a.mas90 / a.pend * 100 : 0) + ' de la cartera' },
-          { k: 'Días reales de cobro', info: 'Días reales de cobro', v: a.realMedio == null ? F.num(Math.round(a.dsoReal)) : F.num(Math.round(a.realMedio)), st: (a.realMedio || a.dsoReal) > a.dsoPact + 15 ? 'warn' : 'ok', d: `pactado de media: ${F.num(Math.round(a.dsoPact))} días` },
-          { k: 'Caja atrapada', info: 'Caja atrapada', v: F.eur(a.cajaLib), st: a.cajaLib > S.sim.empresa.caja * 0.3 ? 'warn' : null, d: 'si se cobrara al plazo pactado' },
+          { k: 'Pendiente de cobro', info: 'Pendiente de cobro', v: F.eur(a.pend), d: `${a.L.length} clientes${a.dsoReal == null ? '' : ` · ${F.num(Math.round(a.dsoReal))} días de venta`}` },
+          { k: 'Vencido', info: 'Vencido', v: a.pendV > 0 ? F.pct(a.venc / a.pendV * 100) : '—', st: !(a.pendV > 0) ? null : a.venc / a.pendV > 0.3 ? 'stop' : a.venc / a.pendV > 0.15 ? 'warn' : 'ok', d: a.pendV > 0 ? F.eur(a.venc) : 'faltan los vencimientos' },
+          { k: 'Más de 90 días', info: 'Más de 90 días', v: a.pendV > 0 ? F.eur(a.mas90) : '—', st: !(a.pendV > 0) ? null : a.mas90 / a.pendV > 0.1 ? 'stop' : a.mas90 > 0 ? 'warn' : 'ok', d: a.pendV > 0 ? F.pct(a.mas90 / a.pendV * 100) + ' de la cartera' : 'faltan los vencimientos' },
+          { k: 'Días reales de cobro', info: 'Días reales de cobro', v: a.seCobra == null ? '—' : F.num(Math.round(a.seCobra)), st: a.seCobra == null || a.dsoPact == null ? null : a.seCobra > a.dsoPact + 15 ? 'warn' : 'ok', d: a.dsoPact == null ? 'sin plazo pactado apuntado' : `pactado de media: ${F.num(Math.round(a.dsoPact))} días` },
+          { k: 'Caja atrapada', info: 'Caja atrapada', v: S.eurO(a.cajaLib), st: a.cajaLib != null && a.cajaLib > S.sim.empresa.caja * 0.3 ? 'warn' : null, d: a.cajaLib == null ? 'faltan las ventas o el plazo pactado' : 'si se cobrara al plazo pactado' },
           { k: 'Deterioro estimado', info: 'Deterioro estimado', v: F.eur(a.deterioro), d: `${F.eur(a.deducible)} con más de 6 meses` }
         ])}
+        ${a.nSinVenc ? `<p class="small muted" id="cbSinVenc">${a.nSinVenc} factura${a.nSinVenc > 1 ? 's' : ''} sin vencimiento (${F.eur(a.sinVenc)}): suma${a.nSinVenc > 1 ? 'n' : ''} en lo pendiente, pero no se dice si está${a.nSinVenc > 1 ? 'n' : ''} vencida${a.nSinVenc > 1 ? 's' : ''}.</p>` : ''}
         <div class="grid cols-2 mt"><div class="glass pad stack"><h4>Antigüedad de los saldos</h4>
           <div class="stack">${a.tr.map((t, i) => `<div class="mfrow"><span>${t.n}</span><span class="track"><b style="width:${t.imp / mx * 100}%;background:${TRC[i]}"></b></span><span class="num" style="min-width:90px">${F.eur(t.imp)}</span></div>`).join('')}</div>
           <p class="small muted">Deterioro aplicado por tramo: ${a.tr.map((t) => `${t.n.toLowerCase()} ${t.tasa} %`).join(' · ')}. Son porcentajes de prudencia de consultor; ajústelos a su experiencia.</p></div>
           <div class="glass pad stack"><h4>Lectura de auditoría</h4><ul class="small">
-            <li>${a.venc ? `El <b>${F.pct(a.venc / a.pend * 100)}</b> de lo pendiente ya ha vencido.` : 'No hay saldos vencidos a la fecha de corte.'}</li>
+            <li>${!(a.pendV > 0) ? 'Sin vencimientos no se sabe qué parte está vencida.' : a.venc ? `El <b>${F.pct(a.venc / a.pendV * 100)}</b> de lo pendiente ya ha vencido.` : 'No hay saldos vencidos a la fecha de corte.'}</li>
             ${a.top && a.top.venc ? `<li><b>${esc(a.top.cliente)}</b> concentra el ${F.pct(a.concVenc)} de lo vencido (${F.eur(a.top.venc)}, retraso máximo ${a.top.maxRetraso} días).</li>` : ''}
-            <li>Se cobra a <b>${F.num(Math.round(a.realMedio || a.dsoReal))} días</b> frente a ${F.num(Math.round(a.dsoPact))} pactados. Cobrar al plazo liberaría unos <b>${F.eur(a.cajaLib)}</b> de caja.</li>
+            ${a.seCobra != null && a.dsoPact != null ? `<li>Se cobra a <b>${F.num(Math.round(a.seCobra))} días</b> frente a ${F.num(Math.round(a.dsoPact))} pactados.${a.cajaLib == null ? '' : ` Cobrar al plazo liberaría unos <b>${F.eur(a.cajaLib)}</b> de caja.`}</li>` : ''}
             ${a.deducible ? `<li>${F.eur(a.deducible)} llevan más de 6 meses vencidos: su deterioro puede ser deducible en el Impuesto sobre Sociedades si se cumplen los requisitos. Revíselo con su asesor.</li>` : ''}
             <li>Úselo para decidir: límites de crédito por cliente, condiciones de pago por segmento ABC, seguro de crédito o venta de facturas (factoring), y si conviene seguir vendiendo a plazo a los clientes que más se retrasan.</li></ul></div></div>
         <div class="glass pad stack mt"><h4>Cartera por cliente</h4><div class="table-wrap"><table><thead><tr><th style="text-align:left">Cliente</th><th>Pendiente</th><th>Vencido</th><th>Más de 90 días</th><th>Retraso máximo</th><th>Plazo pactado</th><th>Pago real</th><th>Desvío</th></tr></thead><tbody>
@@ -90,7 +93,7 @@
         <details class="glass pad mt"><summary><b>Datos de partida</b> <span class="small muted">· facturas pendientes y cobros del último año</span></summary><div id="cbPend" class="mt"></div><div id="cbHist" class="mt"></div></details>`;
       $('#cbCorte', host).onchange = (e) => { C.corte = e.target.value; S.save(); S.rerender(); };
       const ch = () => { C.ejemplo = false; S.save(); S.rerender(); };
-      S.etable($('#cbPend', host), { titulo: 'Facturas pendientes de cobro', rows: C.partidas, onChange: ch, nuevo: () => ({ cliente: '', factura: '', emision: hoyISO(), vencimiento: hoyISO(), importe: 0 }), cols: [{ k: 'cliente', l: 'Cliente', type: 'text', syn: ['cliente', 'razon social', 'deudor'] }, { k: 'factura', l: 'Factura', type: 'text', syn: ['factura', 'numero', 'documento'] }, { k: 'emision', l: 'Emisión', type: 'date', syn: ['fecha factura', 'emision', 'fecha'] }, { k: 'vencimiento', l: 'Vencimiento', type: 'date', syn: ['vencimiento', 'fecha vencimiento', 'vto'] }, { k: 'importe', l: 'Importe pendiente', type: 'num', syn: ['pendiente', 'importe pendiente', 'saldo', 'importe'] }] });
+      S.etable($('#cbPend', host), { titulo: 'Facturas pendientes de cobro', rows: C.partidas, onChange: ch, nuevo: () => (S.real() ? { cliente: '', factura: '', emision: '', vencimiento: '', importe: null } : { cliente: '', factura: '', emision: hoyISO(), vencimiento: hoyISO(), importe: 0 }), cols: [{ k: 'cliente', l: 'Cliente', type: 'text', syn: ['cliente', 'razon social', 'deudor'] }, { k: 'factura', l: 'Factura', type: 'text', syn: ['factura', 'numero', 'documento'] }, { k: 'emision', l: 'Emisión', type: 'date', syn: ['fecha factura', 'emision', 'fecha'] }, { k: 'vencimiento', l: 'Vencimiento', type: 'date', syn: ['vencimiento', 'fecha vencimiento', 'vto'] }, { k: 'importe', l: 'Importe pendiente', type: 'num', syn: ['pendiente', 'importe pendiente', 'saldo', 'importe'] }] });
       S.etable($('#cbHist', host), { titulo: 'Cobros del último año (para medir cómo pagan)', rows: C.historico, onChange: ch, nuevo: () => ({ cliente: '', emision: '', cobro: '', importe: 0 }), cols: [{ k: 'cliente', l: 'Cliente', type: 'text', syn: ['cliente'] }, { k: 'emision', l: 'Fecha factura', type: 'date', syn: ['fecha factura', 'emision'] }, { k: 'cobro', l: 'Fecha de cobro', type: 'date', syn: ['fecha cobro', 'cobro', 'fecha pago'] }, { k: 'importe', l: 'Importe', type: 'num', syn: ['importe', 'cobrado'] }] });
     },
     kpis() { const a = S.cobrosAnalisis(), sd = (k) => ({ k, v: S.SIN_DATO, st: null, sinDato: true }), dias = a.realMedio || a.dsoReal;

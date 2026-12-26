@@ -85,7 +85,10 @@
     return { tipo: best.tipo, rows: objs, cols: Object.keys(best.hd.map), filas: objs.length };
   }
 
-  /* ---------- Reparto a los módulos ---------- */
+  /* ---------- Reparto a los módulos ----------
+     Regla: solo entra lo que trae el archivo o lo que la persona ya había puesto. Lo que falta se queda sin dato (null) y se dice.
+     Nunca un margen medio, un plazo habitual ni un coste por persona supuestos. */
+  const SUP = (v) => (v == null || v === '' ? null : v), faltan = (l) => (l.length ? ` · el archivo no trae ${l.length > 1 ? l.slice(0, -1).join(', ') + ' ni ' + l[l.length - 1] : l[0]}: queda sin dato` : '');
   const top = (list, key, n, resto) => { list.sort((a, b) => b[key] - a[key]); if (list.length <= n) return list; const r = list.slice(n - 1); const agg = resto(r); return list.slice(0, n - 1).concat([agg]); };
   const APPLY = {
     cuentas(res) {
@@ -99,45 +102,44 @@
       return { mods: TIPOS.cuentas.mods, txt: `${res.fin.anios.length} año(s) de cuentas (${res.fin.anios.map((a) => a.anio).join(', ')}); el simulador parte ya del último año` };
     },
     ventas(res) {
-      const e = S.sim.empresa, mg = (e.margen || 35) / 100;
-      const C = S.state.comercial; let estim = false, txt = []; const extra = [];
+      const C = S.state.comercial; let sinCoste = false, txt = []; const extra = [];
       const byCli = new Map(), byProd = new Map(), byMes = new Map();
       res.rows.forEach((r) => {
         const imp = num(r.importe); if (!imp) return;
         let coste = r.coste != null && r.coste !== '' ? num(r.coste) : r.margen != null && r.margen !== '' ? imp - num(r.margen) : null;
-        if (coste == null) { coste = imp * (1 - mg); estim = true; }
-        if (r.cliente) { const k = String(r.cliente).trim(); const c = byCli.get(k) || { nombre: k, ventas: 0, costeVariable: 0, diasP: 0 }; c.ventas += imp; c.costeVariable += coste; if (r.dias) c.diasP += num(r.dias) * imp; byCli.set(k, c); }
-        if (r.producto) { const k = String(r.producto).trim(); const p = byProd.get(k) || { nombre: k, imp: 0, coste: 0, unidades: 0 }; p.imp += imp; p.coste += coste; p.unidades += num(r.unidades); byProd.set(k, p); }
+        if (coste == null) sinCoste = true;
+        if (r.cliente) { const k = String(r.cliente).trim(); const c = byCli.get(k) || { nombre: k, ventas: 0, costeVariable: 0, diasP: 0 }; c.ventas += imp; c.costeVariable = coste == null || c.costeVariable == null ? null : c.costeVariable + coste; if (r.dias) c.diasP += num(r.dias) * imp; byCli.set(k, c); }
+        if (r.producto) { const k = String(r.producto).trim(); const p = byProd.get(k) || { nombre: k, imp: 0, coste: 0, unidades: 0 }; p.imp += imp; p.coste = coste == null || p.coste == null ? null : p.coste + coste; p.unidades += num(r.unidades); byProd.set(k, p); }
         if (r.fecha) { const d = iso(fecha(r.fecha)); if (d) byMes.set(d.slice(0, 7), (byMes.get(d.slice(0, 7)) || 0) + imp); }
       });
       if (byCli.size) {
         const old = new Map((C.clientes || []).map((c) => [c.nombre, c]));
-        let L = Array.from(byCli.values()).map((c) => ({ nombre: c.nombre, ventas: Math.round(c.ventas), costeVariable: Math.round(c.costeVariable), dias: c.diasP ? Math.round(c.diasP / c.ventas) : (old.get(c.nombre) ? old.get(c.nombre).dias : e.dso || 60) }));
-        L = top(L, 'ventas', 40, (r) => ({ nombre: `Resto de clientes (${r.length})`, ventas: r.reduce((a, c) => a + c.ventas, 0), costeVariable: r.reduce((a, c) => a + c.costeVariable, 0), dias: e.dso || 60 }));
+        let L = Array.from(byCli.values()).map((c) => ({ nombre: c.nombre, ventas: Math.round(c.ventas), costeVariable: c.costeVariable == null ? SUP((old.get(c.nombre) || {}).costeVariable) : Math.round(c.costeVariable), dias: c.diasP ? Math.round(c.diasP / c.ventas) : SUP((old.get(c.nombre) || {}).dias) }));
+        L = top(L, 'ventas', 40, (r) => ({ nombre: `Resto de clientes (${r.length})`, ventas: r.reduce((a, c) => a + c.ventas, 0), costeVariable: r.some((c) => c.costeVariable == null) ? null : r.reduce((a, c) => a + c.costeVariable, 0), dias: null }));
         C.clientes = L; C.ejemplo = false; txt.push(`${byCli.size} clientes`);
       }
       if (byProd.size && Array.from(byProd.values()).some((p) => p.unidades > 0)) {
         const old = new Map((C.productos || []).map((p) => [p.nombre, p]));
-        let L = Array.from(byProd.values()).filter((p) => p.unidades > 0).map((p) => { const o = old.get(p.nombre); return { nombre: p.nombre, unidades: Math.round(p.unidades), precio: +(p.imp / p.unidades).toFixed(2), cv: +(p.coste / p.unidades).toFixed(2), capacidad: o ? o.capacidad : Math.round(p.unidades * 1.25), elasticidad: o ? o.elasticidad : -1 }; });
+        let L = Array.from(byProd.values()).filter((p) => p.unidades > 0).map((p) => { const o = old.get(p.nombre); return { nombre: p.nombre, unidades: Math.round(p.unidades), precio: +(p.imp / p.unidades).toFixed(2), cv: p.coste == null ? SUP((o || {}).cv) : +(p.coste / p.unidades).toFixed(2), capacidad: SUP((o || {}).capacidad), elasticidad: SUP((o || {}).elasticidad) }; });
         L.sort((a, b) => b.unidades * b.precio - a.unidades * a.precio); L = L.slice(0, 30);
         C.productos = L; txt.push(`${L.length} productos`); extra.push('productos');
       }
       if (byMes.size) { O().series.ventasMes = Array.from(byMes.entries()).sort().map(([m, v]) => ({ mes: m, ventas: Math.round(v) })); txt.push(`${byMes.size} meses de ventas`); }
-      return { mods: TIPOS.ventas.mods, txt: txt.join(', ') + (estim ? ' · sin coste en el listado: se estima con el margen medio de la empresa' : ''), aviso: estim, extra };
+      return { mods: TIPOS.ventas.mods, txt: txt.join(', ') + (sinCoste ? ' · sin coste en el listado: el margen queda sin dato hasta que lo añada' : ''), aviso: sinCoste, extra };
     },
     compras(res) {
       const P = S.state.compras, old = new Map((P.proveedores || []).map((p) => [p.nombre, p])), by = new Map();
       res.rows.forEach((r) => { const imp = num(r.importe); if (!imp || !r.proveedor) return; const k = String(r.proveedor).trim(); const p = by.get(k) || { nombre: k, compras: 0, plazoP: 0 }; p.compras += imp; if (r.plazo) p.plazoP += num(r.plazo) * imp; by.set(k, p); });
-      let L = Array.from(by.values()).map((p) => { const o = old.get(p.nombre) || {}; return { nombre: p.nombre, compras: Math.round(p.compras), plazo: p.plazoP ? Math.round(p.plazoP / p.compras) : (o.plazo || S.sim.empresa.dpo || 60), alternativas: o.alternativas != null ? o.alternativas : 2, criticidad: o.criticidad != null ? o.criticidad : 3, calidad: o.calidad != null ? o.calidad : 4, puntualidad: o.puntualidad != null ? o.puntualidad : 95 }; });
-      L = top(L, 'compras', 30, (r) => ({ nombre: `Resto de proveedores (${r.length})`, compras: r.reduce((a, p) => a + p.compras, 0), plazo: S.sim.empresa.dpo || 60, alternativas: 5, criticidad: 1, calidad: 4, puntualidad: 95 }));
+      let L = Array.from(by.values()).map((p) => { const o = old.get(p.nombre) || {}; return { nombre: p.nombre, compras: Math.round(p.compras), plazo: p.plazoP ? Math.round(p.plazoP / p.compras) : SUP(o.plazo), alternativas: SUP(o.alternativas), criticidad: SUP(o.criticidad), calidad: SUP(o.calidad), puntualidad: SUP(o.puntualidad) }; });
+      L = top(L, 'compras', 30, (r) => ({ nombre: `Resto de proveedores (${r.length})`, compras: r.reduce((a, p) => a + p.compras, 0), plazo: null, alternativas: null, criticidad: null, calidad: null, puntualidad: null }));
       P.proveedores = L; P.ejemplo = false;
-      return { mods: TIPOS.compras.mods, txt: `${by.size} proveedores · ${F.eur(L.reduce((a, p) => a + p.compras, 0))} de compras. Revise en Compras la criticidad y las alternativas de cada uno` };
+      return { mods: TIPOS.compras.mods, txt: `${by.size} proveedores · ${F.eur(L.reduce((a, p) => a + p.compras, 0))} de compras. Para clasificarlos, apunte en Compras la criticidad y las alternativas de cada uno` };
     },
     productos(res) {
       const C = S.state.comercial, old = new Map((C.productos || []).map((p) => [p.nombre, p]));
-      const L = res.rows.filter((r) => r.producto).map((r) => { const o = old.get(String(r.producto).trim()) || {}; const precio = num(r.precio) || o.precio || 0, cv = num(r.coste) || o.cv || precio * (1 - (S.sim.empresa.margen || 35) / 100), u = num(r.unidades) || o.unidades || 0; return { nombre: String(r.producto).trim(), unidades: Math.round(u), precio, cv: +cv.toFixed(2), capacidad: num(r.capacidad) || o.capacidad || Math.round(u * 1.25), elasticidad: o.elasticidad || -1 }; }).slice(0, 40);
+      const L = res.rows.filter((r) => r.producto).map((r) => { const o = old.get(String(r.producto).trim()) || {}; const precio = num(r.precio) || SUP(o.precio), cv = num(r.coste) || SUP(o.cv), u = num(r.unidades) || SUP(o.unidades); return { nombre: String(r.producto).trim(), unidades: u == null ? null : Math.round(u), precio, cv: cv == null ? null : +(+cv).toFixed(2), capacidad: num(r.capacidad) || SUP(o.capacidad), elasticidad: SUP(o.elasticidad) }; }).slice(0, 40);
       if (L.length) C.productos = L;
-      return { mods: TIPOS.productos.mods, txt: `${L.length} productos${L.some((p) => !p.unidades) ? ' · faltan unidades vendidas en algunos: complétalas en Margen y demanda' : ''}`, aviso: L.some((p) => !p.unidades) };
+      return { mods: TIPOS.productos.mods, txt: `${L.length} productos${L.some((p) => !p.unidades) ? ' · faltan unidades vendidas en algunos: complétalas en Margen y demanda' : ''}${faltan(L.some((p) => p.cv == null) ? ['el coste de todos'] : [])}`, aviso: L.some((p) => !p.unidades || p.cv == null) };
     },
     inversores(res) {
       const L = res.rows.filter((r) => r.nombre).map((r) => ({ nombre: String(r.nombre).trim(), aportacion: num(r.aportacion), participacion: r.participacion != null ? num(r.participacion) : null, rentabilidad: r.rentabilidad != null ? num(r.rentabilidad) : null, vencimiento: r.vencimiento ? String(r.vencimiento) : '', operacion: r.operacion ? String(r.operacion) : '', tipo: r.tipo ? String(r.tipo) : '' }));
@@ -150,39 +152,40 @@
       const C = S.state.comercial, L = res.rows.map((r) => ({ nombre: String(r.producto == null ? '' : r.producto).trim(), venta: num(r.venta), coste: num(r.coste), estado: String(r.estado || '').trim(), ano: num(r.ano), zona: String(r.zona || '').trim() })).filter((x) => x.nombre && !/^[\d\s.,€%-]+$/.test(x.nombre));
       if (C.ejemplo) C.productos = [];
       const por = new Map((C.productos || []).map((p) => [norm(p.nombre), p])); let n = 0;
-      L.forEach((x) => { let p = por.get(norm(x.nombre)); if (!p) { p = { nombre: x.nombre, unidades: 1, precio: 0, cv: 0, base: 'previsto' }; C.productos.push(p); por.set(norm(x.nombre), p); n++; } if (x.venta) p.precio = x.venta; if (x.coste) p.cv = x.coste; if (x.estado) p.estado = x.estado; if (x.ano > 1990 && x.ano < 2100) p.ano = Math.round(x.ano); if (x.zona) p.zona = x.zona; });
-      C.ejemplo = false; const sin = L.filter((x) => !x.venta).length;
-      return { mods: TIPOS.activos.mods, txt: `${L.length} proyectos o inmuebles (${n} nuevos): son activos, no trabajadores${sin ? ` · ${sin} sin precio de venta: no cuentan en el margen hasta que lo tengan` : ''}`, aviso: sin > 0, extra: ['productos'] };
+      L.forEach((x) => { let p = por.get(norm(x.nombre)); if (!p) { p = { nombre: x.nombre, unidades: 1, precio: null, cv: null, base: 'previsto' }; C.productos.push(p); por.set(norm(x.nombre), p); n++; } if (x.venta) p.precio = x.venta; if (x.coste) p.cv = x.coste; if (x.estado) p.estado = x.estado; if (x.ano > 1990 && x.ano < 2100) p.ano = Math.round(x.ano); if (x.zona) p.zona = x.zona; });
+      C.ejemplo = false; const sin = L.filter((x) => !x.venta).length, sinC = L.filter((x) => !x.coste).length;
+      return { mods: TIPOS.activos.mods, txt: `${L.length} proyectos o inmuebles (${n} nuevos): son activos, no trabajadores${sin ? ` · ${sin} sin precio de venta: no cuentan en el margen hasta que lo tengan` : ''}${sinC ? ` · ${sinC} sin coste: su margen queda sin dato` : ''}`, aviso: sin > 0 || sinC > 0, extra: ['productos'] };
     },
     plantilla(res) {
       const rows = res.rows.filter((r) => r.nombre || r.area || r.puesto);
       const costes = rows.map((r) => num(r.coste)).filter((v) => v > 0).sort((a, b) => a - b);
       const mediana = costes.length ? costes[Math.floor(costes.length / 2)] : 0, mensual = mediana > 0 && mediana < 6000;
-      const anual = (v) => (mensual ? v * 14 * 1.32 : v); // salario mensual bruto → coste empresa anual aproximado
+      // Un salario al mes no dice el coste al año (faltan las pagas y la seguridad social): no se calcula, se pide
+      const anual = (v) => (mensual ? null : v);
       const P = S.state.personas, oldA = new Map((P.areas || []).map((a) => [a.area, a])), byA = new Map();
-      rows.forEach((r) => { const k = String(r.area || r.puesto || 'General').trim(); const a = byA.get(k) || { area: k, personas: 0, costeT: 0, n: 0 }; a.personas++; const c = num(r.coste); if (c) { a.costeT += anual(c); a.n++; } byA.set(k, a); });
-      P.areas = Array.from(byA.values()).map((a) => { const o = oldA.get(a.area) || {}; return { area: a.area, personas: a.personas, coste: a.n ? Math.round(a.costeT / a.n) : (o.coste || 30000), absentismo: o.absentismo != null ? o.absentismo : 3, rotacion: o.rotacion != null ? o.rotacion : 10, vacantes: o.vacantes || 0, formacion: o.formacion != null ? o.formacion : 10 }; });
+      rows.forEach((r) => { const k = String(r.area || r.puesto || 'General').trim(); const a = byA.get(k) || { area: k, personas: 0, costeT: 0, n: 0 }; a.personas++; const c = anual(num(r.coste)); if (c) { a.costeT += c; a.n++; } byA.set(k, a); });
+      P.areas = Array.from(byA.values()).map((a) => { const o = oldA.get(a.area) || {}; return { area: a.area, personas: a.personas, coste: a.n ? Math.round(a.costeT / a.n) : SUP(o.coste), absentismo: SUP(o.absentismo), rotacion: SUP(o.rotacion), vacantes: SUP(o.vacantes), formacion: SUP(o.formacion) }; });
       const T = S.state.tiempos;
-      const pers = rows.filter((r) => r.nombre).map((r) => ({ nombre: String(r.nombre).trim(), rol: String(r.puesto || r.area || '').trim(), costeHora: num(r.coste) ? Math.round(anual(num(r.coste)) / 1720 * 10) / 10 : 25 }));
+      const pers = rows.filter((r) => r.nombre).map((r) => ({ nombre: String(r.nombre).trim(), rol: String(r.puesto || r.area || '').trim(), costeHora: SUP(((T.personas || []).find((p) => !T.ejemplo && p.nombre === String(r.nombre).trim()) || {}).costeHora) }));
       if (pers.length) { T.personas = pers.slice(0, 60); if (T.ejemplo) { T.registros = []; T.ejemplo = false; } }
       S.sim.empresa.plantilla = rows.length; S.saveSim();
-      return { mods: TIPOS.plantilla.mods, txt: `${rows.length} personas en ${byA.size} áreas${mensual ? ' · los importes parecen salarios mensuales: se pasan a coste empresa anual (×14 pagas × 1,32)' : ''}`, aviso: mensual };
+      return { mods: TIPOS.plantilla.mods, txt: `${rows.length} personas en ${byA.size} áreas${mensual ? ' · los importes parecen salarios al mes: no se usan como coste anual; apunte el coste de empresa al año' : !costes.length ? faltan(['el coste']) : ''}`, aviso: mensual || !costes.length };
     },
     pipeline(res) {
-      const ET = ['Contacto', 'Cualificada', 'Propuesta', 'Negociación', 'Ganada', 'Perdida'], PR = { Contacto: 10, Cualificada: 25, Propuesta: 45, 'Negociación': 70, Ganada: 100, Perdida: 0 };
-      const et = (v) => { const n = norm(v); return ET.find((e) => n.includes(norm(e).slice(0, 5))) || (/(gan|cerrad|won)/.test(n) ? 'Ganada' : /(perd|lost|descart)/.test(n) ? 'Perdida' : /(ofert|presup)/.test(n) ? 'Propuesta' : /(negoc)/.test(n) ? 'Negociación' : /(cualif|interes)/.test(n) ? 'Cualificada' : 'Contacto'); };
-      const L = res.rows.filter((r) => num(r.importe)).map((r) => { const e = et(r.etapa); const p = r.prob != null && r.prob !== '' ? num(r.prob) : PR[e]; return { cliente: String(r.cliente || 'Sin nombre').trim(), importe: Math.round(num(r.importe)), etapa: e, prob: p <= 1 && p > 0 ? Math.round(p * 100) : Math.round(p), cierre: iso(fecha(r.cierre)) || '', comercial: String(r.comercial || '').trim() }; });
+      const ET = ['Contacto', 'Cualificada', 'Propuesta', 'Negociación', 'Ganada', 'Perdida'], PR = { Ganada: 100, Perdida: 0 };
+      const et = (v) => { const n = norm(v); return ET.find((e) => n.includes(norm(e).slice(0, 5))) || (!n ? 'Sin etapa' : /(gan|cerrad|won)/.test(n) ? 'Ganada' : /(perd|lost|descart)/.test(n) ? 'Perdida' : /(ofert|presup)/.test(n) ? 'Propuesta' : /(negoc)/.test(n) ? 'Negociación' : /(cualif|interes)/.test(n) ? 'Cualificada' : String(v).trim().slice(0, 40)); };
+      const L = res.rows.filter((r) => num(r.importe)).map((r) => { const e = et(r.etapa); const p = r.prob != null && r.prob !== '' ? num(r.prob) : e in PR ? PR[e] : null; return { cliente: String(r.cliente || 'Sin nombre').trim(), importe: Math.round(num(r.importe)), etapa: e, prob: p == null ? null : p <= 1 && p > 0 ? Math.round(p * 100) : Math.round(p), cierre: iso(fecha(r.cierre)) || '', comercial: String(r.comercial || '').trim() }; });
       S.state.comercial.oportunidades = L;
-      return { mods: TIPOS.pipeline.mods, txt: `${L.length} oportunidades · ${F.eur(L.reduce((a, o) => a + o.importe, 0))} en juego` };
+      return { mods: TIPOS.pipeline.mods, txt: `${L.length} oportunidades · ${F.eur(L.reduce((a, o) => a + o.importe, 0))} en juego${faltan(L.some((o) => o.prob == null) ? ['la probabilidad'] : [])}` };
     },
     tiempos(res) {
       const T = S.state.tiempos, CATS = A.CATS_TIEMPO || [];
-      const cat = (r) => { const n = norm((r.categoria || '') + ' ' + (r.tarea || '')); const c = CATS.find((x) => n.includes(norm(x.c)) || n.includes(norm(x.k))); return c ? c.k : /(reunion)/.test(n) ? 'reuniones' : /(error|repet|rehac|retrab)/.test(n) ? 'retrabajo' : /(esper|busc|despla)/.test(n) ? 'esperas' : /(cliente|venta|oferta|visita)/.test(n) ? 'comercial' : /(factur|contab|papel|gesti|admin)/.test(n) ? 'gestion' : /(forma|curso)/.test(n) ? 'formacion' : 'produccion'; };
-      const L = res.rows.filter((r) => num(r.horas)).map((r) => ({ fecha: iso(fecha(r.fecha)) || new Date().toISOString().slice(0, 10), persona: String(r.persona || 'Equipo').trim(), tarea: String(r.tarea || '').trim(), categoria: cat(r), horas: num(r.horas) }));
+      const cat = (r) => { const n = norm((r.categoria || '') + ' ' + (r.tarea || '')); const c = CATS.find((x) => n.includes(norm(x.c)) || n.includes(norm(x.k))); return c ? c.k : /(reunion)/.test(n) ? 'reuniones' : /(error|repet|rehac|retrab)/.test(n) ? 'retrabajo' : /(esper|busc|despla)/.test(n) ? 'esperas' : /(cliente|venta|oferta|visita)/.test(n) ? 'comercial' : /(factur|contab|papel|gesti|admin)/.test(n) ? 'gestion' : /(forma|curso)/.test(n) ? 'formacion' : /(produc|fabric|montaj|taller|obra|servicio)/.test(n) ? 'produccion' : ''; };
+      const L = res.rows.filter((r) => num(r.horas)).map((r) => ({ fecha: iso(fecha(r.fecha)) || '', persona: String(r.persona || 'Equipo').trim(), tarea: String(r.tarea || '').trim(), categoria: cat(r), horas: num(r.horas) }));
       if (T.ejemplo) { T.registros = []; T.ejemplo = false; }
-      L.forEach((r) => { if (!T.personas.some((p) => p.nombre === r.persona)) T.personas.push({ nombre: r.persona, rol: '', costeHora: 25 }); });
+      L.forEach((r) => { if (!T.personas.some((p) => p.nombre === r.persona)) T.personas.push({ nombre: r.persona, rol: '', costeHora: null }); });
       T.registros = T.registros.concat(L);
-      return { mods: TIPOS.tiempos.mods, txt: `${L.length} registros · ${F.num(L.reduce((a, r) => a + r.horas, 0))} horas` };
+      return { mods: TIPOS.tiempos.mods, txt: `${L.length} registros · ${F.num(L.reduce((a, r) => a + r.horas, 0))} horas${L.some((r) => !r.categoria) ? ` · ${F.num(L.filter((r) => !r.categoria).reduce((a, r) => a + r.horas, 0))} horas sin tipo: elíjalo en Gestor de tiempos` : ''}` };
     },
     banco(res) {
       const L = res.rows.map((r) => ({ f: r.fecha, imp: r.importe != null && r.importe !== '' ? num(r.importe) : num(r.abono) - num(r.cargo), saldo: r.saldo != null && r.saldo !== '' ? num(r.saldo) : null }));
@@ -197,10 +200,10 @@
     // Cartera de clientes a una fecha (auditoría de cobros): sustituye la de ejemplo
     cartera(res) {
       const C = S.state.cobros;
-      const L = res.rows.filter((r) => r.cliente && num(r.importe)).map((r) => ({ cliente: String(r.cliente).trim(), factura: String(r.factura || '').trim(), emision: iso(fecha(r.emision)) || '', vencimiento: iso(fecha(r.vencimiento)) || iso(fecha(r.emision)) || '', importe: Math.round(num(r.importe) * 100) / 100 }));
+      const L = res.rows.filter((r) => r.cliente && num(r.importe)).map((r) => ({ cliente: String(r.cliente).trim(), factura: String(r.factura || '').trim(), emision: iso(fecha(r.emision)) || '', vencimiento: iso(fecha(r.vencimiento)) || '', importe: Math.round(num(r.importe) * 100) / 100 }));
       if (C.ejemplo) C.historico = [];
       C.partidas = L; C.ejemplo = false;
-      return { mods: TIPOS.cartera.mods, txt: `${L.length} facturas pendientes · ${F.eur(L.reduce((a, p) => a + p.importe, 0))} por cobrar de ${new Set(L.map((p) => p.cliente)).size} clientes` };
+      return { mods: TIPOS.cartera.mods, txt: `${L.length} facturas pendientes · ${F.eur(L.reduce((a, p) => a + p.importe, 0))} por cobrar de ${new Set(L.map((p) => p.cliente)).size} clientes${L.some((p) => !p.vencimiento) ? ` · ${L.filter((p) => !p.vencimiento).length} sin vencimiento: no se dice si están vencidas` : ''}`, aviso: L.some((p) => !p.vencimiento) };
     },
     cobros(res) {
       const C = S.state.cobros;
@@ -211,10 +214,10 @@
       return { mods: TIPOS.cobros.mods, txt: `${L.length} cobros · se cobra de media a ${Math.round(d)} días de la factura` };
     },
     marketing(res) {
-      const C = S.state.comercial, old = new Map((C.canales || []).map((c) => [c.canal, c])), mg = S.sim.empresa.margen || 35;
-      const L = res.rows.filter((r) => r.canal).map((r) => { const o = old.get(String(r.canal).trim()) || {}; const leads = num(r.leads) || o.leads || 0; return { canal: String(r.canal).trim(), inversion: Math.round(num(r.inversion) || o.inversion || 0), leads, oportunidades: num(r.oportunidades) || o.oportunidades || Math.round(leads * 0.2), clientes: num(r.clientes) || o.clientes || 0, ticket: o.ticket || 10000, margen: o.margen || mg, recurrencia: o.recurrencia || 3 }; });
+      const C = S.state.comercial, old = new Map((C.canales || []).map((c) => [c.canal, c]));
+      const L = res.rows.filter((r) => r.canal).map((r) => { const o = old.get(String(r.canal).trim()) || {}; const de = (k) => num(r[k]) || SUP(o[k]); return { canal: String(r.canal).trim(), inversion: de('inversion') == null ? null : Math.round(de('inversion')), leads: de('leads'), oportunidades: de('oportunidades'), clientes: de('clientes'), ticket: SUP(o.ticket), margen: SUP(o.margen), recurrencia: SUP(o.recurrencia) }; });
       if (L.length) C.canales = L;
-      return { mods: TIPOS.marketing.mods, txt: `${L.length} canales · revise en Marketing el ticket medio y la recurrencia`, aviso: true };
+      return { mods: TIPOS.marketing.mods, txt: `${L.length} canales · para medir lo que deja cada cliente, apunte en Marketing la venta media, el margen y los años de relación`, aviso: true };
     }
   };
 

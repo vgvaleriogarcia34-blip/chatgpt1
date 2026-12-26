@@ -192,7 +192,7 @@
      Cada mundo se calcula con sus datos guardados, se esté en la página que se esté (js/calculo-mundos.js carga solo el motor
      que haga falta). El simulador y el sistema estratégico guardan su resultado en la clave «nota» con la firma de los datos
      con que se calcularon y la fecha: mientras la firma no cambia, se usa ese resultado sin volver a cargar el motor. */
-  const VER = 'n5'; // cambia si cambia la forma de calcular: las notas guardadas antes se recalculan
+  const VER = 'n6'; // cambia si cambia la forma de calcular: las notas guardadas antes se recalculan
   const memoCache = {};
   const actId = () => (P() && P().empresaId ? P().empresaId() : 'principal');
   const lsDe = (base, id) => (P() && P().k ? P().k(base, id) : base);
