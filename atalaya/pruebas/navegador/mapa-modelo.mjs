@@ -187,7 +187,8 @@ try {
     await p.click('#btnAncho');
     afirmar(!(await p.evaluate(() => document.querySelector('.mapa-grid').classList.contains('ancho'))), 'el botón no pone la ficha al lado');
     const l = await letra(p); afirmar(l >= LETRA_MIN, `con la ficha al lado la letra baja a ${l.toFixed(1)} px`);
-    afirmar(await p.isVisible('#mapaDesliza'), 'con la ficha al lado no se avisa de que el mapa se desliza');
+    // El aviso se decide al dibujar el siguiente fotograma: se espera a verlo
+    await p.waitForSelector('#mapaDesliza', { state: 'visible', timeout: 5000 }).catch(() => afirmar(false, 'con la ficha al lado no se avisa de que el mapa se desliza'));
     await p.click('#btnAncho');
   });
 
