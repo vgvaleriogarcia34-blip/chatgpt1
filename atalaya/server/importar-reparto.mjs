@@ -239,8 +239,12 @@ export function planificarReparto(estado, lote, op = {}) {
   const fila = (emp, que, id, nombre, est, det) => filas.push({ id: `${emp}/${que}/${id}`, empresa: emp, que, nombre, estado: est, detalle: det || '' });
   const deSoc = {}, altas = [], cif = (t) => String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   const real = (e) => { if (!e.datosReales) Object.assign(e, { datosReales: true, datosRealesDesde: fecha.slice(0, 10), datosRealesTs: fecha, datosRealesOrigen: 'importacion' }); };
+  /* En un cliente, la cabecera es la sociedad que se eligió al darlo de alta como grupo: si no es la matriz del reparto (u optó
+     por «ninguna»), las cuentas de la matriz van a su propia sociedad. El equipo y el plan van siempre a la ficha del cliente */
+  const enCab = !cli ? lote.matriz : cab.mapaSoc ? cab.mapaSoc : reg.some((x) => x.grupo === cab.id && x.mapaSoc === lote.matriz) ? null : lote.matriz;
+  if (cli) real(cab);
   for (const s of lote.sociedades) {
-    let e = s.id === lote.matriz ? cab : reg.find((x) => x !== cab && suya(x) && !x.modelo && (x.mapaSoc === s.id || (!x.mapaSoc && ((cif(s.cif) && cif(x.cif) === cif(s.cif)) || nrmSoc(x.nombre) === nrmSoc(s.nombre) || nrmSoc(x.nombre) === nrmSoc(s.corto)))));
+    let e = s.id === enCab ? cab : reg.find((x) => x !== cab && suya(x) && !x.modelo && (x.mapaSoc === s.id || (!x.mapaSoc && ((cif(s.cif) && cif(x.cif) === cif(s.cif)) || nrmSoc(x.nombre) === nrmSoc(s.nombre) || nrmSoc(x.nombre) === nrmSoc(s.corto)))));
     if (!e) {
       if (!s.datos && !crear.has(s.id)) continue;
       let id = 's-' + s.id.toLowerCase().replace(/[^a-z0-9-]/g, '-').slice(0, 36); while (reg.some((x) => x.id === id)) id = id.slice(0, 37) + 'x';

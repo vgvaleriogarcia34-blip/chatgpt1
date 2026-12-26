@@ -52,3 +52,13 @@ test('servidor: repartir en un cliente de Consultora, cuadrar, no subir de tramo
     const d = await adm.api(`/admin/users/${u.id}/deshacer-reparto`, 'POST', {}); assert.equal(d.status, 200); assert.deepEqual((await c.api('/data/empresas')).body.data.lista, lista);
   } finally { await S.parar(); }
 });
+
+test('el reparto respeta la cabecera que se eligió: las cuentas de la matriz van a la matriz, y el equipo y el plan a la ficha del cliente', () => {
+  const L = convertirReparto(exportacionReparto()), S = Object.fromEntries(L.sociedades.map((s) => [s.id, s])), otra = L.sociedades.find((s) => s.id !== L.matriz && L.empresas[s.id]).id;
+  const caso = (cab) => { const reg = [{ id: 'principal', nombre: 'Consultores Ficticios' }, { id: 'g1', nombre: 'Familia Alcor', rol: 'cliente', mapaSoc: cab, sociedadNombre: cab ? S[cab].corto : '' }].concat(L.sociedades.filter((s) => s.id !== cab).map((s) => ({ id: 'x-' + s.id, nombre: s.nombre, rol: 'filial', grupo: 'g1', mapaSoc: s.id }))); return planificarReparto({ registro: reg, dato: () => null }, L, { cabecera: 'g1', cliente: true }); };
+  for (const cab of [L.matriz, otra, '']) {
+    const p = caso(cab), de = (s) => (s === cab ? 'g1' : 'x-' + s); assert.equal(p.altas.length, 0, 'cabecera «' + cab + '»: ninguna repetida'); assert.equal(p.cuadre.igual, true);
+    for (const s of Object.keys(L.empresas)) assert.equal(p.enlaces[s], de(s), `cabecera «${cab}»: ${s}`);
+    assert.ok(p.escribir['personas--g1'], 'el equipo, en la ficha del cliente'); if (cab !== L.matriz) assert.ok(!cab || p.registro === null || p.registro.find((e) => e.id === 'g1').mapaSoc === cab, 'la ficha no cambia de sociedad');
+  }
+});
