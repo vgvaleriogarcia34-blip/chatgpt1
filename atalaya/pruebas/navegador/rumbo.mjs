@@ -89,12 +89,18 @@ try {
     igual(await p.evaluate(() => Atalaya.platform.empresaId()), 'cli1');
     await p.click('#rbMain [data-emp="principal"]'); await p.waitForFunction(() => window.Atalaya && Atalaya.platform && Atalaya.platform.empresaId && Atalaya.platform.empresaId() === 'principal' && Atalaya.rumboVista && Atalaya.rumboVista.datos, null, { timeout: 20000 }); afirmar(/sin etapa/.test(await p.textContent('#rbMain')), 'no ha abierto la otra empresa');
   });
+  await T.paso('matriz: dice por dónde empezar, a qué arrastra cada carpeta y qué se está formando, sin inventar tendencia', async () => {
+    await abrir('principal', 'matriz'); afirmar(/nada que cruzar/.test(await p.textContent('#rbMain')), 'sin datos no hay matriz');
+    await abrir('cli1', 'matriz'); const x = await p.evaluate(() => { const m = Atalaya.rumboVista.matriz; return { raiz: m.raiz && m.raiz.n, filas: m.filas.length, pend: m.pend.length, con: m.conTendencia }; }); afirmar(x.raiz && (await p.textContent('#rbMain h1')).includes(x.raiz), JSON.stringify(x)); igual(x.con, false, 'tendencia sin fotos'); afirmar(/Faltan semanas/.test(await p.textContent('.mz')), 'aviso');
+    igual(await p.locator('[data-mz]').count(), Math.min(12, x.pend), 'filas'); await p.locator('[data-fila]').first().click(); const d = await p.textContent('.mz-d'); afirmar(/A qué arrastra/.test(d) && /De qué depende/.test(d) && /Qué tiene pendiente/.test(d), d); igual(await p.locator('[data-fila]').first().getAttribute('aria-expanded'), 'true'); afirmar(await p.locator('#mzForma li').count() > 0, 'nada formándose'); await foto('matriz-1440');
+    await p.click('#mzTodas'); igual(await p.locator('[data-mz]').count(), x.filas, 'todas'); await abrir('modelo', 'matriz'); afirmar(/Tendencia de ejemplo/.test(await p.textContent('#rbMain')), 'aviso de ejemplo'); await foto('matriz-modelo');
+  });
   await T.paso('390 px: ninguna sección se desborda', async () => {
     const { ctx: cm, pagina: m, errores: em } = await nuevaPagina(nav, S.url, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
     await cm.addCookies(await ctx.cookies()); await m.goto('/portal.html'); await m.evaluate(() => Atalaya.platform.ponerEmpresa('cli1'));
-    for (const k of ['etapa', 'pasos', 'cuentas', 'detalle', 'cartera']) {
+    for (const k of ['etapa', 'matriz', 'pasos', 'cuentas', 'detalle', 'cartera']) {
       await m.goto('/rumbo.html#' + k); await m.reload(); await m.waitForSelector(`#rbMain [data-mod="${k}"] h1`, { timeout: 20000 }); await espera(300);
-      const w = await m.evaluate(() => [document.documentElement.scrollWidth, innerWidth]); afirmar(w[0] <= 390 && w[1] === 390, `${k}: ${w}`);
+      const w = await m.evaluate(() => [document.documentElement.scrollWidth, innerWidth]); if (k === 'matriz') afirmar(await m.evaluate(() => { const c = document.querySelector('.rb-scroll'); return c.scrollWidth <= c.clientWidth + 1; }), 'en el móvil la matriz no cabe entera'); afirmar(w[0] <= 390 && w[1] === 390, `${k}: ${w}`);
       if (DEST) await m.screenshot({ path: path.join(DEST, k + '-390.png'), fullPage: true });
     }
     afirmar(!em.length, em.join('\n')); await cm.close();

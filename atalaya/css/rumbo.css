@@ -45,3 +45,18 @@
 .rb-vin select{width:260px;flex:none}
 @media (max-width:760px){.rb-vin{flex-wrap:wrap}.rb-vin>span{flex:1 1 100%}.rb-vin select{width:100%}}
 .rb-quien{display:grid;gap:6px;font-size:.85rem;color:var(--muted);max-width:420px}
+
+/* Matriz de la empresa (#matriz) */
+.mz { border-collapse: collapse; } .mz td { position: relative; } .rb-scroll table.mz { min-width: 900px; } .mz th, .mz td { padding: 8px 10px; border-bottom: 1px solid var(--line); font-weight: 400; } .mz thead th { color: var(--muted); font-size: 0.8rem; } .mz tfoot th { color: var(--muted); }
+.rb-scroll .mz .mz-c { text-align: center; } .rb-scroll .mz .mz-n { white-space: nowrap; font-variant-numeric: tabular-nums; } .rb-scroll .mz .mz-v { font-family: inherit; font-size: 0.84rem; color: var(--muted); } .rb-scroll .mz .mz-v.baja { color: var(--stop); } .rb-scroll .mz .mz-v.sube { color: var(--go); }
+.mz-b { display: flex; gap: 9px; align-items: flex-start; background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; min-height: 32px; } .mz-b small { display: block; color: var(--muted); font-size: 0.74rem; } .mz-b:hover > span:last-child { text-decoration: underline; }
+.mz-p { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line-strong); --k: var(--line-strong); } .mz-p.stop { --k: var(--stop); } .mz-p.warn { --k: var(--warn); } .mz-p.ok { --k: var(--go); } .mz-p { border-color: var(--k); } .mz-p.propio { background: var(--k); }
+.mz-ley { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; } .mz-ley span { display: inline-flex; gap: 8px; align-items: center; }
+.mz-g { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; padding: 8px 0 12px; } .mz-g h3 { margin: 0 0 8px; font-size: 0.86rem; } .mz-g ul { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 8px; } .mz-g li { display: flex; gap: 9px; align-items: flex-start; font-size: 0.86rem; line-height: 1.4; } .mz-g .pr-luz { margin-top: 3px; }
+.mz-va { display: none; margin: 0 0 10px; }
+/* En el móvil caben las cinco partes: la tendencia pasa al detalle de la fila y los rótulos se ponen en vertical */
+@media (max-width: 760px) {
+  .mz-g { grid-template-columns: minmax(0, 1fr); } .mz-va { display: block; }
+  .rb-scroll table.mz { min-width: 0; table-layout: fixed; } .rb-scroll .mz th { white-space: normal; } .rb-scroll .mz th:nth-child(2) { width: 58px; } .rb-scroll .mz .mz-v { display: none; } .mz th, .mz td { padding: 8px 4px; } .rb-scroll .mz .mz-c { width: 26px; padding: 8px 0; }
+  .mz thead .mz-c span { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; font-size: 0.72rem; } .mz thead th { vertical-align: bottom; } .mz-b { font-size: 0.86rem; overflow-wrap: anywhere; }
+}

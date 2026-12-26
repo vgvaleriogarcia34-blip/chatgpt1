@@ -65,7 +65,7 @@
     ] },
     // Secciones de js/rumbo.js (MODS): autonomía, excelencia y previsión
     rumbo: { href: 'rumbo.html', areas: [
-      ['rumbo', 'Rumbo', [['etapa', 'Dónde está y adónde va', '¿En qué etapa está la empresa y dónde estará si nada cambia?'], ['pasos', 'Qué hacer ahora', '¿Qué cambio acerca más a una empresa que funciona sola?'], ['cuentas', 'Lo que dicen las cuentas', '¿Cuándo se cruza un límite si las cuentas siguen igual?'], ['detalle', 'Detalle y método', '¿De dónde sale cada dato y cuánto se puede fiar uno?'], ['cartera', 'Todas las empresas', '¿Qué empresa necesita atención antes?', 'C']]]
+      ['rumbo', 'Rumbo', [['etapa', 'Dónde está y adónde va', '¿En qué etapa está la empresa y dónde estará si nada cambia?'], ['matriz', 'Matriz de la empresa', '¿Qué carpetas van a peor y a cuáles arrastran?'], ['pasos', 'Qué hacer ahora', '¿Qué cambio acerca más a una empresa que funciona sola?'], ['cuentas', 'Lo que dicen las cuentas', '¿Cuándo se cruza un límite si las cuentas siguen igual?'], ['detalle', 'Detalle y método', '¿De dónde sale cada dato y cuánto se puede fiar uno?'], ['cartera', 'Todas las empresas', '¿Qué empresa necesita atención antes?', 'C']]]
     ] },
     // Módulos de js/grupo.js (MODS): cuarto dato «G» = solo en el plan Grupos (grupo empresarial); «C» = solo en la cartera
     grupo: { href: 'grupo.html', areas: [

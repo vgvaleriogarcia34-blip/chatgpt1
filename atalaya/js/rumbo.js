@@ -2,7 +2,7 @@
    Para el empresario: en qué etapa está, adónde va y qué hacer ahora. Para el consultor: de dónde sale cada dato, cuánto se
    puede fiar de la previsión y qué empresa de su cartera necesita atención antes.
    Todo el cálculo está en js/rumbo-core.js (y se dispara en js/nota.js, con la nota de la empresa). Aquí solo se pinta.
-   Secciones (archivador común, js/archivador.js): #etapa, #pasos, #cuentas, #detalle y, con varias empresas, #cartera. */
+   Secciones (archivador común, js/archivador.js): #etapa, #matriz (js/matriz-core.js, sobre el mapa del ecosistema), #pasos, #cuentas, #detalle y, con varias empresas, #cartera. */
 (function () {
   const A = window.Atalaya, P = A.platform, R = A.rumbo, M = A.mesa;
   const $ = (s, r) => (r || document).querySelector(s), $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
@@ -19,11 +19,11 @@
   const ST = { ok: 'Verde', warn: 'Ámbar', stop: 'Rojo', nd: 'Sin datos' };
   const puntuar = (l) => A.nota.puntuar(l);
 
-  const MODS = [['etapa', 'Dónde está y adónde va'], ['pasos', 'Qué hacer ahora'], ['cuentas', 'Lo que dicen las cuentas'], ['detalle', 'Detalle y método'], ['cartera', 'Todas las empresas']];
+  const MODS = [['etapa', 'Dónde está y adónde va'], ['matriz', 'Matriz de la empresa'], ['pasos', 'Qué hacer ahora'], ['cuentas', 'Lo que dicen las cuentas'], ['detalle', 'Detalle y método'], ['cartera', 'Todas las empresas']];
   const varias = () => { const l = (P.empresas && P.empresas.reales && P.empresas.reales()) || []; return l.length > 1; };
   const mods = () => MODS.filter(([k]) => k !== 'cartera' || varias());
   const esMod = (k) => mods().some((m) => m[0] === k);
-  let mod = 'etapa', arch = null, D = null, deQuien = '', marcadas = new Set(), abierta = '', cartera = null;
+  let mod = 'etapa', arch = null, D = null, deQuien = '', marcadas = new Set(), abierta = '', cartera = null, X = null, filaAb = '', todas = false;
 
   /* ---------- Todo lo que se enseña, calculado una vez ---------- */
   // Cuentas por sociedad del Mapa societario de la empresa (si el plan lo incluye); la empresa modelo no tiene servidor
@@ -155,14 +155,42 @@
   };
 
   /* ---------- Pintar y conectar ---------- */
-  const V = { etapa: vEtapa, pasos: vPasos, cuentas: vCuentas, detalle: vDetalle, cartera: vCartera };
+  /* ---------- Matriz: cada carpeta, cómo está, hacia dónde va y a qué arrastra ---------- */
+  const N10 = (n) => (n == null ? '' : (n / 10).toFixed(1).replace('.', ',')), STX = { stop: 'rojo', warn: 'ámbar', ok: 'verde' };
+  const vaTxt = (f) => (f.va.tipo === 'prevision' ? `${f.va.st === 'baja' ? '↘ Empeora' : f.va.st === 'sube' ? '↗ Mejora' : '→ Estable'}: entre ${N10(f.va.min)} y ${N10(f.va.max)} en ${fMes(f.va.f)}` : f.va.tipo === 'tendencia' ? `${f.va.st === 'baja' ? '↘ Empeora' : f.va.st === 'sube' ? '↗ Mejora' : '→ Estable'}: tenía ${N10(f.va.antes)} el ${fDia(f.va.f)}` : ['iv', 'mapa'].includes(f.mundo) ? 'Sin seguimiento semanal' : 'Faltan semanas');
+  const vMatriz = () => {
+    if (!X) return '<section class="glass pad"><h1 class="tb-h1">Matriz de la empresa</h1><p>No se ha podido calcular la matriz. Recargue la página; sus datos no se han tocado.</p></section>';
+    if (!X.filas.length) return `<section class="glass pad stack"><h1 class="tb-h1">Todavía no hay <em>nada que cruzar</em></h1><p style="margin:0">Ninguna carpeta tiene datos propios con los que darle nota. En el mapa del ecosistema se ve cuáles están en gris.</p><div class="row"><a class="btn" href="tablero.html#ecosistema">Ver el mapa del ecosistema</a></div></section>`;
+    const vis = todas ? X.filas : X.pend.slice(0, 12), z = X.raiz;
+    const celda = (f, c) => { const t = f.campos[c.k]; return `<td class="mz-c">${t ? `<i class="mz-p ${t} ${f.st}" aria-hidden="true"></i><span class="ec-oc">${t === 'propio' ? 'es de aquí' : 'lo arrastra'}</span>` : ''}</td>`; };
+    const detalle = (f) => `<tr class="mz-d"><td colspan="${3 + X.campos.length}"><p class="mz-va small muted">Hacia dónde va: ${esc(vaTxt(f))}</p><div class="mz-g"><div><h3>A qué arrastra</h3>${f.directos.length ? `<ul>${f.directos.map((d) => `<li><i class="pr-luz ${d.c.st}"></i><span><b>${esc(d.c.n)}</b>: ${esc(d.por)}</span></li>`).join('')}</ul>` : '<p class="small muted">A ninguna otra carpeta de la lista.</p>'}</div>
+      <div><h3>De qué depende</h3>${f.causas.length ? `<ul>${f.causas.map((d) => `<li><i class="pr-luz ${d.c.st}"></i><span><b>${esc(d.c.n)}</b>: ${esc(d.por)}</span></li>`).join('')}</ul>` : '<p class="small muted">Nada de lo que la sostiene está en rojo ni en ámbar.</p>'}</div>
+      <div><h3>Qué tiene pendiente</h3>${f.puntos.some((x) => x.st === 'stop' || x.st === 'warn') ? `<ul>${f.puntos.filter((x) => x.st === 'stop' || x.st === 'warn').slice(0, 4).map((x) => `<li><i class="pr-luz ${x.st}"></i><span>${esc(x.t)}</span></li>`).join('')}</ul>` : '<p class="small muted">Nada pendiente.</p>'}<a class="btn small" href="${esc(f.href)}">Abrir ${esc(f.n)}</a></div></div></td></tr>`;
+    return `<section class="glass pad stack"><h1 class="tb-h1">${z ? `Empiece por <em>${esc(z.n)}</em>` : X.pend.length ? 'Nada en rojo que <em>arrastre a otras</em>' : 'Ninguna carpeta <em>en rojo ni en ámbar</em>'}</h1>
+        <p style="margin:0">${z ? `Está en rojo y ${pl(z.alcance, 'carpeta la nota', 'carpetas la notan')}, directamente o a través de otras. ${X.regla === 'caja' ? 'Primero va la caja: sin ella no se sostiene lo demás.' : X.regla === 'margen' ? 'La caja no tiene nada en rojo que arrastre; lo siguiente es el margen.' : 'Ni la caja ni el margen tienen nada en rojo que arrastre a otras.'}${z.causas.length ? ` La empuja${z.causas.length === 1 ? '' : 'n'} ${esc(z.causas.map((c) => '«' + c.c.n + '»').join(', '))}.` : ''}` : X.pend.length ? 'Hay carpetas a vigilar, pero ninguna en rojo de la que dependan otras.' : 'Todo lo que tiene nota está en verde.'}</p>
+        ${X.ejemplo ? '<p class="small"><span class="chip">Tendencia de ejemplo</span></p>' : ''}
+        <div class="rb-scroll"><table class="mz"><thead><tr><th>Carpeta</th><th>Hoy</th><th class="mz-v">Hacia dónde va</th>${X.campos.map((c) => `<th class="mz-c"><span>${esc(c.n)}</span></th>`).join('')}</tr></thead>
+        <tbody>${vis.map((f) => `<tr data-mz="${esc(f.clave)}"><th scope="row"><button type="button" class="mz-b" data-fila="${esc(f.clave)}" aria-expanded="${filaAb === f.clave}"><span aria-hidden="true">${filaAb === f.clave ? '▾' : '▸'}</span><span>${esc(f.n)}<small>${esc(f.mundoN)}</small></span></button></th><td class="mz-n"><i class="pr-luz ${f.st}"></i> ${f.nota != null ? N10(f.nota) : ''}<span class="ec-oc">${STX[f.st]}</span></td><td class="mz-v ${f.va.st}">${esc(vaTxt(f))}</td>${X.campos.map((c) => celda(f, c)).join('')}</tr>${filaAb === f.clave ? detalle(f) : ''}`).join('')}</tbody>
+        <tfoot><tr><th scope="row" colspan="2">Carpetas en rojo que lo tocan</th><td class="mz-v"></td>${X.campos.map((c) => `<td class="mz-c"><b>${c.mal}</b></td>`).join('')}</tr></tfoot></table></div>
+        <p class="mz-ley small muted"><span><i class="mz-p propio stop"></i>La carpeta es de esa parte</span><span><i class="mz-p arrastra stop"></i>La arrastra a través de otra</span></p>
+        ${todas || X.filas.length > vis.length ? `<div class="row"><button class="btn small" type="button" id="mzTodas">${todas ? 'Ver solo lo pendiente' : `Ver las ${X.filas.length} carpetas con nota`}</button></div>` : ''}</section>
+      <section class="glass pad stack" id="mzForma"><h2 style="margin:0">Se está formando</h2>${X.formando.length ? `<p class="muted" style="margin:0">Hoy no están en rojo, pero van a peor o dependen de algo que sí lo está.</p><ul class="rb-avisos">${X.formando.slice(0, 6).map((x) => `<li><i class="pr-luz ${x.f.st}"></i><span><b>${esc(x.f.n)}</b>${x.baja ? ' · ' + esc(vaTxt(x.f)) : ''}<small>${x.por.map((c) => `Depende de «${esc(c.c.n)}», en rojo: ${esc(c.por)}`).join('. ')}${x.por.length ? '.' : ''}</small></span></li>`).join('')}</ul>` : '<p style="margin:0">Nada en verde o en ámbar depende de una carpeta en rojo ni va a peor.</p>'}</section>
+      <section class="glass pad stack"><h2 style="margin:0">Cómo leerla</h2><p style="margin:0">Las notas son las del mapa del ecosistema. Qué carpeta arrastra a cuál es una regla de gestión, la misma para todas las empresas: no está calculada con los datos de esta, y sirve para decidir por dónde empezar, no para predecir una cifra.</p>
+        <p class="muted" style="margin:0">${X.conTendencia ? '' : 'Todavía no se puede decir hacia dónde va cada carpeta: con tres semanas de fotos se dirá si mejora o empeora. '}Con ocho semanas y tres fotos comparables se da una previsión a tres meses, con su margen. ${X.sinNota ? `${pl(X.sinNota, 'carpeta no entra', 'carpetas no entran')} porque no ${X.sinNota === 1 ? 'tiene' : 'tienen'} nota.` : ''} <a href="tablero.html#ecosistema">Ver el mapa del ecosistema</a></p></section>`;
+  };
+
+  const V = { matriz: vMatriz, etapa: vEtapa, pasos: vPasos, cuentas: vCuentas, detalle: vDetalle, cartera: vCartera };
   const pintar = () => { $('#rbMain').innerHTML = `<div class="ar-mod tb-mod" data-mod="${mod}">${V[mod]()}</div>`; conectar(); if (arch) arch.refrescar(); };
   const mostrar = (k, sinHist) => { if (!esMod(k)) return; const otro = k !== mod; mod = k; pintar(); if (location.hash !== '#' + k) { try { history[sinHist ? 'replaceState' : 'pushState'](null, '', '#' + k); } catch (e) { /* sin historial */ } } if (otro) scrollTo({ top: 0 }); };
-  const recalcular = async () => { const nt = await A.nota.calcular(); let prio = null; try { prio = await A.prioridad.calcular(); } catch (e) { console.error(e); } D = preparar(nt, prio, await cuentasMapa()); };
+  const recalcular = async () => { const nt = await A.nota.calcular(); let prio = null; try { prio = await A.prioridad.calcular(); } catch (e) { console.error(e); } D = preparar(nt, prio, await cuentasMapa());
+    // La matriz sale del mapa del ecosistema: si falla, el resto del Rumbo se ve igual
+    try { const eco = nt.eco || {}, arbol = await A.ecosistema.calcular({ nota: nt, triaje: prio ? prio.triaje : null }); X = Object.assign(A.matriz.construir({ arbol, serie: eco.serie || [], hoy: eco.hoy || (D && D.h), ver: eco.ver, inercia: R.inercia }), { ejemplo: !!(arbol.antes && arbol.antes.ejemplo) }); } catch (e) { console.error(e); X = null; } };
   // Cambia la mesa con lo último guardado (nunca con una copia vieja de esta página) y vuelve a calcular
   const enMesa = async (fn) => { const st = await M.cargar(); if (fn(st) === false) return; await M.guardarYa(st); await recalcular(); pintar(); };
   const conectar = () => {
     const h = $('#rbMain');
+    $$('[data-fila]', h).forEach((b) => (b.onclick = () => { const k = b.dataset.fila; filaAb = filaAb === k ? '' : k; pintar(); const n = $(`[data-fila="${k}"]`); if (n) n.focus({ preventScroll: true }); }));
+    const mt = $('#mzTodas'); if (mt) mt.onclick = () => { todas = !todas; pintar(); };
     $$('[data-ir]', h).forEach((b) => (b.onclick = () => mostrar(b.dataset.ir)));
     $$('[data-comp]', h).forEach((b) => (b.onclick = () => { abierta = b.dataset.comp; pintar(); const i = $('[data-form] input'); if (i) i.focus(); }));
     $$('[data-cerrar]', h).forEach((b) => (b.onclick = () => { abierta = ''; pintar(); }));
@@ -195,6 +223,6 @@
     let ancho = innerWidth < 760; addEventListener('resize', () => { const e = innerWidth < 760; if (e !== ancho) { ancho = e; if (mod === 'etapa') pintar(); } });
     addEventListener('popstate', volver); addEventListener('hashchange', volver);
   };
-  A.rumboVista = { get datos() { return D; } };
+  A.rumboVista = { get datos() { return D; }, get matriz() { return X; } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
 })();
