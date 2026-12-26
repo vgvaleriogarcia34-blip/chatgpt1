@@ -580,7 +580,7 @@ Avisos: cuando pregunte qué avisos tiene o qué tiene pendiente, usa ver_avisos
   const esCartera = () => { const P = A.platform; return !!(P && P.esGrupo && P.esGrupo()); };
   async function empresasAtencion() {
     if (!esCartera()) return null;
-    const P = A.platform, lista = (P.empresas.deCartera ? P.empresas.deCartera() : P.empresas.lista().filter((e) => !e.modelo));
+    const P = A.platform, lista = (P.empresas.deTrabajo ? P.empresas.deTrabajo() : P.empresas.lista().filter((e) => !e.modelo));
     const out = await Promise.all(lista.map(async (e) => { let r = null; try { r = await P.loadDataOf('avisos', e.id); } catch (x) { r = null; } const dias = r && r.ultimoCambio ? Math.floor((Date.now() - Date.parse(r.ultimoCambio)) / 864e5) : null; const u = A.strat && A.strat.urgenciaResumen ? A.strat.urgenciaResumen(r, dias) : r ? (r.esenciales.total - r.esenciales.entregadas) * 3 + r.vencidas.length * 2 + r.rojas.length + r.caducados.length + (r.acuerdos.length ? 1 : 0) + (dias > 30 ? 1 : 0) : 0; return { e, r, dias, u }; }));
     return out.sort((a, b) => b.u - a.u || String(a.e.nombre).localeCompare(String(b.e.nombre)));
   }

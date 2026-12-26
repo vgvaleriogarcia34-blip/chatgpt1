@@ -69,7 +69,7 @@
         (a.bloques || []).forEach((b) => { if (rango(b.n, q) >= 0) out.push({ g: 'Áreas y fases', t: b.n, d: m.n + ' › ' + fase + a.n + ' · ' + b.modulos.length + (m.secuencial ? ' pasos' : ' módulos'), c: m.c, lock: m.lock, ir: () => irModulo(Object.assign({ mundo: m }, b.modulos[0])) }); });
       }); });
       const ems = P() && P().empresas && P().empresas.lista ? P().empresas.lista() : [], act = P() && P().empresas && P().empresas.activa ? P().empresas.activa() : null;
-      ems.filter((e) => rango(e.nombre, q) >= 0).forEach((e) => out.push({ g: 'Empresas', t: e.nombre, d: act && e.id === act.id ? 'Empresa activa' : e.modelo ? 'Empresa modelo · cambiar a esta empresa' : 'Cambiar a esta empresa', c: '#c9f24d', ir: () => { if (!(act && e.id === act.id)) P().empresas.cambiar(e.id); } }));
+      ems.filter((e) => rango(e.nombre, q) >= 0).forEach((e) => out.push({ g: 'Empresas', t: e.nombre, d: act && e.id === act.id ? 'Empresa activa' : e.modelo ? 'Empresa modelo · cambiar a esta empresa' : 'Cambiar a esta empresa', c: '#c9f24d', ir: () => { if (!(act && e.id === act.id)) P().empresas.cambiar(window.Atalaya.vistaGrupo ? window.Atalaya.vistaGrupo.vistaDe(e.id) : e.id); } }));
       accionesBase().filter((a) => rango(a.n, q) >= 0 || norm(a.d || '').includes(q)).forEach((a) => out.push({ g: 'Acciones', t: a.n, d: a.d || 'Acción', c: a.c || '#69707c', ir: a.ir }));
     }
     res = out; sel = 0; pintar();

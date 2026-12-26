@@ -51,7 +51,7 @@
   const leer = async (k) => { try { return P() && P().loadData ? await P().loadData(k) : null; } catch (e) { return null; } };
   const parte = async (k) => {
     if (k === '@cifras') return L.cifrasSim(await leer('simulador'));
-    if (k === '@cartera') { const Pl = P(); if (!Pl || !Pl.empresas || !Pl.empresas.reales || !Pl.loadDataOf) return null; const out = [await leer('grupo')]; for (const e of (Pl.empresas.deCartera || Pl.empresas.reales)()) { let sim = null; try { sim = await Pl.loadDataOf('simulador', e.id); } catch (x) { sim = null; } out.push([e.id, e.nombre, L.cifrasSim(sim)]); } return out; }
+    if (k === '@cartera') { const Pl = P(); if (!Pl || !Pl.empresas || !Pl.empresas.reales || !Pl.loadDataOf) return null; const out = [await leer('grupo')]; for (const e of (Pl.empresas.deTrabajo || Pl.empresas.reales)()) { let sim = null; try { sim = await Pl.loadDataOf('simulador', e.id); } catch (x) { sim = null; } out.push([e.id, e.nombre, L.cifrasSim(sim)]); } return out; }
     return leer(k);
   };
   L.firma = async (mundo) => {

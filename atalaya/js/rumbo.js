@@ -20,7 +20,7 @@
   const puntuar = (l) => A.nota.puntuar(l);
 
   const MODS = [['etapa', 'Dónde está y adónde va'], ['matriz', 'Matriz de la empresa'], ['pasos', 'Qué hacer ahora'], ['cuentas', 'Lo que dicen las cuentas'], ['detalle', 'Detalle y método'], ['cartera', 'Todas las empresas']];
-  const varias = () => { const l = (P.empresas && P.empresas.deCartera && P.empresas.deCartera()) || []; return l.length > 1; };
+  const varias = () => { const l = (P.empresas && P.empresas.deTrabajo && P.empresas.deTrabajo()) || []; return l.length > 1; };
   const mods = () => MODS.filter(([k]) => k !== 'cartera' || varias());
   const esMod = (k) => mods().some((m) => m[0] === k);
   let mod = 'etapa', arch = null, D = null, deQuien = '', marcadas = new Set(), abierta = '', cartera = null, X = null, filaAb = '', todas = false;
@@ -140,7 +140,7 @@
     return `<section class="glass pad stack"><h1 class="tb-h1">Qué empresa <em>necesita atención antes</em></h1>${!l ? `<p style="margin:0">Se calcula con los datos guardados de cada empresa. Puede tardar unos segundos por empresa.</p><div class="row"><button class="btn solid" type="button" id="rbCart">Calcular todas</button></div>` : `<div class="rb-scroll"><table><thead><tr><th>Empresa</th><th>Etapa</th><th class="n">Autonomía</th><th class="n">Excelencia</th><th>Tendencia</th><th>Primer aviso de las cuentas</th><th>Siguiente paso</th></tr></thead><tbody>${l.map((x) => `<tr><td><button class="btn ghost small" type="button" data-emp="${esc(x.id)}">${esc(x.n)}</button></td><td>${esc(x.et)}</td><td class="n">${x.a == null ? '—' : n0(x.a)}</td><td class="n">${x.e == null ? '—' : n0(x.e)}</td><td>${esc(x.tend)}</td><td>${esc(x.av)}</td><td>${esc(x.paso)}</td></tr>`).join('')}</tbody></table></div>`}</section>`;
   };
   const calcularCartera = async (b) => {
-    const out = [], emps = P.empresas.deCartera();
+    const out = [], emps = P.empresas.deTrabajo();
     for (let i = 0; i < emps.length; i++) {
       const e = emps[i]; if (b) b.textContent = `Calculando ${i + 1} de ${emps.length}…`;
       try {

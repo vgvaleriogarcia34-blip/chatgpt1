@@ -315,7 +315,7 @@
        familia y si tiene liquidez, rentabilidad y crecimiento. La de cada mundo sigue sirviendo para saber dónde se trabaja */
     try {
       if (!A.notas) await C.script('js/notas.js'); if (!A.ecosistema || !A.ecosistema.puntosMapa) await C.script('js/ecosistema-core.js');
-      const conMapa = !(Pl && Pl.puede) || Pl.puede('mapa'), filial = ficha.rol === 'filial', soc = conMapa && !filial ? await leerSoc(id) : null, checks = await pideRumbo(null).catch(() => null);
+      const conMapa = !(Pl && Pl.puede) || Pl.puede('mapa'), filial = ficha.rol === 'filial' || !!ficha.grupo, soc = conMapa && !filial ? await leerSoc(id) : null, checks = await pideRumbo(null).catch(() => null);
       const ev = mundos.estrategia && !/ejemplo/.test(mundos.estrategia.motivo || '') && tieneAreas(mundos.estrategia.puntos) ? evalEst(mundos.estrategia.puntos).esenciales : null;
       r.notas = A.notas.construir({ mundos, checks: checks ? checks.checks : [], soc, puntosMapa: soc ? A.ecosistema.puntosMapa(soc) : null, mapa: !conMapa ? 'fuera' : filial ? 'cabecera' : '', esenciales: ev, puntuar });
       r.global = r.notas.global; r.motivo = r.notas.motivo;

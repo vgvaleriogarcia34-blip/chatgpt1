@@ -231,18 +231,22 @@ export function planificarReparto(estado, lote, op = {}) {
   validarReparto(lote);
   const usar = new Set(op.usar || []), crear = new Set(op.crear || []), fecha = op.fecha || new Date().toISOString(), filas = [], escribir = {}, reg = clon(estado.registro), cab = reg.find((e) => e.id === op.cabecera);
   if (!cab) throw Object.assign(new Error('Esa empresa no está en la cuenta.'), { code: 404 });
-  if (cab.rol === 'cliente') throw Object.assign(new Error('La cabecera del grupo no puede ser una empresa cliente.'), { code: 400 });
+  // En Consultora el grupo es un cliente: su ficha hace de cabecera y sus sociedades cuelgan de ella («grupo»). Nunca se mira fuera
+  const cli = !!op.cliente;
+  if (!cli && (cab.rol === 'cliente' || cab.grupo)) throw Object.assign(new Error('La cabecera del grupo no puede ser una empresa cliente.'), { code: 400 });
+  if (cli && (cab.id === 'principal' || cab.grupo)) throw Object.assign(new Error(cab.grupo ? 'Elija el cliente, no una de sus sociedades.' : 'Su propia empresa no es un cliente: elija el cliente al que pertenece el reparto.'), { code: 400 });
+  const suya = (x) => (cli ? x.grupo === cab.id : x.rol !== 'cliente' && !x.grupo);
   const fila = (emp, que, id, nombre, est, det) => filas.push({ id: `${emp}/${que}/${id}`, empresa: emp, que, nombre, estado: est, detalle: det || '' });
   const deSoc = {}, altas = [], cif = (t) => String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   const real = (e) => { if (!e.datosReales) Object.assign(e, { datosReales: true, datosRealesDesde: fecha.slice(0, 10), datosRealesTs: fecha, datosRealesOrigen: 'importacion' }); };
   for (const s of lote.sociedades) {
-    let e = s.id === lote.matriz ? cab : reg.find((x) => x !== cab && x.rol !== 'cliente' && !x.modelo && (x.mapaSoc === s.id || (!x.mapaSoc && ((cif(s.cif) && cif(x.cif) === cif(s.cif)) || nrmSoc(x.nombre) === nrmSoc(s.nombre) || nrmSoc(x.nombre) === nrmSoc(s.corto)))));
+    let e = s.id === lote.matriz ? cab : reg.find((x) => x !== cab && suya(x) && !x.modelo && (x.mapaSoc === s.id || (!x.mapaSoc && ((cif(s.cif) && cif(x.cif) === cif(s.cif)) || nrmSoc(x.nombre) === nrmSoc(s.nombre) || nrmSoc(x.nombre) === nrmSoc(s.corto)))));
     if (!e) {
       if (!s.datos && !crear.has(s.id)) continue;
       let id = 's-' + s.id.toLowerCase().replace(/[^a-z0-9-]/g, '-').slice(0, 36); while (reg.some((x) => x.id === id)) id = id.slice(0, 37) + 'x';
-      e = { id, nombre: s.nombre, sociedadNombre: s.corto, cif: s.cif || '', rol: 'filial', participacion: s.participacion, mapaSoc: s.id, sector: lote.sector, alta: fecha }; reg.push(e); altas.push({ id, nombre: s.nombre });
+      e = { id, nombre: s.nombre, sociedadNombre: s.corto, cif: s.cif || '', rol: 'filial', participacion: s.participacion, mapaSoc: s.id, sector: lote.sector, alta: fecha }; if (cli) e.grupo = cab.id; reg.push(e); altas.push({ id, nombre: s.nombre });
     }
-    if (!e.mapaSoc) e.mapaSoc = s.id; if (!e.sociedadNombre) e.sociedadNombre = s.corto; if (!e.sector) e.sector = lote.sector; if (e === cab && e.rol !== 'holding') e.rol = 'holding';
+    if (!e.mapaSoc) e.mapaSoc = s.id; if (!e.sociedadNombre) e.sociedadNombre = s.corto; if (!e.sector) e.sector = lote.sector; if (e === cab && !cli && e.rol !== 'holding') e.rol = 'holding';
     if (lote.empresas[s.id] || e === cab || altas.some((a) => a.id === e.id)) real(e);
     deSoc[s.id] = e.id;
   }
@@ -272,6 +276,14 @@ export function planificarReparto(estado, lote, op = {}) {
       else if (libre || usar.has(id)) { const ej = !v || !v.empresa || (v.ejemplo !== false && !v.sinDatos); escribir[claveDato('simulador', emp)] = ej ? clon(D.simulador) : Object.assign(v, clon({ empresa: D.simulador.empresa, historico: D.simulador.historico, dados: D.simulador.dados || {}, ejemplo: false, sinDatos: D.simulador.sinDatos })); fila(emp, 'simulador', 'cuentas', n, libre ? 'nuevo' : 'sustituye'); }
       else fila(emp, 'simulador', 'cuentas', n, 'conflicto', `ventas: ${Math.round(+v.empresa.ventas)} → ${D.simulador.empresa.ventas}`);
     }
+  }
+  /* Los mismos proyectos cargados antes sin sociedad (desde la carpeta, todos en la cabecera) saldrían dos veces en el grupo:
+     se quitan de la cabecera solo los que no tienen referencia y llegan ahora, con el mismo nombre, a otra sociedad */
+  {
+    const v = leer('estrategia', cab.id), L = v && v.comercial && v.comercial.ejemplo !== true ? v.comercial.productos || [] : [], van = {};
+    for (const [s, D] of Object.entries(lote.empresas)) if (deSoc[s] && deSoc[s] !== cab.id) ((D.comercial && D.comercial.productos) || []).forEach((p) => { if (nrm(p.nombre)) van[nrm(p.nombre)] = deSoc[s]; });
+    const rep = L.filter((p) => p && vacio(p.ref) && van[nrm(p.nombre)]);
+    if (rep.length) { rep.forEach((p) => fila(cab.id, 'repetidos', nrm(p.nombre), p.nombre, 'mueve', `estaba en la cabecera y pasa a ${(reg.find((e) => e.id === van[nrm(p.nombre)]) || {}).nombre}`)); v.comercial.productos = L.filter((p) => !rep.includes(p)); escribir[claveDato('estrategia', cab.id)] = v; }
   }
   if (lote.equipo) {
     const E = clon(lote.equipo), emp = cab.id, v = Object.assign({ v: 1, personas: [], puestos: [], equipos: [] }, leer('personas', emp) || {});
@@ -305,7 +317,7 @@ export function planificarReparto(estado, lote, op = {}) {
   Object.keys(escribir).forEach((k) => { if (huella(escribir[k]) === huella(estado.dato(k))) delete escribir[k]; });
   const cambiaReg = huella(reg) !== huella(estado.registro), cuenta = (e) => filas.filter((f) => f.estado === e).length;
   return { filas, escribir, registro: cambiaReg ? reg : null, altas, enlaces: deSoc, sinDatos: lote.sociedades.filter((s) => !deSoc[s.id]).map((s) => ({ id: s.id, nombre: s.nombre })),
-    resumen: { nuevo: cuenta('nuevo'), completa: cuenta('completa'), igual: cuenta('igual'), conflicto: cuenta('conflicto'), sustituye: cuenta('sustituye'), altas: altas.length },
+    resumen: { nuevo: cuenta('nuevo'), completa: cuenta('completa'), igual: cuenta('igual'), conflicto: cuenta('conflicto'), sustituye: cuenta('sustituye'), mueve: cuenta('mueve'), altas: altas.length },
     cuadre: cuadrar(lote, deSoc, (k) => (k in escribir ? escribir[k] : estado.dato(k))), revisar: lote.revisar || [], omitido: lote.omitido || [] };
 }
 /* Cuadre: lo que quedará en cada sociedad frente al origen, y lo que enseñará la vista de grupo (su misma unión): la suma

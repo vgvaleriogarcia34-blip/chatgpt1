@@ -48,6 +48,8 @@ suite "Reparto por los mundos y vista de grupo (conversión, unión, vuelta a ca
 suite "Navegador: reparto y vista de grupo (Grupo o Sociedad en cada pestaña, consolidado, equipo, lo que no se suma, 390 px)" node pruebas/navegador/vista-grupo.mjs
 suite "Navegador: humo de todos los mundos y navegación" node pruebas/navegador/humo.mjs
 suite "Navegador: sin confusión (inmuebles que no son personas, limpiar y deshacer, sin documento no hay 0, cartera sin la empresa del consultor, 390 px)" node pruebas/navegador/sin-confusion.mjs
+suite "Un cliente que es un grupo (un cliente en el plan, cuota de IA común, datos por grupo, reparto en Consultora)" node --test pruebas/grupo-cliente.test.mjs
+suite "Navegador: cliente con varias sociedades (alta desde el mapa, selector, grupo sin mezclar clientes, cartera, borrar, 390 px)" node pruebas/navegador/grupo-cliente.mjs
 suite "Navegador: Mapa societario de principio a fin" node pruebas/navegador/mapa.mjs
 suite "Navegador: página del Mapa societario" node pruebas/navegador/portada.mjs
 suite "Navegador: planes (Mapa societario suelto, cartera con mapa por cliente, Grupos con grupo y cartera, demostración)" node pruebas/navegador/planes.mjs

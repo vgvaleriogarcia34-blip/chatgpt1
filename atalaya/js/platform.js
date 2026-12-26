@@ -52,6 +52,9 @@
   const r2 = (x) => Math.round(x * 100) / 100;
   /* Lo que cuenta para el límite y el tramo de un plan, a partir del total de empresas reales de la cuenta (sin la empresa
      modelo): en Consultora, solo las empresas cliente (la principal, la del propio consultor, no cuenta); en los demás, todas */
+  // Sociedades de un cliente («grupo» = id de su ficha): el grupo entero es un cliente. Como esSociedadDe en server/server.mjs
+  P.esSociedadDe = (e, lista) => !!(e && e.grupo && e.id !== 'principal' && (lista || []).some((p) => p && p.id === e.grupo && p.id !== 'principal' && p.id !== e.id && !p.grupo && !p.modelo));
+  P.sueltas = (lista) => (lista || []).filter((e) => e && !e.modelo && !P.esSociedadDe(e, lista));
   P.nCuenta = (plan, total) => { total = Math.max(0, +total || 0); return PLANES[plan] && PLANES[plan].clientes ? Math.max(0, total - 1) : total; };
   P.tramoDe = (plan, n) => { const p = PLANES[plan]; return p && p.tramos ? p.tramos.find((x) => (n || 1) <= x.hasta) || p.tramos[p.tramos.length - 1] : null; };
   /* Número con el que se calcula la cuota de una cuenta. En Consultora con el acceso pagado manda el tramo facturado (u.tramo):
@@ -261,7 +264,7 @@
     const fp = LS.get('atalaya.fichaPendiente');
     if (fp && u && fp.cuenta === u.id) { try { await P.fichaInicial(fp); LS.del('atalaya.fichaPendiente'); } catch (e) { /* se completa en la ficha */ } }
     // Sin haber podido leer las sociedades (un corte de red) no se sale de la vista de grupo: se dice y se vuelve a intentar
-    if (enGrupo()) { if (REG_SIN_LEER) { A.vistaGrupo.sinLeer(); return false; } if (!A.vistaGrupo.disponible()) { ponerAct('principal'); location.reload(); return false; } if (!(await A.vistaGrupo.entrar())) return false; }
+    if (enGrupo()) { if (REG_SIN_LEER) { A.vistaGrupo.sinLeer(); return false; } if (!A.vistaGrupo.disponible()) { ponerAct(P.empresas.lista().some((e) => e.id === A.vistaGrupo.clienteDe()) ? A.vistaGrupo.clienteDe() : 'principal'); location.reload(); return false; } if (!(await A.vistaGrupo.entrar())) return false; }
     prepararMapa();
     P.esperarPago();
     // Entrada por una página de producto (acceso.html?destino=mapa): tras el alta o el pago se llega a ese mundo
@@ -298,7 +301,7 @@
   P.empresaId = () => actTab;
   P.ponerEmpresa = ponerAct;
   // Vista de grupo (js/vista-grupo.js): empresa virtual que junta las sociedades; aquí solo se le pasa lo que se lee y se guarda
-  const enGrupo = () => !!(A.vistaGrupo && actTab === A.vistaGrupo.ID);
+  const enGrupo = () => !!(A.vistaGrupo && A.vistaGrupo.esVista(actTab));
   P.planGrupo = (u) => { u = u || P.user; return !!(u && PLANES[u.plan] && PLANES[u.plan].grupo); };
   /* ---------- Empresa modelo ----------
      Valdenorte (js/modelo/datos.js): una empresa ficticia completa que vive solo en este navegador. No se guarda en el
@@ -409,7 +412,7 @@
     }
   };
   P.k = (base, id) => { id = id || P.empresaId(); return id === 'principal' ? base : base + '@' + id; };
-  const dk = (key, id) => { id = id || P.empresaId(); return SCOPED.includes(key) && id !== 'principal' ? key + '--' + id : key; };
+  const dk = (key, id) => { if (key === 'grupo') return id && id !== 'principal' ? 'grupo--' + id : key; id = id || P.empresaId(); return SCOPED.includes(key) && id !== 'principal' ? key + '--' + id : key; };
   P.limiteEmpresas = (u) => { u = u || P.user; const p = PLANES[(u && u.plan) || 'profesional'] || PLANES.profesional; return p.empresas; };
   /* Cuenta con datos reales: se activa al empezar una empresa por la auditoría (al subir sus transcripciones).
      Desde entonces ningún mundo usa los datos de ejemplo: los que no tienen datos subidos se quedan a cero y los piden. */
@@ -458,7 +461,7 @@
       // Un paseo virtual terminado o abandonado: se vuelve a la empresa y a la configuración de antes
       if (!REG_SIN_LEER && vueltaPendiente()) P.modelo.vuelta.restaurar();
       // Si el navegador recuerda una empresa que no es de esta cuenta, se vuelve a la principal
-      if (!REG_SIN_LEER && !(enGrupo() && (!P.user || A.vistaGrupo.disponible())) && !REG.lista.some((e) => e.id === P.empresaId())) { ponerAct('principal'); location.reload(); return REG; }
+      if (!REG_SIN_LEER && !(enGrupo() && (!P.user || A.vistaGrupo.disponible())) && !REG.lista.some((e) => e.id === P.empresaId())) { const c = enGrupo() && A.vistaGrupo.clienteDe(); ponerAct(c && REG.lista.some((e) => e.id === c) ? c : 'principal'); location.reload(); return REG; }
       const av = ssGet('atalaya.aviso'); if (av) { try { sessionStorage.removeItem('atalaya.aviso'); } catch (x) { /* sin almacenamiento */ } P.toast(av, 6000); }
       return REG;
     },
@@ -466,24 +469,44 @@
     // Las empresas de verdad (sin la empresa modelo): cuentan para el límite del plan
     reales: () => (REG ? REG.lista.filter((e) => !e.modelo) : []),
     // Las de la cartera: en Consultora, las empresas cliente. La del propio consultor no es un cliente y va aparte
-    deCartera: () => { const l = P.empresas.reales(), pl = P.user && PLANES[P.user.plan]; return pl && pl.clientes ? l.filter((e) => e.id !== 'principal') : l; },
+    deCartera: () => { const l = P.empresas.reales(), pl = P.user && PLANES[P.user.plan]; return pl && pl.clientes ? l.filter((e) => e.id !== 'principal' && !P.esSociedadDe(e, l)) : l; },
+    // Donde se mira empresa a empresa: los clientes y, si uno es un grupo, cada una de sus sociedades con el nombre del grupo delante
+    deTrabajo: () => P.empresas.deCartera().flatMap((e) => { const h = P.empresas.delCliente(e.id); return h.length ? [Object.assign({}, e, { nombre: `${e.nombre} · ${e.sociedadNombre || 'común'}` })].concat(h.map((x) => Object.assign({}, x, { nombre: `${e.nombre} · ${x.sociedadNombre || x.nombre}` }))) : [e]; }),
+    // Las sociedades de un cliente, sin su ficha (que es la cabecera)
+    delCliente: (id) => { const l = P.empresas.reales(); return l.filter((e) => e.grupo === id && P.esSociedadDe(e, l)); },
     propia: () => { const pl = P.user && PLANES[P.user.plan]; return pl && pl.clientes ? P.empresas.reales().find((e) => e.id === 'principal') || null : null; },
     // Las que cuentan para el límite y el tramo del plan (en Consultora, sin la principal)
-    cuentan: (plan) => P.nCuenta(plan || (P.user && P.user.plan) || 'profesional', P.empresas.reales().length),
+    cuentan: (plan) => P.nCuenta(plan || (P.user && P.user.plan) || 'profesional', P.sueltas(P.empresas.reales()).length),
     activa: () => (REG && enGrupo() ? A.vistaGrupo.ficha() : REG ? REG.lista.find((e) => e.id === P.empresaId()) || REG.lista[0] : null),
     // En el servidor el alta de empresas se comprueba: si el plan no lo permite, el error llega aquí
     async guardar() { await P.ready; if (REG_SIN_LEER) throw new Error('No se ha podido leer la lista de empresas de su cuenta: vuelva a cargar la página antes de cambiarla.'); const out = Object.assign({}, REG, { lista: REG.lista.filter((e) => !e.modelo) }); if (P.mode === 'server') { await api('/data/empresas', { method: 'PUT', body: JSON.stringify(out) }); return; } await P.saveData('empresas', out); },
     async crear(d) {
       await P.empresas.cargar();
       const lim = P.limiteEmpresas();
-      if (P.empresas.cuentan() >= lim) throw new Error(lim === 1 ? 'Su plan incluye una empresa. Para trabajar con varias, pase a Consultora (empresas cliente) o a Grupos (sociedades de un grupo).' : `Su plan incluye hasta ${lim} ${PLANES[P.user.plan] && PLANES[P.user.plan].clientes ? 'empresas cliente (su propia empresa no cuenta)' : 'empresas'}.`);
+      const cabG = d.grupo && REG.lista.find((x) => x.id === d.grupo && x.id !== 'principal' && !x.grupo && !x.modelo); if (d.grupo && !cabG) throw new Error('Ese cliente no está en su cuenta.');
+      if (!cabG && P.empresas.cuentan() >= lim) throw new Error(lim === 1 ? 'Su plan incluye una empresa. Para trabajar con varias, pase a Consultora (empresas cliente) o a Grupos (sociedades de un grupo).' : `Su plan incluye hasta ${lim} ${PLANES[P.user.plan] && PLANES[P.user.plan].clientes ? 'empresas cliente (su propia empresa no cuenta)' : 'empresas'}.`);
       // Consultora: si esta empresa hace pasar a un tramo superior, se avisa antes de crearla
-      if (!d.sinAvisoTramo && !(await P.avisoTramo())) throw Object.assign(new Error('No se ha creado la empresa.'), { cancelado: true });
+      if (!cabG && !d.sinAvisoTramo && !(await P.avisoTramo())) throw Object.assign(new Error('No se ha creado la empresa.'), { cancelado: true });
       d = Object.assign({}, d); delete d.sinAvisoTramo;
       const e = Object.assign({}, d, { id: 'e' + Date.now().toString(36).slice(-6) + Math.random().toString(36).slice(2, 4), nombre: (d.nombre || '').trim() || 'Nueva empresa', rol: d.rol || (P.user && PLANES[P.user.plan] && PLANES[P.user.plan].grupo ? 'filial' : 'cliente'), participacion: d.participacion != null && d.participacion !== '' ? +d.participacion : 100, alta: new Date().toISOString() });
       REG.lista.push(e);
       try { await P.empresas.guardar(); } catch (x) { REG.lista = REG.lista.filter((y) => y.id !== e.id); throw x; }
       return e;
+    },
+    /* Un cliente con sus sociedades: cambia su ficha (la cabecera) y da de alta o trae las que falten, en un solo guardado.
+       alta: [{ nombre, sociedadNombre, cif, mapaSoc, participacion (null = sin dato), de: id de un cliente que pasa al grupo }] */
+    async guardarGrupo(id, ficha, alta, partes) {
+      await P.empresas.cargar(); const antes = JSON.stringify(REG.lista), c = REG.lista.find((x) => x.id === id && x.id !== 'principal' && !x.grupo && !x.modelo); if (!c) throw new Error('Ese cliente no está en su cuenta.');
+      Object.assign(c, ficha); const ahora = new Date().toISOString(), sec = c.sector || '';
+      Object.entries(partes || {}).forEach(([k, v]) => { const e = REG.lista.find((x) => x.id === k && x.grupo === id); if (e) e.participacion = v; });
+      const M = REG.lista.findIndex((e) => e.modelo), nuevas = [];
+      (alta || []).forEach((s, i) => {
+        if (s.de) { const e = REG.lista.find((x) => x.id === s.de && x.id !== 'principal' && !REG.lista.some((y) => y.grupo === x.id)); if (e) Object.assign(e, { grupo: id, rol: 'filial', participacion: s.participacion }); return; }
+        nuevas.push({ id: 'e' + (Date.now() + i).toString(36).slice(-6) + Math.random().toString(36).slice(2, 5), nombre: s.nombre, sociedadNombre: s.sociedadNombre || '', cif: s.cif || '', rol: 'filial', grupo: id, participacion: s.participacion == null ? null : s.participacion, mapaSoc: s.mapaSoc || '', sector: sec, alta: ahora, datosReales: true, datosRealesDesde: ahora.slice(0, 10), datosRealesTs: ahora, datosRealesOrigen: 'grupo' });
+      });
+      REG.lista.splice(M < 0 ? REG.lista.length : M, 0, ...nuevas);
+      try { await P.empresas.guardar(); } catch (e) { REG.lista = JSON.parse(antes); throw e; }
+      return nuevas;
     },
     async editar(id, cambios) {
       await P.empresas.cargar(); const e = REG.lista.find((x) => x.id === id); if (!e) return;
@@ -494,11 +517,15 @@
       await P.empresas.cargar();
       if (id === 'principal') throw new Error('La empresa principal no se puede borrar.');
       if (id === MID) throw new Error('La empresa modelo no se borra: desde su ficha se desconecta de los mundos o se restablece.');
-      REG.lista = REG.lista.filter((x) => x.id !== id); await P.empresas.guardar();
-      // El mapa societario de la empresa (documentos aparte, js/mapa/plataforma.js)
-      if (P.mode === 'server') { try { await api('/mapa/' + encodeURIComponent(id), { method: 'DELETE', body: '{}' }); } catch (e) { /* se limpia la próxima vez */ } }
-      for (const k of SCOPED) { await P.saveData(k + '--' + id, null); LS.del(P.k({ simulador: 'atalaya.v1', estrategia: 'atalaya.estrategia.v1', personas: 'atalaya.personas.v1', consultor: 'atalaya.consultor.v1', agenda: 'atalaya.agenda.v1', nota: 'atalaya.nota.v1', libro: 'atalaya.libro.v1', intervencion: 'atalaya.intervencion.v1' }[k], id)); }
-      if (P.empresaId() === id) ponerAct('principal');
+      // Un cliente se borra con sus sociedades: primero el registro, de una vez, y después los datos de cada una
+      const ids = [id].concat(P.empresas.delCliente(id).map((e) => e.id));
+      REG.lista = REG.lista.filter((x) => !ids.includes(x.id)); await P.empresas.guardar();
+      await Promise.all(ids.map(async (x) => {
+        // El mapa societario de la empresa (documentos aparte, js/mapa/plataforma.js)
+        if (P.mode === 'server') { try { await api('/mapa/' + encodeURIComponent(x), { method: 'DELETE', body: '{}' }); } catch (e) { /* se limpia la próxima vez */ } }
+        for (const k of SCOPED.concat('grupo')) { await P.saveDataOf(k, x, null); if (MBASE[k]) LS.del(P.k(MBASE[k], x)); }
+      }));
+      if (ids.includes(P.empresaId()) || (A.vistaGrupo && P.empresaId() === A.vistaGrupo.PRE + id)) ponerAct('principal');
     },
     cambiar(id) { ponerAct(id); location.reload(); }
   };
@@ -507,7 +534,7 @@
   P.tramoAlCrear = (u) => {
     u = u || P.user; const pl = u && PLANES[u.plan];
     if (!pl || !pl.clientes || !pl.tramos || u.cuotaPactada > 0) return null;
-    const total = P.empresas.reales().length, n = P.nCuenta(u.plan, total), ahora = P.tramoDe(u.plan, P.nPrecio(u, total)), luego = P.tramoDe(u.plan, n + 1);
+    const total = P.sueltas(P.empresas.reales()).length, n = P.nCuenta(u.plan, total), ahora = P.tramoDe(u.plan, P.nPrecio(u, total)), luego = P.tramoDe(u.plan, n + 1);
     if (n + 1 > pl.empresas || luego.hasta <= ahora.hasta) return null;
     return { ahora, luego, n: n + 1, precio: P.precio(u.plan, u.periodo, n + 1), pagado: !!u.pagado };
   };
@@ -515,6 +542,7 @@
      Se lee de la cuenta tal como llegó al abrir la página. */
   P.iaEmpresa = (id, u) => {
     if (A.vistaGrupo) id = A.vistaGrupo.real(id);
+    { const l = P.empresas.reales(), e = l.find((x) => x.id === id); if (P.esSociedadDe(e, l)) id = e.grupo; } // la cuota es del cliente entero
     u = u || P.user; if (!u || !u.iaEmpresaLimite) return null;
     const x = (u.usoIAEmpresa || {})[id || 'principal'] || {}, m = x[new Date().toISOString().slice(0, 7)] || {};
     return { n: m.n || 0, lim: u.iaEmpresaLimite.mes };
@@ -732,7 +760,7 @@
   /* Datos de otra empresa de la cuenta (grupo empresarial) */
   P.loadDataOf = async function (key, id, op) {
     await P.ready;
-    if (A.vistaGrupo && (id || P.empresaId()) === A.vistaGrupo.ID && SCOPED.includes(key)) return A.vistaGrupo.leer(key);
+    if (A.vistaGrupo && A.vistaGrupo.esVista(id || P.empresaId()) && SCOPED.includes(key)) return A.vistaGrupo.leer(key, id || P.empresaId());
     if ((id || P.empresaId()) === MID && SCOPED.includes(key)) return P.modelo.leer(key);
     const k = dk(key, id);
     if (P.mode === 'server') { const pd = leerPend(k); if (pd) return pd.v; try { const r = await api('/data/' + encodeURIComponent(k)); return r && r.data; } catch (e) { if (op && op.estricto) throw e; return null; } }
@@ -744,7 +772,7 @@
   P.saveDataOf = async function (key, id, obj) {
     await P.ready;
     id = id || P.empresaId();
-    if (A.vistaGrupo && id === A.vistaGrupo.ID && SCOPED.includes(key)) return A.vistaGrupo.guardar(key, obj);
+    if (A.vistaGrupo && A.vistaGrupo.esVista(id) && SCOPED.includes(key)) return A.vistaGrupo.guardar(key, obj, id);
     if (id === MID && SCOPED.includes(key)) { P.modelo.guardar(key, obj); return; }
     const k = dk(key, id);
     if (P.mode === 'server') {
@@ -886,7 +914,7 @@
      Importar nunca sustituye nada sin avisar: se enseña un resumen y, si la cuenta ya tiene datos, solo se ofrece
      «Reemplazar todo» con una confirmación expresa. */
   const COPIA = 'atalaya-copia';
-  const RE_CLAVE = /^(?:(empresas|grupo)|(simulador|estrategia|personas|consultor|agenda|nota|libro|intervencion)(?:--([a-z0-9_-]{1,40}))?)$/i;
+  const RE_CLAVE = /^(?:(empresas)|(grupo|simulador|estrategia|personas|consultor|agenda|nota|libro|intervencion)(?:--([a-z0-9_-]{1,40}))?)$/i;
   // Datos que el servidor solo guarda en algunos planes (como CLAVES en server/server.mjs)
   const FUNCION_DE = { estrategia: 'estrategia', personas: 'personas', intervencion: 'intervencion', consultor: 'consultor', grupo: 'varias' };
   const NOMBRE_DATO = { empresas: 'registro de empresas', grupo: 'grupo empresarial', simulador: 'simulador de inversión', estrategia: 'sistema estratégico', personas: 'personas y equipos', consultor: 'cuaderno del consultor', agenda: 'mesa de trabajo', nota: 'nota de la empresa', libro: 'libro corporativo', intervencion: 'auditoría integral' };
@@ -901,7 +929,7 @@
     if (!LS.set(`atalaya.data.${s.id}.${k}`, v)) throw new Error('No queda sitio en este navegador.');
   }
   const idsDe = (emp) => { const l = emp && Array.isArray(emp.lista) ? emp.lista.filter((e) => e && e.id && !e.modelo) : []; return l.length ? l.map((e) => e.id) : ['principal']; };
-  const clavesDe = (ids) => ['empresas', 'grupo'].concat(...ids.map((id) => SCOPED.map((k) => (id === 'principal' ? k : k + '--' + id))));
+  const clavesDe = (ids) => ['empresas', 'grupo'].concat(...ids.map((id) => SCOPED.concat(id === 'principal' ? [] : 'grupo').map((k) => (id === 'principal' ? k : k + '--' + id))));
   /* Lee todo lo de la cuenta (sin pasar por la empresa activa ni por la empresa modelo) */
   P.leerCuenta = async function () {
     await P.ready;
@@ -952,7 +980,7 @@
       escribir[k] = c.datos[k];
     });
     if (otras.length) avisos.push(`Se ignoran ${otras.length} datos que esta versión no reconoce.`);
-    const reales = emp && Array.isArray(emp.lista) ? emp.lista.filter((e) => e && !e.modelo) : [], lim = P.limiteEmpresas(), nCop = P.nCuenta(P.user && P.user.plan, reales.length);
+    const reales = emp && Array.isArray(emp.lista) ? emp.lista.filter((e) => e && !e.modelo) : [], lim = P.limiteEmpresas(), nCop = P.nCuenta(P.user && P.user.plan, P.sueltas(reales).length);
     if (nCop > lim) errores.push(`La copia tiene ${nCop} ${PLANES[P.user.plan] && PLANES[P.user.plan].clientes ? 'empresas cliente' : 'empresas'} y su plan admite ${lim}. Cambie antes de plan (menú de la cuenta · Mi plan) y vuelva a importarla.`);
     if (emp && Array.isArray(emp.lista)) escribir.empresas = Object.assign({}, emp, { lista: reales });
     const resumen = { fecha: c.fecha || '', email: (c.cuenta && c.cuenta.email) || '', plan: (c.cuenta && c.cuenta.plan) || '', version: c.appVersion || '', empresas: reales.map((e) => e.nombre || e.id), claves: Object.keys(escribir).length };
@@ -1216,7 +1244,7 @@
     back.addEventListener('click', (ev) => { if (ev.target === back) close(); });
     back.querySelector('.ef-x').onclick = close;
     document.body.appendChild(back);
-    P.pintarPago(back.querySelector('[data-host]'), u, { empresas: P.empresas.reales().length || 1, onCambio: () => location.reload() });
+    P.pintarPago(back.querySelector('[data-host]'), u, { empresas: P.sueltas(P.empresas.reales()).length || 1, onCambio: () => location.reload() });
   };
 
   /* ---------- Primer acceso de una cuenta nueva ----------
@@ -1500,7 +1528,7 @@
     if (!PLANES[plan]) throw new Error('Plan no válido');
     await P.empresas.cargar();
     // Cuentan solo las empresas reales (la principal incluida); la empresa modelo no ocupa plaza del plan
-    const n = P.nCuenta(plan, P.empresas.reales().length), lim = PLANES[plan].empresas;
+    const n = P.nCuenta(plan, P.sueltas(P.empresas.reales()).length), lim = PLANES[plan].empresas;
     if (n > lim) throw new Error(`Tiene ${n} ${PLANES[plan].clientes ? 'empresas cliente' : 'empresas'} dadas de alta y ${PLANES[plan].nombre} admite ${lim}. Borre antes las que no necesite (desde el mapa de empresas) y vuelva a intentarlo.`);
     const antes = P.user && P.user.plan;
     let u;
@@ -1557,7 +1585,7 @@
     const u = P.user; if (!u) return;
     if (u.demo) { P.toast(`La cuenta de demostración no cambia de plan.${DEMO_VISTAS.includes(u.plan) ? ' Desde el menú de la cuenta puede enseñarla como Consultora, como Grupos o como Mapa societario.' : ''}`, 7000); return; }
     const acc = P.accessOf(u); let periodo = u.periodo || 'mensual';
-    const n = P.empresas.reales().length || 1; // sin la empresa modelo: ni ocupa plaza ni cambia el tramo (en Consultora tampoco la principal: P.nCuenta)
+    const n = P.sueltas(P.empresas.reales()).length || 1; // sin la empresa modelo ni las sociedades de cada cliente: ni ocupa plaza ni cambia el tramo (en Consultora tampoco la principal: P.nCuenta)
     const back = document.createElement('div'); back.className = 'ef-back';
     const draw = () => {
       back.innerHTML = `<div class="ef-card pl-card glass" role="dialog" aria-modal="true" aria-label="Mi plan">
@@ -1609,6 +1637,11 @@
   const escH = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const PAL = ['#c9f24d', '#3987e5', '#199e70', '#d55181', '#d95926', '#9b7bff'];
   const sectores = () => ((window.Atalaya || {}).SECTORS) || null;
+  /* Sociedades de un cliente (js/sociedades-cliente.js, que se carga al pulsarlo). Al guardar se entra en la vista del grupo */
+  P.sociedadesCliente = async (id) => {
+    try { if (!A.sociedadesCliente) await new Promise((ok, ko) => { const s = document.createElement('script'); s.src = 'js/sociedades-cliente.js'; s.onload = ok; s.onerror = ko; document.head.appendChild(s); }); } catch (e) { P.toast('No se ha podido abrir. Compruebe la conexión.', 6000); return false; }
+    const r = await A.sociedadesCliente.abrir(id); if (r) { ponerAct(A.vistaGrupo.vistaDe(id)); location.reload(); } return r;
+  };
   P.fichaCompleta = (e) => {
     const k = ['forma', 'cif', 'constitucion', 'sector', 'actividad', 'provincia', 'plantilla'];
     const ok = k.filter((x) => e[x] != null && e[x] !== '').length + (e.socios && e.socios.length ? 1 : 0) + (e.nombre && e.nombre !== 'Mi empresa' && e.nombre !== 'Nueva empresa' ? 1 : 0);
@@ -1628,7 +1661,7 @@
       const socioRow = (s) => `<div class="ef-socio"><input class="input" data-sn placeholder="Nombre del socio o sociedad" value="${escH(s.nombre)}"><input class="input" data-sp type="number" min="0" max="100" step="0.01" value="${s.pct != null ? escH(s.pct) : ''}" placeholder="%"><button type="button" class="icon-btn" data-sdel aria-label="Quitar socio">×</button></div>`;
       back.innerHTML = `<form class="ef-card glass" role="dialog" aria-modal="true" aria-label="Ficha de la empresa">
         <button type="button" class="icon-btn ef-x" aria-label="Cerrar">×</button>
-        <div class="eyebrow">${opts.nuevo ? (grupo && d.rol !== 'cliente' ? 'Nueva sociedad' : grupo ? 'Nueva empresa cliente' : 'Nueva empresa') : 'Ficha de la empresa'}</div>
+        <div class="eyebrow">${opts.nuevo ? (grupo && d.rol !== 'cliente' ? 'Nueva sociedad' : grupo ? 'Nueva empresa cliente' : 'Nueva empresa') : d.grupo ? 'Ficha de la sociedad · ' + escH((lista.find((x) => x.id === d.grupo) || {}).nombre || '') : 'Ficha de la empresa'}</div>
         ${(() => { const ia = !opts.nuevo && e && P.iaEmpresa(e.id); return ia ? `<p class="small muted" style="margin:0">IA este mes: ${ia.n} de ${ia.lim} consultas de esta empresa${ia.n >= ia.lim * 0.8 ? ' · <b style="color:var(--warn)">cerca del límite</b>' : ''}. Se renueva el día 1.</p>` : ''; })()}
         <label class="ef-name"><span>Nombre o razón social</span><input name="nombre" ${opts.nuevo ? 'required' : ''} value="${escH(d.nombre === 'Mi empresa' ? '' : d.nombre)}" placeholder="Por ejemplo: Transportes Ruiz, S.L."></label>
         <div class="ef-grid">
@@ -1642,7 +1675,8 @@
           <label><span>ID de empresa en HubSpot <small class="muted">(opcional)</small></span><input class="input" name="hubspotId" inputmode="numeric" value="${escH(d.hubspotId)}" placeholder="Por ejemplo: 18273645" title="El número de la ficha de empresa en HubSpot (aparece en su dirección). Sirve para que las reuniones del asistente lleguen a la mesa de esta empresa."><small class="muted">Número de la ficha en HubSpot. Sirve para que las reuniones del asistente lleguen a esta empresa.</small></label>
           ${d.rol === 'cliente' ? `<label class="ef-wide"><span>Persona de contacto</span><input class="input" name="contacto" value="${escH(d.contacto)}" placeholder="Nombre, cargo y teléfono"></label>` : ''}
         </div>
-        ${grupo ? `<h4>En el grupo</h4><div class="ef-grid">
+        ${!opts.nuevo && e && e.id !== 'principal' && !d.grupo && plan.clientes ? `<p class="small" style="margin:0">${P.empresas.delCliente(e.id).length ? `Es un grupo con ${P.empresas.delCliente(e.id).length} sociedades además de la cabecera.` : '¿Es una familia o un grupo con varias sociedades?'} <button type="button" class="btn ghost small" data-socs>Sociedades del grupo</button></p>` : ''}
+        ${grupo && !d.grupo ? `<h4>En el grupo</h4><div class="ef-grid">
           <label><span>Papel</span><select class="input" name="rol"><option value="holding" ${d.rol === 'holding' ? 'selected' : ''}>Holding · sociedad dominante</option><option value="filial" ${d.rol !== 'holding' && d.rol !== 'cliente' ? 'selected' : ''}>Filial o participada</option>${e && e.id === 'principal' ? '' : `<option value="cliente" ${d.rol === 'cliente' ? 'selected' : ''}>Empresa cliente · fuera del grupo, en la cartera</option>`}</select></label>
           <label data-fil><span>Depende de</span><select class="input" name="matriz"><option value="">${holdings.length ? 'Elegir la sociedad dominante…' : 'Primero da de alta la holding'}</option>${holdings.map((h) => `<option value="${escH(h.id)}" ${h.id === d.matriz ? 'selected' : ''}>${escH(h.nombre)}</option>`).join('')}</select></label>
           <label data-fil><span>% que tiene la dominante</span><input class="input" name="participacion" type="number" min="0" max="100" step="0.01" value="${escH(d.participacion)}"></label>
@@ -1670,6 +1704,7 @@
       if (f.rol) { f.rol.onchange = filVis; filVis(); }
       f.querySelectorAll('[name=modoDatos]').forEach((r) => (r.onchange = () => { delete f.dataset.okModo; f.querySelector('[data-msg]').textContent = ''; f.querySelector('button[type=submit]').textContent = opts.nuevo ? 'Dar de alta' : 'Guardar la ficha'; }));
       const close = (v) => { back.remove(); resolve(v); };
+      const bs = f.querySelector('[data-socs]'); if (bs) bs.onclick = async () => { close(null); await P.sociedadesCliente(e.id); };
       back.querySelector('.ef-x').onclick = () => close(null); f.querySelector('[data-cancel]').onclick = () => close(null);
       back.addEventListener('click', (ev) => { if (ev.target === back) close(null); });
       setTimeout(() => f.nombre.focus(), 30);
@@ -1775,8 +1810,8 @@
   };
   P.borrarEmpresaSeguro = function (e) {
     return new Promise((resolve) => {
-      const lista = P.empresas.lista(), hijas = lista.filter((x) => x.matriz === e.id);
-      const grupo = !!(PLANES[(P.user || {}).plan] || {}).grupo;
+      const lista = P.empresas.lista(), hijas = lista.filter((x) => x.matriz === e.id), socs = P.empresas.delCliente(e.id);
+      const grupo = !!(PLANES[(P.user || {}).plan] || {}).grupo || !!e.grupo;
       const back = document.createElement('div'); back.className = 'ef-back';
       const close = (v) => { back.remove(); removeEventListener('keydown', onKey); resolve(v); };
       const onKey = (ev) => { if (ev.key === 'Escape') close(false); };
@@ -1788,6 +1823,7 @@
           <h3 class="del-t">¿Seguro que quiere borrar «${escH(e.nombre)}»?</h3>
           <p>Si sigue adelante <b>perderá toda la información de esta ${grupo ? 'sociedad' : 'empresa'}</b> y no se podrá recuperar:</p>
           <ul class="small"><li>su ficha (forma jurídica, CIF, socios…);</li><li>sus datos del simulador de inversión: cifras, inversiones, escenarios e hipótesis;</li><li>su sistema estratégico: módulos, zona de origen, diagnósticos 360, objetivos, planes de acción y cortes de evolución;</li><li>su lugar en ${grupo ? 'el grupo empresarial, los préstamos entre sociedades y los objetivos en cascada' : 'la cartera de clientes'}.</li></ul>
+          ${socs.length ? `<p class="small" style="color:var(--stop)"><b>Se borran también sus ${socs.length} sociedades con todos sus datos:</b> ${socs.map((h) => escH(h.sociedadNombre || h.nombre)).join(', ')}.</p>` : ''}
           ${hijas.length ? `<p class="small" style="color:var(--warn)">Es la sociedad dominante de ${hijas.map((h) => '«' + escH(h.nombre) + '»').join(', ')}: quedarán sin sociedad dominante hasta que les asigne otra.</p>` : ''}
           <p class="small muted">Piénselo dos veces. Si solo quiere bajar de plan, recuerde que el plan Consultora o Grupos conserva todas sus empresas.</p>
           <div class="row"><button class="btn solid" data-no>No, conservarla</button><button class="btn del-btn" data-si>Sí, quiero borrarla</button></div>
@@ -1831,12 +1867,18 @@
     opts = opts || {};
     const u = P.user, plan = PLANES[(u && u.plan) || 'profesional'] || PLANES.profesional, grupo = !!plan.grupo, lim = P.limiteEmpresas(u);
     // La empresa modelo va aparte, al final del mapa
-    const listaT = P.empresas.lista(), lista = listaT.filter((e) => !e.modelo), modelo = listaT.find((e) => e.modelo), act = P.empresas.activa(), S = sectores();
+    const listaT = P.empresas.lista(), todasR = listaT.filter((e) => !e.modelo), lista = todasR.filter((e) => !P.esSociedadDe(e, todasR)), modelo = listaT.find((e) => e.modelo), act = P.empresas.activa(), S = sectores();
     const anio = new Date().getFullYear();
     const card = (e) => {
       if (e.modelo) return cardModelo(e);
-      const i = lista.indexOf(e), pc = P.fichaCompleta(e);
+      const i = lista.indexOf(e), pc = P.fichaCompleta(e), hij = P.empresas.delCliente(e.id), VG = A.vistaGrupo, vis = VG ? VG.vistaDe(e.id) : e.id, on = e.id === act.id || (hij.length && (act.id === vis || act.grupo === e.id));
       const soc = (e.socios || []).filter((s) => s.pct > 0);
+      if (hij.length) return `<div class="em-card ${on ? 'on' : ''}" data-id="${escH(e.id)}">
+        <div class="em-top"><i style="background:${PAL[i % PAL.length]}"></i><b>${escH(e.nombre)}</b>${on ? '<span class="em-act">activa</span>' : ''}</div>
+        <div class="em-meta">Grupo de ${hij.length + 1} sociedades${e.familia ? ' · ' + escH(e.familia) : ''}</div>
+        <div class="em-socs">${[Object.assign({}, e, { nombre: e.sociedadNombre || 'Común del grupo', sociedadNombre: '' })].concat(hij).map((h) => `<button type="button" class="${h.id === act.id ? 'on' : ''}" data-enter="${escH(h.id)}">${escH(h.sociedadNombre || h.nombre)}</button>`).join('')}</div>
+        <div class="em-btns"><button class="btn solid small" data-enter="${escH(vis)}">Ver todo el grupo</button><button class="btn ghost small" data-socs="${escH(e.id)}">Sociedades</button><button class="btn ghost small" data-ficha="${escH(e.id)}">Ficha</button><button class="icon-btn" data-del="${escH(e.id)}" aria-label="Borrar ${escH(e.nombre)}" title="Borrar">×</button></div>
+      </div>`;
       return `<div class="em-card ${e.id === act.id ? 'on' : ''}" data-id="${escH(e.id)}">
         <div class="em-top"><i style="background:${PAL[i % PAL.length]}"></i><b>${escH(e.nombre)}</b>${e.id === act.id ? '<span class="em-act">activa</span>' : ''}</div>
         <div class="em-meta">${[e.forma && e.forma.replace(/ \(.*\)/, ''), e.cif].filter(Boolean).map(escH).join(' · ') || '<span class="muted">Sin forma jurídica ni CIF</span>'}</div>
@@ -1845,7 +1887,7 @@
         ${grupo && e.rol === 'cliente' ? '<div class="em-meta">Empresa cliente · fuera del grupo</div>' : ''}${grupo && e.rol === 'filial' ? `<div class="em-meta">Filial · ${escH(e.participacion != null ? e.participacion : 100)} % de ${escH((lista.find((x) => x.id === e.matriz) || {}).nombre || 'la holding')}</div>` : ''}
         ${soc.length ? `<div class="em-socios" title="${escH(soc.map((s) => `${s.nombre}: ${s.pct} %`).join(' · '))}">${soc.map((s, k) => `<span style="width:${Math.max(0, Math.min(100, +s.pct || 0))}%;background:${PAL[(k + 2) % PAL.length]}"></span>`).join('')}</div><div class="em-meta small">${soc.slice(0, 3).map((s) => `${escH(s.nombre)} ${escH(String(s.pct).replace('.', ','))} %`).join(' · ')}${soc.length > 3 ? ' …' : ''}</div>` : '<div class="em-meta muted">Socios sin indicar</div>'}
         <div class="em-prog" title="Ficha completa al ${pc} %"><span style="width:${pc}%"></span></div>
-        <div class="em-btns"><button class="btn solid small" data-enter="${escH(e.id)}">${e.id === act.id ? 'Seguir con esta' : 'Entrar con esta'}</button><button class="btn ghost small" data-ficha="${escH(e.id)}">Ficha${pc < 100 ? ` · ${pc} %` : ''}</button>${e.id !== 'principal' ? `<button class="icon-btn" data-del="${escH(e.id)}" aria-label="Borrar ${escH(e.nombre)}" title="Borrar">×</button>` : ''}</div>
+        <div class="em-btns"><button class="btn solid small" data-enter="${escH(e.id)}">${e.id === act.id ? 'Seguir con esta' : 'Entrar con esta'}</button><button class="btn ghost small" data-ficha="${escH(e.id)}">Ficha${pc < 100 ? ` · ${pc} %` : ''}</button>${e.id !== 'principal' && plan.clientes ? `<button class="btn ghost small" data-socs="${escH(e.id)}">Es un grupo</button>` : ''}${e.id !== 'principal' ? `<button class="icon-btn" data-del="${escH(e.id)}" aria-label="Borrar ${escH(e.nombre)}" title="Borrar">×</button>` : ''}</div>
       </div>`;
     };
     const nReales = P.empresas.cuentan(); // en Consultora, las empresas cliente (sin la principal)
@@ -1877,6 +1919,7 @@
     host.querySelectorAll('[data-planes]').forEach((b) => b.onclick = () => P.panelPlanes({ destacar: b.dataset.planes, motivo: 'Al cambiar, el mapa le dejará dar de alta más empresas al momento.' }));
     const redraw = () => P.mapaEmpresas(host, opts);
     host.querySelectorAll('[data-enter]').forEach((b) => b.onclick = () => { const id = b.dataset.enter; if (opts.onEnter) opts.onEnter(id); else P.empresas.cambiar(id); });
+    host.querySelectorAll('[data-socs]').forEach((b) => (b.onclick = () => P.sociedadesCliente(b.dataset.socs)));
     host.querySelectorAll('[data-ficha]').forEach((b) => b.onclick = async () => { const r = await P.fichaEmpresa(listaT.find((x) => x.id === b.dataset.ficha)); if (r) redraw(); });
     host.querySelectorAll('[data-paseo]').forEach((b) => b.onclick = () => { if (opts.onPaseo) opts.onPaseo(); else if (window.Atalaya.paseo) window.Atalaya.paseo.iniciar(); });
     host.querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => { const e = lista.find((x) => x.id === b.dataset.del); if (!(await P.borrarEmpresaSeguro(e))) return; if (e.id === act.id) location.reload(); else redraw(); });
@@ -2095,6 +2138,13 @@
     // Selector de empresa o sociedad (planes con varias empresas, o si ya hay más de una)
     const lista = P.empresas.lista(), act = P.empresas.activa(), lim = P.limiteEmpresas(u), VG = A.vistaGrupo && A.vistaGrupo.disponible() ? A.vistaGrupo : null, todo = !!(VG && VG.activa());
     const plan = PLANES[u.plan] || PLANES.profesional, grupo = !!plan.grupo;
+    // El cliente (grupo) en el que se está, y las filas del menú: en Consultora, cada cliente con sus sociedades debajo
+    const VR = A.vistaGrupo, cliG = VG && VR.clienteDe(), nomG = cliG ? VG.nombreGrupo() : 'Grupo';
+    const pal = ['#c9f24d', '#3987e5', '#199e70', '#d55181', '#d95926', '#9b7bff'];
+    const papel = (e) => (e.modelo ? 'Empresa modelo · datos ficticios' : e.grupo ? `Sociedad${e.participacion != null ? ` · ${esc(String(e.participacion).replace('.', ','))} %` : ''}` : grupo && e.rol === 'holding' ? 'Holding · sociedad dominante' : grupo && e.rol === 'filial' ? `Filial · ${esc(e.participacion != null ? e.participacion : 100)} %` : lim === 1 || (e.id === 'principal' && plan.clientes) ? 'Su empresa' : e.id === 'principal' ? 'Principal' : 'Empresa cliente');
+    const filaE = (e, o) => { o = o || {}; const id = o.id || e.id, i = Math.max(0, lista.findIndex((x) => x.id === e.id)), n = o.n || VR && e.grupo && VR.nombre(e) || e.nombre; return `<div class="emp-it ${id === act.id ? 'on' : ''}${o.cls ? ' ' + o.cls : ''}"><button data-emp="${esc(id)}"><i style="background:${pal[i % pal.length]}"></i><span><b>${esc(n)}</b><small>${o.s || papel(e)}</small></span></button>${o.fijo ? '' : `${e.id !== 'principal' && !e.modelo ? `<button class="icon-btn" data-empdel="${esc(e.id)}" title="Borrar" aria-label="Borrar ${esc(n)}">×</button>` : ''}<button class="icon-btn" data-empren="${esc(e.id)}" title="Ficha de la empresa" aria-label="Ficha de ${esc(n)}">✎</button>`}</div>`; };
+    const filasDe = (e) => { const h = P.empresas.delCliente(e.id); if (!h.length || !VR) return filaE(e); return filaE(e, { id: VR.vistaDe(e.id), s: `Grupo · ${h.length + 1} sociedades`, cls: 'emp-gr' }) + (cliG === e.id ? filaE(e, { n: e.sociedadNombre || 'Común del grupo', s: 'Cabecera', cls: 'emp-soc', fijo: true }) + h.map((x) => filaE(x, { cls: 'emp-soc' })).join('') + `<button type="button" class="emp-group emp-socs" data-socs="${esc(e.id)}">Añadir o borrar sociedades de ${esc(e.nombre)}</button>` : ''); };
+    const sueltasL = lista.filter((e) => !P.esSociedadDe(e, lista)), ordenL = cliG ? sueltasL.filter((e) => e.id === cliG).concat(sueltasL.filter((e) => e.id !== cliG)) : sueltasL;
     if (act && lim === 1 && lista.length <= 1) {
       const sel = document.createElement('div'); sel.className = 'emp';
       sel.innerHTML = `<button class="emp-btn" title="Ficha de la empresa"><i style="background:#c9f24d"></i><span class="nc">${P.nombreCortado(act.nombre === 'Mi empresa' ? 'Ficha de mi empresa' : act.nombre)}</span><b>✎</b></button>`;
@@ -2103,19 +2153,18 @@
     }
     if (act && (lim > 1 || lista.length > 1)) {
       const sel = document.createElement('div'); sel.className = 'emp';
-      const pal = ['#c9f24d', '#3987e5', '#199e70', '#d55181', '#d95926', '#9b7bff'];
-      sel.innerHTML = `<button class="emp-btn" aria-haspopup="true" title="${esc(act.nombre)} · cambiar de ${grupo ? 'sociedad' : 'empresa'}" aria-label="${esc(act.nombre)} · cambiar de ${grupo ? 'sociedad' : 'empresa'}"><i style="background:${todo ? 'var(--muted)' : pal[lista.indexOf(act) % pal.length]}"></i><span class="nc">${todo ? 'Sociedad' : P.nombreCortado(VG ? VG.nombre(act) : act.nombre)}</span><b>▾</b></button>
+      sel.innerHTML = `<button class="emp-btn" aria-haspopup="true" title="${esc(act.nombre)} · cambiar de ${grupo ? 'sociedad' : 'empresa'}" aria-label="${esc(act.nombre)} · cambiar de ${grupo ? 'sociedad' : 'empresa'}"><i style="background:${todo ? 'var(--muted)' : pal[Math.max(0, lista.findIndex((e) => e.id === act.id)) % pal.length]}"></i><span class="nc">${todo ? 'Sociedad' : P.nombreCortado(VG ? (cliG === act.id ? act.sociedadNombre || 'Común del grupo' : VG.nombre(act)) : act.nombre)}</span><b>▾</b></button>
         <div class="emp-menu glass" hidden>
           <div class="acc-head"><b>${grupo ? 'Sociedades del grupo' : lim > 1 ? 'Empresas cliente' : 'Su empresa'}</b><small>${lim > 1 ? `${P.empresas.cuentan()}${isFinite(lim) ? ' de ' + lim : ''}${grupo ? ' · plan a medida' : ''} · más ${PLANES[u.plan] && PLANES[u.plan].clientes ? 'su empresa y ' : ''}la empresa modelo` : 'Y la empresa modelo, para probar sin tocar la suya'}</small></div>
-          <div class="emp-list">${VG ? `<div class="emp-it ${todo ? 'on' : ''}"><button data-emp="${VG.ID}"><i style="background:var(--muted)"></i><span><b>Todo el grupo</b><small>${VG.sociedades().length} sociedades juntas, sin operaciones internas</small></span></button></div>` : ''}${lista.map((e, i) => `<div class="emp-it ${e.id === act.id ? 'on' : ''}"><button data-emp="${esc(e.id)}"><i style="background:${pal[i % pal.length]}"></i><span><b>${esc(e.nombre)}</b><small>${e.modelo ? 'Empresa modelo · datos ficticios' : grupo && e.rol === 'holding' ? 'Holding · sociedad dominante' : grupo && e.rol === 'filial' ? `Filial · ${esc(e.participacion != null ? e.participacion : 100)} %` : lim === 1 || (e.id === 'principal' && plan.clientes) ? 'Su empresa' : e.id === 'principal' ? 'Principal' : 'Empresa cliente'}</small></span></button>${e.id !== 'principal' && !e.modelo ? `<button class="icon-btn" data-empdel="${esc(e.id)}" title="Borrar" aria-label="Borrar ${esc(e.nombre)}">×</button>` : ''}<button class="icon-btn" data-empren="${esc(e.id)}" title="Ficha de la empresa" aria-label="Ficha de ${esc(e.nombre)}">✎</button></div>`).join('')}</div>
+          <div class="emp-list">${VG && !cliG ? `<div class="emp-it ${todo ? 'on' : ''}"><button data-emp="${VG.ID}"><i style="background:var(--muted)"></i><span><b>Todo el grupo</b><small>${VG.sociedades().length} sociedades juntas, sin operaciones internas</small></span></button></div>` : ''}${ordenL.map(filasDe).join('')}</div>
           <a class="emp-group" href="portal.html#empresas">Mapa de ${grupo ? 'sociedades' : 'empresas'} y fichas →</a>
           ${lim === 1 ? '' : P.empresas.cuentan() < lim ? `<form class="emp-new stack" data-empnew><input class="input" name="nombre" placeholder="Nombre de la ${grupo ? 'sociedad' : 'empresa'}" required>${grupo ? '<div class="row"><select class="input" name="rol"><option value="filial">Filial</option><option value="holding">Holding</option><option value="cliente">Empresa cliente</option></select><input class="input" name="participacion" type="number" min="0" max="100" value="100" title="% de participación" style="width:90px"></div>' : ''}<button class="btn solid" type="submit">Añadir ${grupo ? 'sociedad' : 'empresa'}</button><small class="muted" data-empmsg></small></form>` : `<p class="small muted" style="padding:8px 12px">Ha llegado al máximo de su plan.</p>`}
-          ${P.esGrupo(u) ? `<a class="emp-group" href="grupo.html">${grupo ? 'Grupo empresarial →' : 'Cartera de clientes →'}</a>` : ''}${grupo && P.puede('cartera', u, true) ? '<a class="emp-group" href="grupo.html?vista=cartera">Cartera de clientes →</a>' : ''}
+          ${P.esGrupo(u) ? `<a class="emp-group" href="grupo.html">${grupo ? 'Grupo empresarial →' : 'Cartera de clientes →'}</a>` : ''}${cliG ? `<a class="emp-group" href="grupo.html?vista=grupo">${esc(nomG)}: cifras del grupo →</a>` : ''}${grupo && P.puede('cartera', u, true) ? '<a class="emp-group" href="grupo.html?vista=cartera">Cartera de clientes →</a>' : ''}
         </div>`;
       el.prepend(sel);
       // Grupo | Sociedad: a la vista en todos los mundos, sin perder la pestaña abierta
       if (VG) {
-        sel.classList.add('emp-vg'); const g = document.createElement('button'); g.type = 'button'; g.className = 'vg-btn'; g.textContent = 'Grupo'; g.title = 'Ver todo el grupo junto'; g.setAttribute('aria-pressed', String(todo));
+        sel.classList.add('emp-vg'); const g = document.createElement('button'); g.type = 'button'; g.className = 'vg-btn'; g.innerHTML = cliG ? P.nombreCortado(nomG) : 'Grupo'; g.title = cliG ? `Ver todo ${nomG} junto` : 'Ver todo el grupo junto'; g.setAttribute('aria-pressed', String(todo));
         g.onclick = (e) => { e.stopPropagation(); if (!todo) P.empresas.cambiar(VG.ID); }; sel.prepend(g);
       }
       const eb = sel.querySelector('.emp-btn'), em = sel.querySelector('.emp-menu');
@@ -2123,6 +2172,7 @@
       em.addEventListener('click', (e) => e.stopPropagation());
       document.addEventListener('click', () => { em.hidden = true; });
       sel.querySelectorAll('[data-emp]').forEach((x) => x.onclick = () => { if (x.dataset.emp !== act.id) P.empresas.cambiar(x.dataset.emp); });
+      sel.querySelectorAll('[data-socs]').forEach((x) => (x.onclick = () => { em.hidden = true; P.sociedadesCliente(x.dataset.socs); }));
       sel.querySelectorAll('[data-empren]').forEach((x) => x.onclick = async () => { em.hidden = true; const e = lista.find((y) => y.id === x.dataset.empren); const r = await P.fichaEmpresa(e); if (r) P.mountAccount(el); });
       sel.querySelectorAll('[data-empdel]').forEach((x) => x.onclick = async () => { const e = lista.find((y) => y.id === x.dataset.empdel); em.hidden = true; if (!(await P.borrarEmpresaSeguro(e))) return; if (e.id === act.id) location.reload(); else P.mountAccount(el); });
       const nf = sel.querySelector('[data-empnew]');

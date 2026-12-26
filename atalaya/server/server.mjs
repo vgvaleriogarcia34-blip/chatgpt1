@@ -68,6 +68,12 @@ const tramoConsultora = (n) => TRAMOS_CONSULTORA.find((t) => n <= t) || 15;
 const NOMBRE_TRAMO = { 5: 'hasta 5 empresas cliente', 10: 'de 6 a 10 empresas cliente', 15: 'de 11 a 15 empresas cliente' };
 // Lo que cuenta para el límite y el tramo: en Consultora, las empresas cliente (sin la principal); en los demás, todas
 const cuentanEmpresas = (plan, total) => (plan === 'consultora' ? Math.max(0, total - 1) : total);
+/* Sociedades de un cliente: una empresa del registro con «grupo» = id del cliente (la cabecera). El grupo entero es UN cliente:
+   sus sociedades no cuentan para el límite ni para el tramo, y comparten la cuota de IA de su cliente. Solo vale si la cabecera
+   existe, no es la principal y no cuelga de otra. */
+const MAX_SOC_CLIENTE = 60;
+const esSociedadDe = (e, lista) => !!(e && e.grupo && e.id !== 'principal' && lista.some((p) => p && p.id === e.grupo && p.id !== 'principal' && p.id !== e.id && !p.grupo && !p.modelo));
+const empresasSueltas = (lista) => (lista || []).filter((e) => e && !esSociedadDe(e, lista)).length;
 // Datos por cuenta: tamaño máximo de cada clave y del total de la cuenta (en MB)
 const DATA_MAX_CLAVE = num('DATA_MAX_CLAVE_MB', 2) * 1024 * 1024;
 const DATA_MAX_CUENTA = num('DATA_MAX_CUENTA_MB', 25) * 1024 * 1024;
@@ -1340,7 +1346,8 @@ function empresaIA(u, req) {
   const h = String((req && req.headers['x-atalaya-empresa']) || '').trim().slice(0, 80);
   if (!h || h === 'principal' || !/^[\w-]+$/.test(h)) return 'principal';
   const reg = D.get(u.id, 'empresas');
-  return reg && Array.isArray(reg.lista) && reg.lista.some((e) => e && e.id === h && !e.modelo) ? h : 'principal';
+  const e = reg && Array.isArray(reg.lista) ? reg.lista.find((x) => x && x.id === h && !x.modelo) : null;
+  return e ? (esSociedadDe(e, reg.lista) ? e.grupo : h) : 'principal';
 }
 function usoEmpresa(u, em, crear) {
   const todo = u.usoIAEmpresa || (crear ? (u.usoIAEmpresa = {}) : {}), x = todo[em] || (crear ? (todo[em] = {}) : {});
@@ -1973,7 +1980,7 @@ const CLAVES = {
   consultor: { planes: PLANES_CONSULTOR, msg: 'El cuaderno del consultor está incluido en los planes Consultora y Grupos.' },
   grupo: { planes: ['consultora', 'grupos'], msg: 'La vista de grupo y la cartera de clientes están en los planes Consultora y Grupos.' }
 };
-const POR_EMPRESA = ['simulador', 'estrategia', 'personas', 'consultor', 'agenda', 'nota', 'libro', 'intervencion', 'avisos'];
+const POR_EMPRESA = ['grupo', 'simulador', 'estrategia', 'personas', 'consultor', 'agenda', 'nota', 'libro', 'intervencion', 'avisos'];
 const AVISOS_MAX = 24 * 1024; // el resumen de avisos es pequeño: recuentos, nombres y fechas
 function claveDe(key) {
   const m = /^([a-z]+)(?:--([a-z0-9_-]{1,40}))?$/i.exec(key);
@@ -2003,10 +2010,12 @@ route('PUT', /^\/api\/data\/([A-Za-z0-9_-]{1,80})$/, async (req, res, body, u, m
     const lista = body && Array.isArray(body.lista) ? body.lista : null;
     if (!lista || !lista.length || lista.length > 500 || !lista.some((e) => e && e.id === 'principal')) throw fallo(400, 'Registro de empresas no válido');
     const lim = LIMITE_EMPRESAS[u.plan] != null ? LIMITE_EMPRESAS[u.plan] : 1;
-    const reg = D.get(u.id, 'empresas'), antes = reg && Array.isArray(reg.lista) ? reg.lista.length : 1;
-    const nNuevo = cuentanEmpresas(u.plan, lista.length), nAntes = cuentanEmpresas(u.plan, antes);
+    const reg = D.get(u.id, 'empresas'), sinM = lista.filter((e) => e && !e.modelo), antesL = reg && Array.isArray(reg.lista) ? reg.lista.filter((e) => e && !e.modelo) : [], antes = antesL.length ? empresasSueltas(antesL) : 1, ahora = empresasSueltas(sinM);
+    const nNuevo = cuentanEmpresas(u.plan, ahora), nAntes = cuentanEmpresas(u.plan, antes);
+    const porCli = {}; sinM.forEach((e) => { if (esSociedadDe(e, sinM)) porCli[e.grupo] = (porCli[e.grupo] || 0) + 1; });
+    if (Object.entries(porCli).some(([g, k]) => k > MAX_SOC_CLIENTE && k > antesL.filter((e) => e.grupo === g).length)) throw fallo(403, `Cada grupo admite hasta ${MAX_SOC_CLIENTE} sociedades.`);
     // Se puede quedar igual o bajar aunque se esté por encima (p. ej. tras cambiar a un plan menor), pero no subir del límite
-    if (nNuevo > lim && lista.length > antes) throw fallo(403, lim === 1 ? 'Su plan incluye una empresa. Para varias, pase a Consultora o a Grupos.' : `Su plan incluye hasta ${lim} ${u.plan === 'consultora' ? 'empresas cliente (su propia empresa no cuenta)' : 'empresas'}.`);
+    if (nNuevo > lim && ahora > antes) throw fallo(403, lim === 1 ? 'Su plan incluye una empresa. Para varias, pase a Consultora o a Grupos.' : `Su plan incluye hasta ${lim} ${u.plan === 'consultora' ? 'empresas cliente (su propia empresa no cuenta)' : 'empresas'}.`);
     if (u.plan === 'consultora') pasoTramo = { nAntes, nNuevo };
   }
   if (empresa && !borrar) {
@@ -2214,7 +2223,7 @@ function mapaEscribir(u, emp, docs) {
 function mapaCuota(u, emp) {
   const tipo = u.demo ? 'demo' : access(u).motivo === 'pagado' ? 'pago' : 'prueba', lim = CUOTA_IA[tipo], d = (u.usoIA || {})[today()] || {};
   const out = { cuenta: { usado: Math.round((d.n || 0) * 100) / 100, limite: lim.n, periodo: 'dia' }, empresa: null, demo: null };
-  if (PLANES_VARIAS.includes(u.plan)) { const v = usoEmpresa(u, emp, false); out.empresa = { mes: Math.round((v.mes.n || 0) * 100) / 100, limMes: iaEmpresaMesDe(u), dia: Math.round((v.dia.n || 0) * 100) / 100, limDia: IA_DIARIA_EMPRESA }; }
+  if (PLANES_VARIAS.includes(u.plan)) { const v = usoEmpresa(u, empresaIA(u, { headers: { 'x-atalaya-empresa': emp } }), false); out.empresa = { mes: Math.round((v.mes.n || 0) * 100) / 100, limMes: iaEmpresaMesDe(u), dia: Math.round((v.dia.n || 0) * 100) / 100, limDia: IA_DIARIA_EMPRESA }; }
   if (u.demo) out.demo = { eur: d.eur || 0, eurDia: IA_DEMO_EUR_DIA };
   // Créditos extra de la cuenta (se usan solos al llegar a un límite); la demostración no tiene
   out.creditos = u.demo ? null : r2(+u.creditosIA || 0);
@@ -2359,7 +2368,7 @@ route('POST', /^\/api\/admin\/users\/([\w-]+)\/empresas\/([\w-]{1,40})\/deshacer
 /* ---------- Repartir por los mundos los datos de la herramienta de oficina (solo la administración) ----------
    El lote sale de server/importar-reparto.mjs. POST /api/admin/users/<id>/empresas/<cabecera>/importar-reparto con
    { lote, modo: 'simular' | 'aplicar', usar: [filas], crear: [sociedades], huella }. Da de alta como empresas las sociedades
-   que faltan (solo plan Grupos), une filas sin borrar ninguna y devuelve el cuadre con el origen. Mismas reglas que la
+   que faltan (plan Grupos; en Consultora, dentro del cliente elegido), une filas sin borrar ninguna y devuelve el cuadre con el origen. Mismas reglas que la
    importación del mapa: huella (409 si la cuenta ha cambiado), copia para POST …/deshacer-reparto, límites y registro. */
 const REP_COPIA = 'importacion-reparto';
 function repEstado(u) {
@@ -2373,14 +2382,14 @@ route('POST', /^\/api\/admin\/users\/([\w-]+)\/empresas\/([\w-]{1,40})\/importar
   const u = usuarioDe(m[1]); noDemoAdmin(u);
   if (!['simular', 'aplicar'].includes(body && body.modo)) throw fallo(400, 'Indique el modo: simular o aplicar.');
   const E = repEstado(u); let p;
-  try { p = REP.planificarReparto(E, body.lote, { cabecera: m[2], usar: Array.isArray(body.usar) ? body.usar : [], crear: Array.isArray(body.crear) ? body.crear : [], fecha: now() }); }
+  try { p = REP.planificarReparto(E, body.lote, { cabecera: m[2], cliente: u.plan === 'consultora', usar: Array.isArray(body.usar) ? body.usar : [], crear: Array.isArray(body.crear) ? body.crear : [], fecha: now() }); }
   catch (e) { throw e.code ? fallo(e.code, e.message) : e; }
   // Límites: el plan (varias sociedades y vista de grupo son de Grupos) y el tamaño
-  const t = D.tamanos(u.id), lim = LIMITE_EMPRESAS[u.plan] != null ? LIMITE_EMPRESAS[u.plan] : 1, total = (p.registro || E.registro).length;
+  const t = D.tamanos(u.id), lim = LIMITE_EMPRESAS[u.plan] != null ? LIMITE_EMPRESAS[u.plan] : 1, regF = (p.registro || E.registro).filter((e) => e && !e.modelo), total = regF.length, suCli = u.plan === 'consultora' ? regF.filter((e) => e.grupo === m[2]).length : 0;
   let bytes = sumaCuenta(t), mayor = 0;
   for (const [k, v] of Object.entries(p.escribir)) { const b = Buffer.byteLength(JSON.stringify(v)); bytes += b - (t[k] || 0); mayor = Math.max(mayor, b); }
-  const planOk = u.plan === 'grupos' && total <= lim, cabe = mayor <= DATA_MAX_CLAVE && bytes <= DATA_MAX_CUENTA;
-  const limites = { plan: u.plan, planOk, cabe, empresas: total, bytes, maxBytes: DATA_MAX_CUENTA, motivo: !planOk ? 'El plan de esta cuenta no incluye varias sociedades ni la vista de grupo: hace falta Grupos.' : !cabe ? 'Los datos no caben en la cuenta.' : '' };
+  const planOk = u.plan === 'grupos' ? total <= lim : u.plan === 'consultora' && cuentanEmpresas('consultora', empresasSueltas(regF)) <= Math.max(lim, cuentanEmpresas('consultora', nEmpresas(u))) && suCli <= MAX_SOC_CLIENTE, cabe = mayor <= DATA_MAX_CLAVE && bytes <= DATA_MAX_CUENTA;
+  const limites = { plan: u.plan, planOk, cabe, empresas: total, bytes, maxBytes: DATA_MAX_CUENTA, motivo: !planOk ? 'El plan de esta cuenta no incluye varias sociedades ni la vista de grupo: hace falta Consultora o Grupos.' : !cabe ? 'Los datos no caben en la cuenta.' : '' };
   const sale = { empresa: m[2], resumen: p.resumen, filas: p.filas, altas: p.altas, sinDatos: p.sinDatos, cuadre: p.cuadre, revisar: p.revisar, omitido: p.omitido, limites };
   if (body.modo === 'simular') return Object.assign({ modo: 'simular', huella: E.huella, escribir: Object.keys(p.escribir).length + (p.registro ? 1 : 0) }, sale);
   if (!planOk) throw fallo(403, limites.motivo); if (!cabe) throw fallo(413, limites.motivo);
@@ -2688,7 +2697,7 @@ route('PUT', /^\/api\/t\/([\w-]{20,64})$/, async (req, res, body, u, m) => {
 }, { public: true });
 
 // Cada usuario con el número de empresas o sociedades que tiene dadas de alta (para el precio de Grupos)
-const nEmpresas = (u) => { const r = D.get(u.id, 'empresas'); return r && Array.isArray(r.lista) ? r.lista.length : 1; };
+const nEmpresas = (u) => { const r = D.get(u.id, 'empresas'); return r && Array.isArray(r.lista) ? empresasSueltas(r.lista.filter((e) => e && !e.modelo)) || 1 : 1; };
 const usuarioDe = (id) => { const u = db.users.find((x) => x.id === id); if (!u) throw fallo(404, 'Usuario no encontrado'); return u; };
 // Cuenta creada por la administración (a mano o al conceder un plan a medida): contraseña aleatoria que nadie conoce;
 // el cliente elige la suya con la invitación
