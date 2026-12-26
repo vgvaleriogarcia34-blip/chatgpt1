@@ -1563,6 +1563,14 @@ async function abrirArchivo(f){
       for(let i=1;i<=pdf.numPages;i++){const pg=await pdf.getPage(i),vp=pg.getViewport({scale:1}),tc=await pg.getTextContent();
         const t=tc.items.map(x=>x.str+(x.hasEOL?'\n':' ')).join('').replace(/[ \t]+/g,' ').trim();chars+=t.length;if(t.length<SIN_TEXTO)sinTexto.push(i);textos.push(`\n## Página ${i}\n\n${t}\n`);md+=textos[i-1];lineas.push(lineasDe(tc.items,vp,L))}
       return {tipo:'pdf',pdf,paginas:pdf.numPages,conTexto:chars/pdf.numPages>300,md,chars,lineas,textos,sinTexto}}
+/* Biblioteca de la empresa (js/biblioteca.js): documentos ya convertidos a texto. El mapa lee ese texto en lugar de volver a
+   mandar a la IA las imágenes de un escaneo. Las fichas se piden una vez y se renuevan al abrir la cola o «Completar» */
+const BIB={docs:null,t:0};
+const bibRuta=()=>`/biblioteca/${encodeURIComponent(window.A360.empresaServidor)}`;
+async function fichasBib(){if(window.A360.modo!=='atalaya'||esModelo()||!PL())return {};if(!BIB.docs||Date.now()-BIB.t>60000){try{BIB.docs=(await PL().api(bibRuta())).docs||{};BIB.t=Date.now()}catch(e){console.warn('Biblioteca',e);BIB.docs=BIB.docs||{}}}return BIB.docs}
+const textoBib=async id=>(await PL().api(`${bibRuta()}/${id}/texto`)).paginas;
+// Una página que la IA ya copió cuenta como leída aunque tenga poco texto (una portada, una página en blanco)
+function anaBib(ana,d,P){const N=P.length;ana.textos=P.map((t,i)=>`\n## Página ${i+1}\n\n${t}\n`);ana.md=`# ${ana.nombre||''}\n`+ana.textos.join('');ana.chars=P.reduce((a,t)=>a+t.length,0);ana.sinTexto=(d.sin_texto||[]).slice();ana.conTexto=ana.sinTexto.length<N;ana.deBiblioteca=true;return ana}
 /* Preparación en el navegador: páginas, texto, posición de las líneas, fecha y tipo aproximados (sin IA) */
 async function analizar(it){
   const f=it.file;it.estado='preparando';pintarCola();
@@ -1574,6 +1582,9 @@ async function analizar(it){
     otro.file=f;otro.nombre=it.nombre;otro.sinArchivo=false;if(!otro.ctx.archivo&&it.ctx.archivo)otro.ctx=it.ctx;it=otro}
   try{
     it.ana=await abrirArchivo(f);
+    // Un escaneo que la biblioteca ya tiene en texto (mismo contenido): se lee ese texto
+    if((it.ana.sinTexto&&it.ana.sinTexto.length)||it.ana.tipo==='imagen'){const B=await fichasBib(),h=it.lecId.slice(8),k=h.length>=32&&Object.keys(B).find(k=>B[k].sha&&B[k].sha.startsWith(h)),d=k&&B[k];
+      if(d&&d.paginas===it.ana.paginas&&(d.por_ia||[]).length){it.ana.nombre=f.name;if(it.ana.tipo==='imagen'){if(!d.sin_texto.length)it.ana.tipo='pdf',it.ana.foto=true}if(it.ana.tipo!=='imagen')anaBib(it.ana,d,await textoBib(k))}}
     const txt=(it.ana.md||'').slice(0,8000);it.fecha=fechaDeTexto(f.name)||fechaDeTexto(txt);it.constitucion=/constituci[oó]n/i.test(f.name+' '+txt.slice(0,3000));if(!it.anio)it.anio=anioDeRuta(it.ruta||f.name);
     it.paginas=it.ana.paginas;it.error='';
     const g=lecturaGuardada(it.lecId);
@@ -1636,7 +1647,7 @@ async function paginaDe(it,n){
   it.img=it.img||{};if(it.img[n]!==undefined)return it.img[n];
   if(it.traer)return it.img[n]=await it.traer(n);
   const a=it.ana;let src;
-  try{if(a.tipo==='imagen')src=await createImageBitmap(it.file);
+  try{if(a.tipo==='imagen'||a.foto)src=await createImageBitmap(it.file);
     else{const pg=await a.pdf.getPage(n),v1=pg.getViewport({scale:1}),vp=pg.getViewport({scale:PAG_ANCHO/v1.width}),cv=document.createElement('canvas');cv.width=Math.round(vp.width);cv.height=Math.round(vp.height);
       const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);await pg.render({canvasContext:g,viewport:vp}).promise;src=cv}
     // De más calidad a menos hasta unos 220 KB por página (como mucho 300 KB): un documento del mapa admite 512 KB
@@ -2239,6 +2250,10 @@ let COMP=null;
 const MD_MAX=300000;
 // Lo guardado de una escritura, página a página. «faltan»: páginas sin texto ni imagen guardados (null: no se sabe ni cuántas son)
 async function guardadoDe(e){
+  // Lo primero, la biblioteca: el mismo documento (por su contenido, su identificador de Drive, su ruta o, si es único, su nombre)
+  const B=Object.entries(await fichasBib()).filter(([,d])=>d.actual),ba=n=>nrm(String(n||'').split('/').pop().replace(/\.(pdf|jpe?g|png|webp)$/i,'')),a=e.archivo&&(ST.arc||[]).find(y=>y.id===e.archivo),ru=(a&&a.ruta)||e.ruta,hu=String(e.huella||'').slice(8);
+  let x=B.find(([,d])=>(hu.length>=32&&d.sha&&d.sha.startsWith(hu))||(e.drive&&d.drive===e.drive)||(ru&&d.ruta===ru));if(!x){const L=B.filter(([,d])=>ba(d.ruta)===ba(e.nombre)&&(!e.paginas||!e.paginas.total||e.paginas.total===d.paginas));if(L.length===1)x=L[0]}
+  if(x&&!x[1].sin_texto.length)try{const P=await textoBib(x[0]);return {faltan:[],total:P.length,biblioteca:true,dudas:x[1].dudas||[],ana:anaBib({tipo:'pdf',paginas:P.length,nombre:e.nombre,lineas:[]},x[1],P)}}catch(err){console.warn(err)}
   if(!e._g)try{e._g=await PL().api(`/mapa/${encodeURIComponent(window.A360.empresaServidor)}/texto/${encodeURIComponent(e.id)}`)}catch(x){return {error:true,faltan:null,total:0}}
   const md=String((e._g&&e._g.md)||''),S=[...md.matchAll(/\n## Página (\d+)\n+([\s\S]*?)(?=\n+## Página \d+\n|$)/g)].map(m=>[+m[1],m[2].trim()]);
   if(md.length>=MD_MAX)S.pop(); // el texto guardado se cortó por aquí: la última página no está entera
@@ -2273,7 +2288,7 @@ const limpiarMovs=(r,e)=>{const c=socById(e.soc)||{},n=v=>v==null||v===''||!isFi
   o.movimientos=(Array.isArray(o.movimientos)?o.movimientos:[]).filter(x=>x&&(x.de||x.a)).map(x=>Object.assign({},x,{participaciones:n(x.participaciones),pct:n(x.pct)}));return o};
 const guardarPropuesta=(e,r)=>db.doc('reparto/'+e.id).set(Object.assign(limpiarMovs(r,e),{id:e.id,nombre:e.nombre,sin_revisar:true}));
 async function abrirCompletar(){
-  const M=leidasAMedias(),falta=sinReparto().concat(M),prop=ST.repRev||[],med=ST.repMed||[],L=falta.map(e=>({e,g:null,r:prop.find(x=>x.id===e.id)||null,parcial:(med.find(x=>x.id===e.id)||{}).parcial||null,medias:M.includes(e)}));COMP={L,trab:false,para:false,msg:'Mirando qué páginas hay guardadas de cada escritura…'};pintarCompletar();
+  const M=leidasAMedias(),falta=sinReparto().concat(M),prop=ST.repRev||[],med=ST.repMed||[],L=falta.map(e=>({e,g:null,r:prop.find(x=>x.id===e.id)||null,parcial:(med.find(x=>x.id===e.id)||{}).parcial||null,medias:M.includes(e)}));BIB.t=0;COMP={L,trab:false,para:false,msg:'Mirando qué páginas hay guardadas de cada escritura…'};pintarCompletar();
   if(!$('#dlg').open)$('#dlg').showModal();
   for(let i=0;i<L.length;i+=6)await Promise.all(L.slice(i,i+6).map(async x=>{x.g=await guardadoDe(x.e)}));
   COMP.msg='';pintarCompletar()}
@@ -2315,7 +2330,7 @@ async function darPorBuenas(L){
     if(COMP.L.length)pintarCompletar();else{COMP=null;setTimeout(abrirRecomponer,250)}}
   catch(e){toast('No se ha podido guardar: '+(e.message||e.code))}}
 // Qué hay de cada escritura sin leer
-function estadoPag(x,carp){const g=x.g;if(x.parcial&&Object.keys(x.parcial.res||{}).length)return 'Leída a medias: se sigue por donde iba.';if(entera(g))return g.total===1?'Su página está guardada.':`Sus ${g.total} páginas están guardadas.`;
+function estadoPag(x,carp){const g=x.g;if(x.parcial&&Object.keys(x.parcial.res||{}).length)return 'Leída a medias: se sigue por donde iba.';if(g.biblioteca)return `En la biblioteca, ya en texto (${g.total===1?'1 página':g.total+' páginas'})${g.dudas.length?`; algo no se lee bien en la página ${g.dudas.join(', ')}`:''}.`;if(entera(g))return g.total===1?'Su página está guardada.':`Sus ${g.total} páginas están guardadas.`;
   const q=x.file?'se lee del archivo':carp&&!x.noEsta?'se lee de la carpeta':carp?'no se ha encontrado en la carpeta':'hace falta el archivo';
   return (g.faltan==null||g.faltan.length===g.total?'No tiene páginas guardadas':`Solo hay ${g.total-g.faltan.length} de ${g.total} páginas guardadas`)+': '+q+'.'}
 function pintarCompletar(){
@@ -2333,7 +2348,7 @@ function pintarCompletar(){
     return h('article',{class:'comp-e','data-comp':e.id},h('div',{class:'fila',style:'justify-content:space-between'},h('div',{},h('b',{text:bonito((socById(e.soc)||{}).nombre)}),h('div',{class:'nota',text:`${r.tipo||'Escritura'} · ${fechaEs(r.fecha)} · ${e.nombre}${r.a_mano?' · escrita a mano':r.paginas_leidas?` · leída entera (${pl(r.paginas_leidas,'página','páginas')})`:''}`})),h('div',{class:'fila'},e.paginas?h('button',{class:'btn',type:'button',onclick:()=>verEscritura(e.id)},'Ver la escritura'):null,h('button',{class:'btn oro',type:'button','data-buena':e.id,onclick:()=>darPorBuenas([x])},'Dar por buena'))),
       cons||r.socios_despues.length?h('div',{},h('div',{class:'nota',text:cons?'Fundadores':'Quedan como socios'+(r.socios_completo===false?' (solo los que nombra)':'')}),r.socios_despues.map(filaS),h('button',{class:'btn',type:'button',onclick:()=>{r.socios_despues.push({nombre:'',participaciones:null,pct:null});pintarCompletar()}},'Añadir socio')):null,
       h('div',{},h('div',{class:'nota',text:cons?'Participaciones de otra sociedad que se aportan':'Quién transmite a quién'}),r.movimientos.map(filaM),h('button',{class:'btn',type:'button',onclick:()=>{r.movimientos.push({tipo:/ampl/i.test(r.tipo||'')?'ampliación':'transmisión',de:null,a:null,participaciones:null,pct:null});pintarCompletar()}},cons?'Añadir aportación':'Añadir movimiento')),
-      x.av,vacia?h('p',{class:'nota',text:'No consta ningún cambio de socios en esta escritura. Si es correcto, délo por bueno.'}):null)};
+      x.av,x.g&&x.g.dudas&&x.g.dudas.length?h('p',{class:'nota cu-dif',text:`En el escaneo hay algo que no se lee bien en la página ${x.g.dudas.join(', ')}: compruebe las cantidades con el documento.`}):null,vacia?h('p',{class:'nota',text:'No consta ningún cambio de socios en esta escritura. Si es correcto, délo por bueno.'}):null)};
   const inp=h('input',{type:'file',id:'compFich',accept:'application/pdf,.pdf,image/*',multiple:true,hidden:true,'aria-label':'Archivos de las escrituras que faltan',onchange:async ev=>{const L=[...ev.target.files].map(f=>({ruta:f.name,file:f}));if(!L.length)return;const n=await repartirArchivos(L);C.msg=n?`${n===1?'1 archivo encontrado':n+' archivos encontrados'}: ya se ${n===1?'puede':'pueden'} leer.`:'Ninguno de esos archivos se llama como las escrituras que faltan.';pintarCompletar()}});
   $('#dlgCuerpo').replaceChildren(h('div',{class:'modal-txt',id:'recCompletar',style:'max-width:1100px'},h('div',{class:'eyebrow',text:GRP.nombre}),h('h2',{class:'cola-tit',text:'Completar los movimientos'}),
     h('p',{class:'nota',text:'Para saber los porcentajes hace falta quién vendió a quién. Atalaya lee enteras las escrituras donde consta, todas sus páginas: de lo guardado aquí o, si falta alguna página, del archivo original. Usted lo revisa antes de que cuente.'}),
@@ -2714,7 +2729,11 @@ const TIPO_ARCH0=n=>/\.(pdf|jpe?g|png|webp)$/i.test(n)?(/cuentas|balance|pyg|p[e
 // La carpeta es la de la empresa (js/carpeta-empresa.js): el mapa solo toma lo que el reparto común le da (escrituras; y las
 // cuentas en el plan Mapa societario). Listados, plantilla, transcripciones y documentos son de los demás mundos.
 const CE=()=>window.Atalaya&&window.Atalaya.carpetaEmpresa;
-const TIPO_ARCH=n=>CE()?CE().destinoMapa(n):TIPO_ARCH0(n);
+const TIPO_ARCH1=n=>CE()?CE().destinoMapa(n):TIPO_ARCH0(n);
+// Lo que la biblioteca sabe que es (por dentro o porque usted lo ha dicho) manda sobre el nombre: un impuesto no se lee como una
+// escritura, y una escritura con un nombre raro sí
+const TIPO_ARCH=n=>{const d=BIB.docs&&Object.values(BIB.docs).find(x=>x.actual&&x.ruta===n&&x.seguro),t=d&&window.AtalayaTipos&&window.AtalayaTipos.TIPOS[d.tipo],v=TIPO_ARCH1(n);if(!t)return v;
+  if(t[1]==='escritura')return /\.(pdf|jpe?g|png|webp)$/i.test(n)?'escritura':v;return v==='escritura'?null:v};
 const soloMapaPlan=()=>{const PL=window.Atalaya&&window.Atalaya.platform;return !!(PL&&PL.soloMapa&&PL.soloMapa())};
 const empCarpeta=()=>(window.A360.empresa||{}).id||'principal';
 const cfgCarpeta=()=>ST.cfgCarpeta||{};
@@ -2741,7 +2760,7 @@ async function actualizarCarpeta(o){
   const C=cfgCarpeta();if(!C.tipo){abrirCarpeta();return null}
   let L;try{L=await AC().listar(C,empCarpeta(),toast)}catch(e){toast('No se ha podido leer la carpeta: '+(e.message||e));return null}
   if(!L)return null;try{return await procesarCarpeta(L,o)}catch(e){console.warn(e);toast('No se ha podido revisar la carpeta: '+(e.message||e));return null}}
-async function procesarCarpeta(L,o){o=o||{};
+async function procesarCarpeta(L,o){o=o||{};BIB.t=0;await fichasBib();
   const C=cfgCarpeta();
   // Registro común de la empresa: lo que otro mundo ya cargó no vuelve a entrar; una escritura que la carpeta de la empresa dejó
   // «pendiente» para el mapa sí (con su lectura anterior, si la hubo, para sustituir lo que salió de ella)

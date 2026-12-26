@@ -25,7 +25,7 @@ cuelgan de ella. En cada sociedad, además, el porcentaje real que tiene la fami
 | Fase | Qué deja hecho | Gasta IA |
 |---|---|---|
 | 1. Biblioteca | Cada documento convertido a texto una vez, entero, con su tipo y su historial | No |
-| 2. Lectura única | Los escaneos pasan a texto con IA una sola vez; el mapa lee solo los documentos que pueden cambiarlo, desde la biblioteca | Solo lo nuevo |
+| 2. Lectura única | Los escaneos pasan a texto con IA una sola vez (el modelo ligero copia; el principal repasa las páginas con participaciones, capital o dudas); el mapa lee solo los documentos que pueden cambiarlo, desde la biblioteca | Solo lo nuevo |
 | 3. Un botón | «Actualizar el mapa»: recalcula socios, porcentajes, cuentas y riesgos sin abrir ventanas, con la fuente de cada dato y la lista de documentos que faltan | Solo lo nuevo |
 | 4. Preguntas de inicio | Las tres preguntas, guardadas y usadas en todas las lecturas | No |
 | 5. Cerebro | Un chat que conoce la biblioteca y todos los mundos, dice el siguiente paso según los principios y actúa en la aplicación | Sí |

@@ -1572,6 +1572,7 @@ body.arch-on .ar-cab + :is(#ivHero, #msHero, #lbHero):not(.ar-plegada) { margin-
 .ce-resumen h4 { margin: 0; }
 .ce-resumen p { margin: 0; }
 .ce-lista { display: grid; gap: 6px; }
+.bib-texto { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 62vh; overflow-y: auto; font: 13px/1.55 ui-monospace, monospace; padding: 12px; border: 1px solid var(--line-strong); border-radius: 10px; }
 .ce-fila { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 4px 14px; padding: 9px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: rgba(255, 255, 255, 0.03); overflow-wrap: anywhere; }
 .ce-fila.ce-no { opacity: 0.85; border-style: dashed; }
 .ce-n { display: inline-block; min-width: 22px; padding: 0 6px; border-radius: 999px; background: rgba(201, 242, 77, 0.14); color: var(--gold); font-size: var(--t-xs); text-align: center; }

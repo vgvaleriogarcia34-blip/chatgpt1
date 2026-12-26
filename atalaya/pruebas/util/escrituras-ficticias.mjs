@@ -76,7 +76,10 @@ export function arrancarIAEscrituras(tabla) {
       const pet = { archivo: arch || null, imagenes, escritura: /escritura notarial/i.test(t) && !/Convierte esta respuesta en el JSON/i.test(t), parte, texto: t, stream: !!body.stream, max_tokens: body.max_tokens, t0: Date.now(), t1: null, fallo: null };
       peticiones.push(pet);
       let out;
-      if (/Convierte esta respuesta en el JSON/i.test(t)) { const m = t.slice(t.indexOf('RESPUESTA:') + 10); const a = m.indexOf('{'), z = m.lastIndexOf('}'); out = a >= 0 && z > a ? m.slice(a, z + 1) : '{}'; }
+      // Copiar a texto páginas escaneadas (biblioteca): tabla.__copiar(n, { fino }) devuelve el texto de cada página
+      const pgs = [...t.matchAll(/^Página (\d+):$/gm)].map((m) => +m[1]);
+      if (pgs.length && tabla.__copiar && pgs.length === imagenes) { pet.copia = pgs; pet.fino = !!body.stream; out = pgs.map((n) => [n, tabla.__copiar(n, pet)]).filter((x) => x[1] != null).map(([n, x]) => `=== PÁGINA ${n} ===\n${x}`).join('\n\n'); }
+      else if (/Convierte esta respuesta en el JSON/i.test(t)) { const m = t.slice(t.indexOf('RESPUESTA:') + 10); const a = m.indexOf('{'), z = m.lastIndexOf('}'); out = a >= 0 && z > a ? m.slice(a, z + 1) : '{}'; }
       else if (/Revisa la clasificación/i.test(t) && tabla.__revisar) out = JSON.stringify(tabla.__revisar(JSON.parse(t.slice(t.indexOf('HALLAZGOS:') + 10))));
       else if (/escritura notarial/i.test(t)) out = JSON.stringify(typeof tabla[arch] === 'function' ? tabla[arch]({ parte, texto: t, imagenes }) : tabla[arch] || { sociedad: null, resumen: 'Sin datos.' });
       else if (/SOLO JSON|Devuelve SOLO/i.test(t)) out = '{}';
