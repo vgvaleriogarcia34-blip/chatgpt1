@@ -525,7 +525,7 @@
 
 /* Organizar sociedades y mover en el dibujo */
 .mp .org-l{display:grid;gap:6px}
-.mp .org-f{display:grid;grid-template-columns:92px minmax(0,1fr) auto;gap:8px 12px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.mp .org-f{display:grid;grid-template-columns:148px minmax(0,1fr) auto;gap:8px 12px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px 12px}
 .mp .org-f.falta{grid-template-columns:minmax(0,1fr) auto}
 .mp .org-f > span:not(.org-c){display:grid;gap:2px;min-width:0}
 .mp .org-f > .num{font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -533,3 +533,4 @@
 .mp .org-pat{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.mp .org-pat select{width:auto;max-width:100%}
 .mp svg.red.moviendo .nodo{cursor:grab;touch-action:none}.mp svg.red.moviendo .nodo.arrastra{cursor:grabbing;opacity:.8}
 @media (max-width:700px){.mp .org-f,.mp .org-f.falta{grid-template-columns:minmax(0,1fr)}.mp .org-c{justify-content:flex-start}}
+.mp #halChips .chip{border:1px solid var(--line);cursor:pointer}.mp #halChips .chip[aria-pressed="true"]{border-color:var(--gold);color:var(--ink);background:var(--gold-soft)}

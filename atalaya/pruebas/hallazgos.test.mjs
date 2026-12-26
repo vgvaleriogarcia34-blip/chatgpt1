@@ -24,6 +24,8 @@ test('los riesgos de una sociedad que no está en el mapa se dicen', () => { ass
 test('la parte de la patrimonial suma los caminos, y sin un porcentaje no la supone', () => {
   const S = [{ id: 'p', nombre: 'P' }, { id: 'a', nombre: 'A', socios: [{ ref: 'p', pct: 60 }] }, { id: 'b', nombre: 'B', socios: [{ ref: 'p', pct: 10 }, { ref: 'a', pct: 50 }] }, { id: 'c', nombre: 'C', socios: [{ ref: 'p' }] }, { id: 'd', nombre: 'D', socios: [{ nombre: 'Luis', pct: 100 }] }], q = O.parte(S, 'p');
   assert.deepEqual(q, { p: 100, a: 60, b: 40, c: null, d: 0 }); assert.deepEqual(O.orden(S, 'p', q).map((x) => x.id), ['p', 'a', 'b', 'c', 'd']); assert.ok(Object.values(O.parte(S, 'otra')).every((x) => x === null));
+  // Falta un porcentaje en un camino y en otro no: no se da un total, sí lo que consta
+  const R = S.concat([{ id: 'x', nombre: 'X', socios: [{ ref: 'p', pct: 30 }, { ref: 'c', pct: 50 }] }]); assert.equal(O.parte(R, 'p').x, null); assert.equal(O.parte(R, 'p', true).x, 30); assert.deepEqual(O.orden(R, 'p', O.parte(R, 'p')).map((x) => x.id), ['p', 'a', 'b', 'x', 'c', 'd']);
   const m = O.colocar(S, 'p', q, { porFila: 2, ancho: 1000 }); assert.ok(m.p.y < m.a.y && m.a.y === m.b.y && m.a.x < m.b.x && m.c.y > m.a.y); const P = Object.values(m); assert.ok(P.every((x, i) => P.every((y, j) => i === j || Math.abs(x.x - y.x) >= 154 || Math.abs(x.y - y.y) >= 68)), 'sin taparse');
   // Participación cruzada: no entra en bucle
   assert.equal(O.parte([{ id: 'p', socios: [{ ref: 'a', pct: 5 }] }, { id: 'a', socios: [{ ref: 'p', pct: 90 }] }], 'p').a, 90);
