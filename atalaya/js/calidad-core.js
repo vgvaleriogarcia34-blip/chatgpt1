@@ -17,7 +17,7 @@
     const t = String(o.texto || ''), F = [], pon = (x, dato) => F.push({ t: x, dato: !!dato });
     if (/\b(undefined|NaN|null|Infinity)\b|\[object|lorem ipsum/i.test(t)) pon('Hay textos rotos en el documento.');
     if (/\bsimulador\b|\bdatos de ejemplo\b|\bdatos ficticios\b/i.test(t)) pon('Habla del simulador o de datos de ejemplo: un informe para la empresa solo lleva cifras con documento.', true);
-    if (/\b(no se dispone de las cuentas|no se dispone de información|no puede reconstruirse|no se ha dispuesto de información suficiente|no se puede evaluar en|no se ha entregado su documentación|Sin información disponible)\b/i.test(t)) pon('Falta la información principal del informe: sin las cuentas o las entrevistas no hay nada que entregar.', true);
+    if (/\b(no se dispone de las cuentas|no se dispone de información|no puede reconstruirse|no se ha dispuesto de información suficiente|no se puede evaluar en|no se ha entregado su documentación|Sin información disponible)\b/i.test(t)) pon('Falta la información principal del informe: sin los documentos o las entrevistas no hay nada que entregar.', true);
     const m = t.match(/«[^»]*\b(?:o sea|bueno,|pues mira|eh,|¿no\?|a ver,|vale,)[^»]*»/i); if (m) pon(`Hay una frase hablada tal cual: ${m[0].slice(0, 90)}`);
     const ancha = Math.max(0, ...(o.columnas || [])); if (ancha > 7) pon(`Hay una tabla con ${ancha} columnas: no se lee bien. Como mucho, siete.`);
     if ((o.clave === 'iv:auditoria' || /^(est|mod):/.test(o.clave || '')) && !o.sector) pon('No se indica el sector de la empresa.', true);
