@@ -195,8 +195,11 @@
     return [`CUADERNO DEL CONSULTOR (INTERNO) · ${ctx.titulo}`, `Empresa: ${ctx.empresa || ''}`, `Consultor: ${f.nombre || ''} ${f.firma ? '· ' + f.firma : ''}`, `Interlocutor: ${c.interlocutor || ''}`, '', 'PLAN DE TRABAJO', ...c.sesiones.map((s) => `- ${s.fecha} · ${s.objetivo} · ${s.estado}${s.resultado ? ' · ' + s.resultado : ''}`), '', 'NOTAS', c.notas || '', '', 'RESISTENCIAS Y RIESGOS', c.riesgos || '', '', 'CÓMO AYUDAR AL EMPRESARIO', c.ayuda || '', '', 'PRÓXIMA SESIÓN', `${c.proxima || ''}`, c.agenda || ''].join('\n');
   };
 
+  /* Lo que necesita el control de calidad (js/calidad.js): solo para quien entrega el informe a un cliente. Hay que haber cargado antes (CI.cargar) */
+  CI.calidadDe = (clave, datos) => (!CI.esConsultora() ? null : { leer: () => ((ST || {}).calidad || {})[clave] || null, guardar: (x) => { ST.calidad = ST.calidad || {}; if (x) ST.calidad[clave] = x; else delete ST.calidad[clave]; guardar(); }, datos: () => datos });
+
   /* ---------- Abrir un informe con su parte de consultor ----------
-     o: { titulo, html, clave, ctx: { titulo, tipo, empresa, sector, pasos[{q,c,quien,cuando,s}], seguimiento[[frecuencia, qué, quién, indicador?, decisión?]], datos[[k,v]] } } */
+     o: { titulo, html, clave, calidad: datos para revisarlo antes de entregarlo (S.inf.paraRevisar), ctx: { titulo, tipo, empresa, sector, pasos[{q,c,quien,cuando,s}], seguimiento[[frecuencia, qué, quién, indicador?, decisión?]], datos[[k,v]] } } */
   CI.abrir = async (o) => {
     const In = I(), cons = CI.esConsultora();
     await CI.cargar();
@@ -209,6 +212,7 @@
       ? `<div class="seg ci-seg" role="tablist" aria-label="Versión del informe"><button role="tab" aria-selected="true" data-v="ext">Para la empresa</button><button role="tab" aria-selected="false" data-v="int">Guía y cuaderno del consultor</button></div>`
       : `<button class="btn ghost" id="ciSesion">Pedir la sesión estratégica</button>`;
     In.open(Object.assign({}, o, {
+      calidad: o.calidad ? CI.calidadDe(o.clave, o.calidad) : null,
       html: externo, barExtra: (o.barExtra || '') + barExtra,
       after(paper) {
         if (o.after) o.after(paper);
@@ -218,8 +222,8 @@
         const pintar = (v) => {
           ov.querySelectorAll('.ci-seg [data-v]').forEach((b) => b.setAttribute('aria-selected', b.dataset.v === v));
           paper.classList.toggle('ci-interno', v === 'int');
-          if (v === 'ext') { In.setN((o.html.match(/class="rp-sec"/g) || []).length); const ex = CI.externo(ctx); paper.innerHTML = i >= 0 ? o.html.slice(0, i) + ex + o.html.slice(i) : o.html + ex; if (In.maquetar) In.maquetar(paper); return; }
-          paper.innerHTML = CI.cuadernoHTML(ctx); wireCuaderno(paper, ctx, () => pintar('int'));
+          if (v === 'ext') { In.setN((o.html.match(/class="rp-sec"/g) || []).length); const ex = CI.externo(ctx); paper.innerHTML = i >= 0 ? o.html.slice(0, i) + ex + o.html.slice(i) : o.html + ex; if (In.maquetar) In.maquetar(paper); if (ov.calidad) ov.calidad.repinta(false); return; }
+          paper.innerHTML = CI.cuadernoHTML(ctx); wireCuaderno(paper, ctx, () => pintar('int')); if (ov.calidad) ov.calidad.repinta(true);
         };
         ov.querySelectorAll('.ci-seg [data-v]').forEach((b) => (b.onclick = () => { pintar(b.dataset.v); ov.scrollTop = 0; }));
         const cp = ov.querySelector('#rpCopy'); if (cp) { const orig = cp.onclick; cp.onclick = (e) => { if (paper.classList.contains('ci-interno')) { const t = CI.textoCuaderno(ctx); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => (e.target.textContent = 'Copiado'), () => (e.target.textContent = 'No se pudo copiar')); } else orig(e); }; }

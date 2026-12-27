@@ -259,7 +259,7 @@
       + N.cierre({ riesgos: P.R.length, fuentes, limites, ilustrativo: P.ilustrativo, metodo: P.ids === null && P.metodoGlobal ? N.METODO + ' ' + P.metodoGlobal : undefined });
     const ordenados = altas.concat(PL.filter((x) => !altas.includes(x)));
     const abrir = A.consultorInf ? A.consultorInf.abrir : I.open;
-    abrir({ titulo: tipoI, html, clave: 'est:' + m.id, ctx: {
+    abrir({ titulo: tipoI, html, clave: 'est:' + m.id, calidad: N.paraRevisar(m.id), ctx: {
       titulo, tipo: 'Informe 360', empresa: emp, sector: N.sectorTxt(),
       pasos: ordenados.slice(0, 10).map((x) => ({ q: x.accion, c: x.motivo, quien: x.resp, cuando: x.fecha || new Date(Date.now() + (x.plazo || 60) * 864e5).toISOString().slice(0, 10), s: x.impacto ? 'Impacto medido: ' + F.eur(x.impacto) + ' al año' : x.kpi && x.kpi !== '—' ? x.kpi : 'Actuación ejecutada y resultado comprobado' })),
       seguimiento: d.cadencia.map((r) => [r[0], r[1], r[2]]),

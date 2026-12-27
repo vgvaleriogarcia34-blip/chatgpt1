@@ -265,6 +265,11 @@
   }
   S.auditReport = () => openReport();
   // Siempre con los datos propios de la empresa (S.inf.conPropios): nada de ejemplo en el informe de una empresa con datos
-  function openReport() { S.inf.conPropios(() => A.informe.open({ titulo: 'Informe de auditoría', html: reportHTML(), texto: reportText() })); }
+  async function openReport() {
+    const o = S.inf.conPropios(() => ({ titulo: 'Informe de auditoría', claveCal: 'est:informe-auditoria', html: reportHTML(), texto: reportText() })), d = S.inf.conPropios(() => S.inf.paraRevisar('auditoria')), CI = A.consultorInf;
+    // En una consultora se revisa antes de entregarlo, y se copia lo que se ve (con lo reescrito y su marca), no el resumen en texto
+    if (CI && CI.esConsultora()) { await CI.cargar(); o.calidad = CI.calidadDe(o.claveCal, d); delete o.texto; }
+    A.informe.open(o);
+  }
 
 })();

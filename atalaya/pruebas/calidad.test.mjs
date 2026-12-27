@@ -7,6 +7,8 @@ test('la nota la calcula Atalaya: un criterio flojo o un fallo comprobado no dej
 test('reglas: sin cuentas, sin sector, sin todas las sociedades, frase hablada, tabla ancha, sin honorarios', () => {
   const x = (o) => C.reglas({ clave: 'iv:auditoria', sector: 'Industria', texto: 'Alfa Ficticia y Beta Ficticia van bien.', sociedades: ['Alfa Ficticia', 'Beta Ficticia'], columnas: [5], ...o }).map((f) => f.t).join(' ');
   assert.equal(x({}), ''); assert.match(x({ sector: '' }), /sector/); assert.match(x({ texto: 'Alfa Ficticia va bien.' }), /Faltan: Beta Ficticia/); assert.match(x({ columnas: [9] }), /9 columnas/); assert.match(x({ texto: 'Alfa Ficticia y Beta Ficticia «bueno, pues eso lo llevo yo»' }), /frase hablada/); assert.match(x({ texto: 'Alfa Ficticia, Beta Ficticia: undefined' }), /rotos/);
+  for (const k of ['est:cobros', 'mod:cobros']) { assert.equal(x({ clave: k, texto: 'El cobro va bien.' }), ''); assert.match(x({ clave: k, sector: '' }), /sector/); assert.match(x({ clave: k, sinDocumento: true }), /escritas a mano/); assert.match(x({ clave: k, texto: '«Cobros» no se puede evaluar en Alfa: faltan las facturas.' }), /información principal/); assert.ok(C.tipo(k)); }
+  assert.equal(C.tipo('per:x'), '');
   assert.match(x({ clave: 'iv:propuesta', importe: false }), /honorarios/); assert.equal(x({ clave: 'iv:propuesta', importe: true }), ''); assert.match(x({ clave: 'iv:dinero', texto: 'No se dispone de las cuentas de Alfa Ficticia y Beta Ficticia' }), /información principal/);
 });
 test('un párrafo nuevo no trae cifras, nombres ni etiquetas que no estaban, ni se alarga sin medida', () => {

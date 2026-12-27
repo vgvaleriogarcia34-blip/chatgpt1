@@ -614,6 +614,8 @@
     m = typeof m === 'string' ? S.mod(m) : m; if (!m || !S.conDatos(m)) return false;
     try { return m.kpis ? m.kpis().some((k) => !k.sinDato && String(k.v).replace(/<[^>]+>/g, '').trim() !== S.SIN_DATO) : true; } catch (e) { return false; }
   };
+  // Para el control de calidad del informe (js/calidad.js). Las áreas de dinero no valen con cifras escritas a mano en una cuenta real
+  INF.paraRevisar = (id) => { const f = S._ficha || (A.platform && A.platform.empresas ? A.platform.empresas.activa() : null) || {}, modelo = !!f.modelo; let c = null; try { c = A.cifras ? A.cifras.desdeSim(S.sim, f) : null; } catch (e) { c = null; } return { empresa: S.sim.empresaNombre, sector: INF.sectorTxt(), modelo, sinDocumento: !modelo && ['plan', 'tablero', 'dinero', 'tesoreria', 'presupuesto', 'impuestos', 'valoracion', 'auditoria', 'expansion'].includes(id) && !!(c && !c.sinDatos && c.sinDocumento) }; };
   INF.sectorTxt = () => { const s = S.sectorEmpresa(), n = (A.SECTORS[s.k] || {}).nombre || ''; return n + (s.origen === 'datos' ? ' (deducido de sus cifras)' : ''); };
   INF.noAplican = () => S.modules.filter((m) => AREAS_VALORABLES.includes(m.id) && S.noAplica(m.id)).map((m) => INF.titulo(m));
 
@@ -1005,7 +1007,7 @@
       + (PL.length ? I.section('Recomendaciones priorizadas', INF.recomendaciones(PL)) + (INF.conGuia() ? '' : I.section('Hoja de ruta', INF.hojaDeRuta(PL))) : I.section('Hoja de ruta', `<p>${P.con ? 'El análisis no identifica actuaciones con impacto cuantificable en este ámbito. Se recomienda revisarlo de nuevo en el próximo cierre trimestral.' : 'El primer hito es reunir la información de gestión del área para cuantificar el diagnóstico y fijar las actuaciones.'}</p>`))
       + INF.cierre({ riesgos: P.R.length, limites, ilustrativo: P.ilustrativo, metodo: P.ids === null && P.metodoGlobal ? INF.METODO + ' ' + P.metodoGlobal : undefined });
     const abrir = A.consultorInf ? A.consultorInf.abrir : I.open;
-    abrir({ titulo: tipoI, html, clave: 'mod:' + m.id, ctx: {
+    abrir({ titulo: tipoI, html, clave: 'mod:' + m.id, calidad: INF.paraRevisar(m.id), ctx: {
       titulo, tipo: tipo || 'Informe de área', empresa: emp, sector: INF.sectorTxt(),
       pasos: PL.slice(0, 9).map((x) => ({ q: x.accion, c: x.motivo, cuando: new Date(Date.now() + x.plazo * 864e5).toISOString().slice(0, 10), s: x.impacto ? 'Impacto medido: ' + F.eur(x.impacto) + ' al año' : 'El riesgo baja de nivel en la siguiente revisión' })),
       datos: [['Valoración del área', P.sc === null ? '—' : P.sc + '/100'], ['Indicadores evaluados', String(P.tiles.filter((t) => t.st).length)], ['En nivel crítico', P.tiles.filter((t) => t.st === 'stop').map((t) => INF.min(t.k)).join(', ') || 'Ninguno'], ['Riesgos identificados', String(P.R.length)], ['Mejora identificada', F.eur(impacto) + ' al año']]

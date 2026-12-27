@@ -1,5 +1,5 @@
 /* Atalaya 360° · Control de calidad de los informes · pantalla
-   Al abrir un informe para la empresa (los de A.calidadCore.TIPOS), la IA lo lee como si fuera el cliente y le pone nota. Por debajo
+   Al abrir un informe para la empresa (los de A.calidadCore.tipo), la IA lo lee como si fuera el cliente y le pone nota. Por debajo
    de 9 lo reescribe y lo vuelve a leer, hasta tres veces. Si no llega, no se entrega: solo sale como borrador, con su marca en el
    papel, y se dice qué falta. Lo revisado se guarda con el informe: mientras no cambie, no se vuelve a gastar IA.
    A.calidad.vigilar(ov, o): lo llama A.informe.open. o.calidad = { leer(), guardar(x), datos() → { empresa, sector, sociedades, importe }, aprobado() } */
@@ -16,18 +16,20 @@
     e.textContent = ''; deja.forEach((x) => { e.appendChild(x); e.append(' '); }); if (rot) { e.appendChild(rot); e.append(' ' + t.slice(rot.textContent.trim().length).trim()); } else e.append(t);
   };
   const texto = (paper) => { const c = paper.cloneNode(true); c.querySelectorAll('.rp-foot, .rp-meta, .cal-marca, .no-print, svg, style').forEach((x) => x.remove()); c.querySelectorAll('p, li, h1, h2, h3, h4, tr, dt, dd, small, td, th, div').forEach((x) => x.append('\n')); return c.textContent.replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim(); };
+  // La fecha del día cambia sola: no obliga a volver a revisar un informe que dice lo mismo
+  const sinFechas = (t) => t.replace(/\b\d{1,2} (?:de )?(?:ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)[a-zé]*\.?(?: de)? \d{4}\b/gi, '#').replace(/\b\d{1,2}\/\d{1,2}\/\d{4}\b/g, '#');
   const marca = (paper, si) => { paper.querySelectorAll('.cal-marca').forEach((x) => x.remove()); if (!si) return; const pg = [...paper.querySelectorAll(':scope > .pp-page')]; (pg.length ? pg : [paper]).forEach((x) => { const d = document.createElement('div'); d.className = 'cal-marca'; d.textContent = 'Borrador interno · sin aprobar · no entregar'; x.prepend(d); }); };
   const pedir = async (instr, txt) => {
-    const v = await A.ia.via(); if (!v) return null;
+    const v = A.ia ? await A.ia.via() : null; if (!v) return null;
     if (v === 'server') return (await P().api('/auditoria-ia', { method: 'POST', body: JSON.stringify({ tarea: 'calidad', instrucciones: instr, forma: C.FORMA, texto: txt.slice(0, 200000) }) })).datos;
     return A.ia.json(`${instr}\nResponda SOLO con JSON de esta forma: ${C.FORMA}\n\n${txt.slice(0, 110000)}`, { max: 16000 });
   };
 
   const vigilar = (ov, o) => {
-    if (!C.TIPOS[o.clave] || !o.calidad) return; let enMarco = true; try { enMarco = window.self !== window.top; } catch (e) { enMarco = true; } if (enMarco) return;
-    const paper = ov.querySelector('#paper'), Q = o.calidad, D = Q.datos() || {}, pdf = ov.querySelector('#rpPdf'), modelo = !!D.modelo, original = hash(texto(paper)), B0 = bloques(paper).map((b) => b.t), vivo = () => paper.isConnected && !ov.hidden;
+    ov.calidad = null; ov.classList.remove('cal-no'); const clave = o.claveCal || o.clave; if (!C.tipo(clave) || !o.calidad) return; let enMarco = true; try { enMarco = window.self !== window.top; } catch (e) { enMarco = true; } if (enMarco) return;
+    const paper = ov.querySelector('#paper'), Q = o.calidad, D = Q.datos() || {}, pdf = ov.querySelector('#rpPdf'), modelo = !!D.modelo, original = hash(sinFechas(texto(paper))), vivo = () => paper.isConnected && !ov.hidden;
     const caja = document.createElement('section'); caja.className = 'cal glass no-print'; caja.id = 'calidad'; ov.querySelector('.report-bar').after(caja);
-    const fallosR = () => C.reglas({ clave: o.clave, texto: texto(paper), sociedades: D.sociedades, sector: D.sector, importe: D.importe, columnas: [...paper.querySelectorAll('table')].map((t) => (t.rows[0] ? t.rows[0].cells.length : 0)) });
+    const fallosR = () => C.reglas({ clave, texto: texto(paper), sociedades: D.sociedades, sector: D.sector, sinDocumento: D.sinDocumento, importe: D.importe, columnas: [...paper.querySelectorAll('table')].map((t) => (t.rows[0] ? t.rows[0].cells.length : 0)) });
     const estado = (x) => { const bien = modelo || (x && x.n >= C.MIN); marca(paper, !bien); if (pdf) pdf.textContent = bien ? 'Descargar PDF' : 'Descargar borrador'; ov.classList.toggle('cal-no', !bien); if (bien && x && Q.aprobado) Q.aprobado(); };
     const li = (l) => `<ul>${l.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
     const pinta = (x) => {
@@ -39,13 +41,15 @@
       caja.querySelector('#calRe').onclick = () => revisar();
       const u = caja.querySelector('#calUndo'); if (u) u.onclick = () => { bloques(paper).forEach((b) => { const y = x.cambios.find((z) => z.t === b.t); if (y) escribe(b, y.antes); }); Q.guardar(null); pinta(null); };
     };
-    const revisar = async () => {
+    const pest = (no) => ov.querySelectorAll('.ci-seg button').forEach((b) => { b.disabled = no; }); // mientras se revisa no se cambia de versión del informe
+    const revisar = async () => { pest(true); try { await leerYMejorar(); } finally { pest(false); } };
+    const leerYMejorar = async () => {
       const di = (t) => { caja.className = 'cal glass no-print'; caja.innerHTML = `<div class="cal-c"><i class="cal-g" aria-hidden="true"></i><div><h3>Revisando el informe</h3><p role="status">${esc(t)}</p></div></div>`; };
       estado(null); let ult = null, vueltas = 0; const orig = new Map();
       try {
         for (;;) {
           di(vueltas ? `Se ha reescrito y se vuelve a leer (${vueltas} de ${C.VUELTAS}).` : 'La IA lo lee como lo leería la empresa.');
-          const B = bloques(paper), F = fallosR(), txt = texto(paper), r = await pedir(C.instrucciones(Object.assign({ clave: o.clave }, D), F), `DOCUMENTO COMPLETO:\n${txt}\n\nPÁRRAFOS QUE SE PUEDEN REESCRIBIR:\n${B.map((b) => `[${b.i}] ${b.t}`).join('\n')}`); if (!vivo()) return;
+          const B = bloques(paper), F = fallosR(), txt = texto(paper), r = await pedir(C.instrucciones(Object.assign({ clave }, D), F), `DOCUMENTO COMPLETO:\n${txt}\n\nPÁRRAFOS QUE SE PUEDEN REESCRIBIR:\n${B.map((b) => `[${b.i}] ${b.t}`).join('\n')}`); if (!vivo()) return;
           if (!r) { pinta(null); return; } const nt = C.nota(r, F); if (!nt) throw new Error('la IA no ha puntuado el informe entero.');
           ult = { n: nt.n, c: nt.c, reglas: F, fallos: C.frases(r.fallos, 6), faltan: C.frases(r.faltan, 6) };
           if (ult.n >= C.MIN || vueltas >= C.VUELTAS) break;
@@ -58,8 +62,10 @@
       ult.cambios = antes.concat(nuevos); ult.hechos = ult.cambios.length; ult.vueltas = vueltas; ult.firma = original; ult.fecha = new Date().toISOString(); Q.guardar(ult); pinta(ult);
     };
     // Si el informe es el mismo que ya se revisó, se vuelve a poner lo reescrito y su nota
-    const g = Q.leer();
-    if (g && g.firma === original && g.n != null) { const B = bloques(paper), l = (g.cambios || []).slice(); if (l.every((y) => B0.includes(y.antes))) { l.forEach((y) => { const b = B.find((z) => z.t === y.antes); if (b) escribe(b, y.t); }); pinta(g); return; } }
+    const recupera = () => { const g = Q.leer(); if (!g || g.firma !== original || g.n == null) return false; const B = bloques(paper), l = g.cambios || []; if (!l.every((y) => B.some((b) => b.t === y.antes))) return false; l.forEach((y) => { const b = B.find((z) => z.t === y.antes); if (b) escribe(b, y.t); }); pinta(g); return true; };
+    // El cuaderno del consultor vuelve a escribir el papel: el informe recupera lo revisado; el cuaderno es interno y no lleva nota
+    ov.calidad = { repinta: (interno) => { caja.hidden = interno; if (interno) { marca(paper, false); if (pdf) pdf.textContent = 'Descargar PDF'; } else if (!recupera()) pinta(null); } };
+    if (recupera()) return;
     if (modelo) { pinta(null); return; } revisar();
   };
   A.calidad = { vigilar, bloques, texto };
