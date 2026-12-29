@@ -5,6 +5,7 @@
 (function () {
   const A = window.Atalaya, Z = A.futuros, F = A.foto, J = A.conjunto, P = A.platform; if (!Z || !F) return;
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), eur = F.eur, pl = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+  const ML = 78; // margen izquierdo de la gráfica: cabe «−500.000 €»
   const COL = { muyfav: '--s3', fav: '--s1', igual: '--gold', adverso: '--s4', ruptura: '--s2' }, LSK = 'atalaya.futuros.modelo', MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'], MESL = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   let X = null, R = null, D = null, host = null, solo = '', T = null, error = '';
   const h0 = new Date(), mes1 = h0.getMonth() + 2 > 12 ? 1 : h0.getMonth() + 2, fechaM = (i) => new Date(h0.getFullYear(), h0.getMonth() + i, 1), corto = (i) => { const f = fechaM(i); return `${MES[f.getMonth()]} ${String(f.getFullYear()).slice(2)}`; }, largo = (i) => { const f = fechaM(i); return `${MESL[f.getMonth()]} de ${f.getFullYear()}`; };
@@ -22,7 +23,7 @@
 
   /* ---------- Gráfica: los cinco futuros y la franja del elegido ---------- */
   const grafica = (G, sel) => {
-    const W = Math.max(320, Math.min(1100, (host.clientWidth || 900) - 44)), est = W < 620, H = est ? 280 : 340, m = { l: 62, r: 14, t: 14, b: 28 }, n = Z.N, a = G[sel], vals = Object.values(G).flatMap((g) => g.caja).concat(a.bajo, a.alto, 0), lo = Math.min(...vals), hi = Math.max(...vals), pad = (hi - lo) * 0.05 || 1, x = (i) => m.l + i / n * (W - m.l - m.r), y = (v) => m.t + (hi + pad - v) / (hi - lo + 2 * pad) * (H - m.t - m.b);
+    const W = Math.max(320, Math.min(1100, (host.clientWidth || 900) - 44)), est = W < 620, H = est ? 280 : 340, m = { l: ML, r: 14, t: 14, b: 28 }, n = Z.N, a = G[sel], vals = Object.values(G).flatMap((g) => g.caja).concat(a.bajo, a.alto, 0), lo = Math.min(...vals), hi = Math.max(...vals), pad = (hi - lo) * 0.05 || 1, x = (i) => m.l + i / n * (W - m.l - m.r), y = (v) => m.t + (hi + pad - v) / (hi - lo + 2 * pad) * (H - m.t - m.b);
     const paso = (() => { const q = (hi - lo) / 5 || 1, p = Math.pow(10, Math.floor(Math.log10(q))); return [1, 2, 2.5, 5, 10].map((k) => k * p).find((k) => k >= q); })(), tk = []; for (let v = Math.ceil(lo / paso) * paso; v <= hi; v += paso) tk.push(Math.round(v)); const pts = (l) => l.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
     const dice = Z.ESCENARIOS.map((q) => `${q.n}: ${G[q.k].rompe < 0 ? 'no se acaba en tres años' : 'se acaba hacia ' + largo(G[q.k].rompe)}`).join('; ');
     return `<svg viewBox="0 0 ${W} ${H}" class="fu-g" id="fuG" role="img" aria-label="Dinero en bancos mes a mes, a tres años. ${esc(dice)}."><g class="fu-ej">${tk.map((v) => `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}"/><text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${eur(v)}</text>`).join('')}${[0, 6, 12, 18, 24, 30, 36].filter((i) => !est || i % 12 === 0).map((i) => `<text x="${x(i)}" y="${H - 8}" text-anchor="${i === 0 ? 'start' : i === n ? 'end' : 'middle'}">${corto(i)}</text>`).join('')}</g>
@@ -32,7 +33,7 @@
   };
   const oirG = (G) => {
     const s = host.querySelector('#fuG'), t = host.querySelector('#fuTip'), c = host.querySelector('#fuCur'); if (!s) return; const W = s.viewBox.baseVal.width;
-    s.onpointermove = (ev) => { const r = s.getBoundingClientRect(), i = Math.max(0, Math.min(Z.N, Math.round(((ev.clientX - r.left) / r.width * W - 62) / (W - 76) * Z.N))), px = 62 + i / Z.N * (W - 76); c.setAttribute('x1', px); c.setAttribute('x2', px); c.setAttribute('visibility', 'visible'); t.hidden = false; t.innerHTML = `<b>${largo(i)}</b>${Z.ESCENARIOS.map((q) => `<span><i style="background:var(${COL[q.k]})"></i>${esc(q.n)} <b>${eur(G[q.k].caja[i])}</b></span>`).join('')}`; };
+    s.onpointermove = (ev) => { const r = s.getBoundingClientRect(), i = Math.max(0, Math.min(Z.N, Math.round(((ev.clientX - r.left) / r.width * W - ML) / (W - ML - 14) * Z.N))), px = ML + i / Z.N * (W - ML - 14); c.setAttribute('x1', px); c.setAttribute('x2', px); c.setAttribute('visibility', 'visible'); t.hidden = false; t.innerHTML = `<b>${largo(i)}</b>${Z.ESCENARIOS.map((q) => `<span><i style="background:var(${COL[q.k]})"></i>${esc(q.n)} <b>${eur(G[q.k].caja[i])}</b></span>`).join('')}`; };
     s.onpointerleave = () => { t.hidden = true; c.setAttribute('visibility', 'hidden'); };
   };
 
