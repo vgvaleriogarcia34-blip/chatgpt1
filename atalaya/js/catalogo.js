@@ -61,7 +61,7 @@
     ] },
     // Módulos de js/tablero.js (MODS): la página larga del tablero, en seis módulos
     tablero: { href: 'tablero.html', areas: [
-      ['tablero', 'Tablero', [['foto', 'La foto', '¿Dónde está la empresa, por dónde empezar y qué falta por saber?'], ['ecosistema', 'Mapa del ecosistema', '¿Qué partes de la empresa van bien y cuáles tienen trabajo pendiente?'], ['vistazo', 'La empresa, de un vistazo', '¿Cómo está la empresa: nota, equilibrio, cifras clave y capas?'], ['prioridades', 'Prioridades', '¿Qué toca tratar primero en toda la empresa?'], ['objetivos', 'Objetivos', '¿Cómo van los objetivos del empresario?'], ['mundos', 'Mundos', '¿Qué nota tiene cada mundo y qué toca primero en él?']]]
+      ['tablero', 'Tablero', [['foto', 'La foto', '¿Dónde está la empresa, por dónde empezar y qué falta por saber?'], ['futuros', 'Futuros', '¿Qué le puede pasar al dinero en cinco futuros, y en qué mes se acaba?'], ['ecosistema', 'Mapa del ecosistema', '¿Qué partes de la empresa van bien y cuáles tienen trabajo pendiente?'], ['vistazo', 'La empresa, de un vistazo', '¿Cómo está la empresa: nota, equilibrio, cifras clave y capas?'], ['prioridades', 'Prioridades', '¿Qué toca tratar primero en toda la empresa?'], ['objetivos', 'Objetivos', '¿Cómo van los objetivos del empresario?'], ['mundos', 'Mundos', '¿Qué nota tiene cada mundo y qué toca primero en él?']]]
     ] },
     // Secciones de js/rumbo.js (MODS): autonomía, excelencia y previsión
     rumbo: { href: 'rumbo.html', areas: [

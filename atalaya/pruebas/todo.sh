@@ -86,6 +86,8 @@ suite "El conjunto de las sociedades y dónde está el dinero (cuadra con el bal
 suite "Control de calidad de los informes (reglas, nota, párrafos nuevos)" node --test pruebas/calidad.test.mjs
 suite "Auditoría integral: lo que dice la IA se comprueba (voces, frases, documentos, informe)" node --test pruebas/practica.test.mjs
 suite "Navegador: sesión preliminar práctica, foto 360 del grupo y control de calidad de los informes" node pruebas/navegador/practica.mjs
+suite "Futuros: motor del dinero (patrón, variables, escenarios, VUCA, normas)" node --test pruebas/futuros.test.mjs
+suite "Navegador: futuros del dinero (cinco escenarios, variables, dinero de hoy, grupo, modelo, 390 px)" node pruebas/navegador/futuros.mjs
 suite "Navegador: sin supuestos (listados incompletos, fila en blanco, valores de versiones anteriores)" node pruebas/navegador/supuestos.mjs
 suite "Navegador: recomponer el mapa (lectura nueva, mapas de versiones anteriores, antes y después, familia, fuera del grupo, volver atrás)" node pruebas/navegador/mapa-recomponer.mjs
 if [ -n "${CAPTURAS:-}" ]; then suite "Capturas en $CAPTURAS" node pruebas/navegador/capturas.mjs "$CAPTURAS"; fi

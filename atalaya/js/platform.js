@@ -302,7 +302,7 @@
   P.ponerEmpresa = ponerAct;
   // Vista de grupo (js/vista-grupo.js): empresa virtual que junta las sociedades; aquí solo se le pasa lo que se lee y se guarda
   // Datos que son del grupo entero (o de la empresa, si va suelta): se piden siempre con su dueño, nunca por la empresa abierta
-  const DE_GRUPO = ['grupo', 'foto'];
+  const DE_GRUPO = ['grupo', 'foto', 'futuros'];
   const enGrupo = () => !!(A.vistaGrupo && A.vistaGrupo.esVista(actTab));
   P.planGrupo = (u) => { u = u || P.user; return !!(u && PLANES[u.plan] && PLANES[u.plan].grupo); };
   /* ---------- Empresa modelo ----------
@@ -919,7 +919,7 @@
   const RE_CLAVE = /^(?:(empresas)|(grupo|foto|simulador|estrategia|personas|consultor|agenda|nota|libro|intervencion)(?:--([a-z0-9_-]{1,40}))?)$/i;
   // Datos que el servidor solo guarda en algunos planes (como CLAVES en server/server.mjs)
   const FUNCION_DE = { estrategia: 'estrategia', personas: 'personas', intervencion: 'intervencion', consultor: 'consultor', grupo: 'varias' };
-  const NOMBRE_DATO = { empresas: 'registro de empresas', grupo: 'grupo empresarial', foto: 'la foto de la empresa', simulador: 'simulador de inversión', estrategia: 'sistema estratégico', personas: 'personas y equipos', consultor: 'cuaderno del consultor', agenda: 'mesa de trabajo', nota: 'nota de la empresa', libro: 'libro corporativo', intervencion: 'auditoría integral' };
+  const NOMBRE_DATO = { empresas: 'registro de empresas', grupo: 'grupo empresarial', foto: 'la foto de la empresa', futuros: 'las hipótesis de futuro', simulador: 'simulador de inversión', estrategia: 'sistema estratégico', personas: 'personas y equipos', consultor: 'cuaderno del consultor', agenda: 'mesa de trabajo', nota: 'nota de la empresa', libro: 'libro corporativo', intervencion: 'auditoría integral' };
   async function leerCrudo(k) {
     if (P.mode === 'server') { const pd = leerPend(k); if (pd) return pd.v; const r = await api('/data/' + encodeURIComponent(k)); return r ? r.data : null; }
     const s = L.session(); return s ? LS.get(`atalaya.data.${s.id}.${k}`) : null;

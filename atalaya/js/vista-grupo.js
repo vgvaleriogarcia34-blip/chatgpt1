@@ -273,7 +273,11 @@
   /* Tablero general del grupo: cada sociedad con sus cifras, su nota y lo primero que toca, con la liquidez por delante */
   async function tableroGrupo(m) {
     // Primero la foto del grupo; debajo, sociedad a sociedad
-    const top = document.createElement('div'), F = document.createElement('div'); F.id = 'tbFoto'; F.className = 'stack'; m.replaceChildren(F, top); if (A.foto && A.foto.pintar) A.foto.pintar(F); m = top;
+    const top = document.createElement('div'), F = document.createElement('div'), U = document.createElement('div'), N = document.createElement('div'); F.id = 'tbFoto'; F.className = 'stack'; U.id = 'tbFut'; U.className = 'stack'; N.className = 'fu-pes'; N.setAttribute('role', 'group'); N.setAttribute('aria-label', 'Qué se ve');
+    N.innerHTML = '<button type="button" class="chip" data-p="foto">La foto de hoy</button><button type="button" class="chip" data-p="futuros">Futuros</button>'; m.replaceChildren(N, F, U, top);
+    const ver = (k, pon) => { const fu = k === 'futuros'; F.hidden = top.hidden = fu; U.hidden = !fu; N.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.p === k))); if (pon) { try { history.replaceState(null, '', '#' + k); } catch (e) { /* sin historial */ } } if (fu && A.futuros && A.futuros.pintar) A.futuros.pintar(U); };
+    N.querySelectorAll('button').forEach((b) => (b.onclick = () => ver(b.dataset.p, true))); addEventListener('hashchange', () => ver(location.hash === '#futuros' ? 'futuros' : 'foto')); ver(location.hash === '#futuros' ? 'futuros' : 'foto');
+    if (A.foto && A.foto.pintar) A.foto.pintar(F); m = top;
     m.innerHTML = '<p class="muted mt">Leyendo las sociedades…</p>';
     const { X, el } = await V.cifras(), R = A.prioridad ? A.prioridad.CAPAS.map((c) => c.id) : [], gr = { stop: 0, warn: 1 };
     for (const x of X) { try { x.nota = await A.nota.calcularDe(x.e.id); } catch (err) { x.nota = null; } x.pend = x.nota && x.nota.hechos ? x.nota.hechos.filter((h) => h.st in gr).sort((a, b) => gr[a.st] - gr[b.st] || b.peso - a.peso).map((h) => ({ st: h.st, t: h.t, d: h.hacer })) : x.nota ? Object.entries(x.nota.mundos).flatMap(([k, w]) => (w.puntos || []).filter((p) => p.st in gr).map((p) => Object.assign({ capa: A.prioridad ? A.prioridad.capaDe(p, k) : '' }, p))).filter((p) => p.capa !== 'datos').sort((a, b) => gr[a.st] - gr[b.st] || R.indexOf(a.capa) - R.indexOf(b.capa) || n(b.peso) - n(a.peso)) : []; }
